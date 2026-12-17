@@ -32,6 +32,15 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 #hud{position:fixed;left:12px;top:12px;width:min(330px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;z-index:5;display:none;font-size:13px}
 #hud b{font-size:15px}
 .bar{height:9px;background:rgba(255,255,255,.12);border-radius:5px;margin:3px 0 6px;overflow:hidden}.bar i{display:block;height:100%;border-radius:5px}
+#hud{cursor:pointer;max-height:calc(100vh - 190px);overflow:auto}
+.hudx{float:right;font-size:11px;opacity:.65;margin:-2px -2px 0 6px}
+#hud.min{width:120px!important;padding:7px 8px!important;border-radius:9px}
+#hud.min .bar{height:7px;margin:3px 0}
+#qtrack{position:fixed;left:50%;top:10px;transform:translateX(-50%);width:min(300px,46vw);z-index:6;display:none;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:7px 10px;font-size:12px}
+#qtrack.hid{width:auto;padding:0;background:none;border:none}
+#qtrack .qt{display:flex;justify-content:space-between;gap:8px;color:var(--gold)}#qtrack .qw{margin:3px 0;opacity:.95}
+#qtrack .qd{font-weight:600;color:#ffeec8}#qtrack .qd i{display:inline-block;font-style:normal;color:#f1c86a;margin-right:4px}
+#qtrack .qb{display:flex;gap:6px;margin-top:5px}#qtrack button{min-height:30px;padding:4px 10px;font-size:12px;border-radius:15px}
 .bl{display:flex;justify-content:space-between;font-size:12px;opacity:.9}
 #acts{position:fixed;right:16px;bottom:200px;z-index:31;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
 #acts button{pointer-events:auto;touch-action:none;padding:11px 18px;border-radius:24px;border:1px solid rgba(241,200,106,.7);background:rgba(28,22,12,.82);color:#ffeec8;font:600 15px system-ui;box-shadow:0 0 14px rgba(241,200,106,.35);max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-user-select:none;user-select:none}
@@ -79,6 +88,16 @@ input[type=range]{width:100%;accent-color:var(--gold)}
  #banner{top:34%;font-size:22px}
 }
 @media(prefers-reduced-motion:reduce){#banner,#fade{transition:none}}
+@media(max-width:640px){#qtrack{left:auto;right:8px;top:58px;transform:none;width:44vw;font-size:11px}#target{left:50%;right:auto;top:auto;bottom:250px;transform:translateX(-50%)}}
+@media(max-height:500px) and (orientation:landscape){
+ #hud{width:190px!important;font-size:10px!important;padding:6px 8px!important;top:6px!important;left:6px!important;max-height:calc(100vh - 150px)}#hud b{font-size:11px}
+ #stick{bottom:14px!important;left:14px!important;width:104px!important;height:104px!important}#stick i{left:32px!important;top:32px!important}
+ #touch{bottom:12px!important;right:10px!important}
+ #acts{right:205px!important;bottom:14px!important;flex-direction:column-reverse;max-height:60vh}
+ #qtrack{left:50%;right:auto;top:6px;transform:translateX(-50%);width:min(300px,40vw)}
+ #toasts{bottom:auto!important;top:70px}
+ #target{top:6px;bottom:auto;left:auto;right:150px;transform:none;width:24vw}
+}
 </style>
 </head>
 <body>
@@ -113,6 +132,8 @@ input[type=range]{width:100%;accent-color:var(--gold)}
     <button id="mResume" class="on">Resume</button>
     <button id="mCam">Switch camera (V)</button>
     <button id="mLight">Lighting (L)</button>
+    <div class="label" style="margin-top:6px">Camera turn speed <span class="small" id="sensV"></span></div>
+    <input id="sens" type="range" min="0.3" max="2.5" step="0.1" style="width:100%;accent-color:#f1c86a">
     <div class="label" style="margin-top:6px">Preview speed <span class="small">(for trying the prototype; the real game runs at normal speed)</span></div>
     <div class="row" id="speeds"></div>
     <button id="mEnd" class="danger" style="margin-top:10px">End this life</button>
@@ -126,6 +147,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 </div></div>
 
 <div id="hud"></div>
+<div id="qtrack"></div>
 <div id="topbtn"><button id="tBag">Bag</button><button id="tMenu">Menu</button></div>
 <div id="prompt"></div><div id="acts"></div><div id="banner"></div><div id="toasts"></div><div id="cross"></div>
 <div id="keys">WASD move · Shift run · Space jump · Drag mouse to look · V camera · E use / talk · I bag · Click attack · T torch · L lighting · Q family technique · Esc menu · Controller: stick move, A jump, X attack, B use, Y bag</div>

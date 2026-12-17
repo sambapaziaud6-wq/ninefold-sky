@@ -22,7 +22,7 @@ const RACES = [
 ];
 const CLASSES = [
   { name: 'Mage', weapon: 'Staff', skills: 'Spirit Bolt, Mana Shield', color: 0x5a4fd0, magic: true },
-  { name: 'Swordsman', weapon: 'Sword', skills: 'Rising Slash, Parry', color: 0xc9ced8 },
+  { name: 'Weapon Master', weapon: 'Any weapon: sword, spear or bow', skills: 'Rising Slash, Parry', color: 0xc9ced8 },
   { name: 'Martial Artist', weapon: 'Fists', skills: 'Iron Palm, Stone Skin', color: 0xcc5a33 },
   { name: 'Elementalist', weapon: 'Element', skills: 'Element Burst, Element Ward', color: 0x33b39a, magic: true },
 ];
@@ -80,12 +80,18 @@ const WEAPONS = {
   gauntlets: { name: 'Iron gauntlets', kind: 'fist', pow: 1.3, price: 80 },
   apprentice_staff: { name: "Apprentice's staff", kind: 'staff', pow: .85, price: 20 },
   oak_staff: { name: 'Spirit-oak staff', kind: 'staff', pow: 1.3, price: 95 },
+  wooden_spear: { name: 'Ash-wood spear', kind: 'spear', pow: .85, price: 18, wood: 1 },
+  iron_spear: { name: 'Iron-tipped spear', kind: 'spear', pow: 1.3, price: 95 },
+  hunting_bow: { name: 'Hunting bow', kind: 'bow', pow: .85, price: 25, wood: 1 },
+  longbow: { name: 'Yew longbow', kind: 'bow', pow: 1.3, price: 100 },
   focus: { name: 'Focus crystal', kind: 'focus', pow: .9, price: 25 },
   spirit_focus: { name: 'Spirit crystal', kind: 'focus', pow: 1.3, price: 95 },
 };
 const CLASS_KIND = ['staff', 'sword', 'fist', 'focus'];
+// a Weapon Master is the fighter who can pick up any weapon: each kind is its own skill that grows the more you use it
+const PATH_KINDS = [['staff'], ['sword', 'spear', 'bow'], ['fist'], ['focus']], suits = (c, k) => PATH_KINDS[c].includes(k);
 const STARTER = ['apprentice_staff', 'practice_sword', 'wraps', 'focus'], HEIRLOOM = ['oak_staff', 'iron_sword', 'gauntlets', 'spirit_focus'];
-const SKILLS = { sword: 'Swordplay', fist: 'Fist fighting', magic: 'Spellcasting', mining: 'Mining', herbalism: 'Herbalism', alchemy: 'Alchemy', smithing: 'Smithing', riding: 'Riding', persuasion: 'Persuasion', stealth: 'Stealth' };
+const SKILLS = { sword: 'Swordplay', spear: 'Spear', bow: 'Archery', fist: 'Fist fighting', magic: 'Spellcasting', mining: 'Mining', herbalism: 'Herbalism', alchemy: 'Alchemy', smithing: 'Smithing', riding: 'Riding', persuasion: 'Persuasion', stealth: 'Stealth' };
 const MED_SPOTS = [{ name: 'the rune stone', x: 4, z: -4, lv: 1, mult: 1, y: .45 }, { name: 'the lake shrine stone', x: 51, z: 66, lv: 5, mult: 1.5, y: .3 }, { name: 'the ember vent', x: -48, z: 4, lv: 10, mult: 2, y: .3 }];
 const WARREN = { x: -26, z: 46 };
 const NODE_SPOTS = [
@@ -346,6 +352,7 @@ const KINGDOMS = {
   varendell: { name: 'Kingdom of Varendell', ruler: 'King Aldous of Varenhold', law: ['Killing, assault and theft are crimes. The guards need a witness to arrest you, must tell you the charge, and you may stand trial.', 'Children under 12 cannot be charged with a crime; their family answers for them.', 'Anyone may travel the king\'s roads by day or night.', 'Nobles may carry swords in town. Commoners keep blades sheathed.'] },
   silverleaf: { name: 'the Silverleaf Concord', ruler: 'the Elder Council of Silverbough', law: ['Felling a living tree inside elven land is a crime.', 'Outsiders are welcome only between dawn and dusk.', 'Killing and theft are judged by the Elder Council.', 'Elves come of age at 12 for the lantern rule, but count as adults only at 100.'] },
   ashmane: { name: 'the Ashmane clans', ruler: 'the Chieftain of the Ashmane', law: ['Strength is respected: outsiders must be level 10 or stronger to enter a clan camp.', 'A duel agreed by both fighters is not a crime.', 'Theft is punished by exile from every clan camp.', 'Children run free from age 8.'] },
+  cloudstep: { name: 'the Cloudstep Order', ruler: 'the Abbot of Cloudstep', law: ['The hermitage belongs to no king; it shelters anyone who comes in peace.', 'No blood may be spilled on the terraces.', 'Spiritborn novices stay on the terraces until they are 10.', 'Theft from a hermit is answered by banishment from every shrine.'] },
   ironhold: { name: 'Ironhold Deeps', ruler: 'Forge-lord Thrain of Deepforge', law: ['Outsiders pay a 5-coin gate toll the first time they enter.', 'Fire magic is forbidden inside the halls.', 'Breaking a contract is a crime, as bad as theft.', 'Young dwarves may not leave the hold before 15: the tunnels are dangerous.'] },
 };
 const VILLAGES = [
@@ -370,12 +377,43 @@ const VILLAGES = [
     greet: 'A traveller! Come in, come in.', chiefLine: 'Born here and raised on our bread. Off you go and see the world when you want.', guardLine: 'All are welcome here.',
     lore: 'Brookhollow is one of a dozen farming hamlets around Willowmere. We grow the wheat that feeds the whole valley and send our taxes to Varenhold.' },
 ];
+// the wider world: more human villages close to Willowmere, the royal capital far down the king's road,
+// the elven capital deep in the old forest, and the Spiritborn hermitage on the eastern heights
+{ const V_ = o => VILLAGES.push(Object.assign({ entry: () => null, minAge: 0, greet: 'Welcome, traveller.', guardLine: 'Keep the peace and you are welcome.' }, o));
+  V_({ id: 'redbarrow', name: 'Redbarrow', kingdom: 'varendell', race: 0, x: -120, z: -150, r: 30, size: 'village', guardName: 'Sergeant Wulf',
+    rules: ['Open to all travellers.', 'The Red Hart inn shuts its door at midnight.', 'No hunting in the reeve\'s woods without leave.'], welcome: 'Welcome to Redbarrow. The Red Hart serves till midnight.',
+    chiefLine: 'Born in Redbarrow and raised on its bread. Go and see the world whenever you like.', lore: 'Redbarrow stands on old mounds of red earth. We fell timber for Deepforge and trade grain with Willowmere.' });
+  V_({ id: 'thornfield', name: 'Thornfield', kingdom: 'varendell', race: 0, x: 120, z: -40, r: 22, size: 'hamlet', guardName: 'Reeve Osric',
+    rules: ['Open to all travellers.', 'Close the hedge gates behind you.', 'Do not chase the wild horses into the fields.'], welcome: 'Thornfield welcomes you. Mind the hedges.',
+    chiefLine: 'You grew up between our hedges. The road is open to you.', lore: 'Thornfield is a hamlet of hedge-farmers and horse-catchers. The wild herd grazes just west of us.' });
+  V_({ id: 'ferncross', name: 'Ferncross', kingdom: 'varendell', race: 0, x: 150, z: -330, r: 22, size: 'hamlet', guardName: 'Reeve Dalla',
+    rules: ['Open to all travellers.', 'Do not touch the windmill sails.', 'Pay the miller in grain or coin.'], welcome: 'Ferncross! Flour for the whole south comes from our mill.',
+    chiefLine: 'Raised by the mill. Off you go whenever you wish.', lore: 'Ferncross grinds grain for the south of the kingdom. Our windmill is the tallest building between here and Varenhold.' });
+  V_({ id: 'stonebridge', name: 'Stonebridge', kingdom: 'varendell', race: 0, x: 20, z: -420, r: 28, size: 'village', guardName: 'Warden Joss',
+    rules: ['Open to all travellers.', 'A road toll of 1 coin keeps the king\'s road repaired (it is taken from your purse).', 'Carts keep to the left.'],
+    entry: () => { if (L.liked.toll_stonebridge) return null; if (L.coins < 1) return 'The road toll is 1 coin.'; L.coins -= 1; L.liked.toll_stonebridge = 1; toast('You pay the 1-coin road toll.'); return null; },
+    welcome: 'Toll paid. Stonebridge, halfway to the capital!', chiefLine: 'Born on the king\'s road. Every traveller passes your door.', lore: 'Stonebridge is a road village halfway between Willowmere and Varenhold. Messengers change horses here.' });
+  V_({ id: 'varenhold', name: 'Varenhold', kingdom: 'varendell', race: 0, x: 40, z: -700, r: 75, size: 'royal capital', guardName: 'Captain of the City Watch',
+    rules: ['The city gates close from 22:00 to 5:00.', 'Only nobles and the City Watch may carry drawn weapons in the streets.', 'Market taxes are collected at the stalls.', 'The keep is closed to commoners without an invitation.'],
+    entry: () => (L.hour >= 22 || L.hour < 5) ? 'The gates of Varenhold are shut for the night. Come back at dawn.' : null, welcome: 'Welcome to Varenhold, seat of King Aldous.',
+    greet: 'You stand in the king\'s city.', chiefLine: 'You were born within the king\'s walls. The city is yours to grow up in.', guardLine: 'Keep your blade sheathed inside the walls.',
+    lore: 'Varenhold is the royal capital of Varendell: thousands of people, the king\'s keep, the great market and the Royal Academy. Every village of the kingdom sends its taxes here.' });
+  V_({ id: 'silverbough', name: 'Silverbough', kingdom: 'silverleaf', race: 1, x: -190, z: -560, r: 65, size: 'elven capital', minAge: 12, guardName: 'Warden Aelindra',
+    rules: ['Outsiders may enter only by day, and only once they reach level 8.', 'Elf children stay inside the moon-lanterns until they are 12.', 'Never break a branch of the Moon Tree.'],
+    entry: () => (L.hour < 6 || L.hour > 19.5) ? 'Silverbough sleeps. Outsiders wait for the dawn.' : L.level < 8 ? `The wardens let only proven travellers in (level 8). You are level ${L.level}.` : null,
+    welcome: 'The Elder Council permits your visit. Walk softly under the Moon Tree.', greet: 'Few outsiders see the Moon Tree.', chiefLine: 'Child of Silverbough, the lanterns are your boundary until your twelfth year.', guardLine: 'The Council watches. Behave.',
+    lore: 'Silverbough is the heart of the Silverleaf Concord. The Elder Council meets beneath the Moon Tree, which was old before the first human kingdom.' });
+  V_({ id: 'cloudstep', name: 'Cloudstep Hermitage', kingdom: 'cloudstep', race: 4, x: 235, z: 90, r: 26, size: 'hermitage', minAge: 10, guardName: 'Brother Ishan',
+    rules: ['Speak softly: the hermits are meditating.', 'No weapon may be drawn on the terraces.', 'Anyone may meditate on the cloud terrace.'], welcome: 'Peace on your path. Sit with us on the cloud terrace.',
+    greet: 'The wind brought you here.', chiefLine: 'You were born among the clouds. Stay on the terraces until you are ten.', guardLine: 'Breathe slowly. You are among friends.',
+    lore: 'The Spiritborn are born where the world\'s energy gathers. The hermits of Cloudstep raise them and teach them to hear their element.' });
+}
 const WILLOW = { id: 'willowmere', name: 'Willowmere', kingdom: 'varendell', race: 0, x: 0, z: 0, r: 46, size: 'village', minAge: 0, guardName: 'Captain Dorran',
   rules: ['Open to all travellers.', 'The guild hall is open to anyone; registering costs 5 coins.', 'No fighting in the market square.'] };
 function villageFlat(x, z, h) { for (const V of VILLAGES) { const d = Math.hypot(x - V.x, z - V.z); if (d < V.r + 18) { const k = Math.min(1, Math.max(0, (d - V.r) / 18)); h *= k * k * (3 - 2 * k); } } return h; }
 // ================= GROUND =================
 {
-  const g = new THREE.PlaneGeometry(600, 600, 240, 240); g.rotateX(-Math.PI / 2);
+  const g = new THREE.PlaneGeometry(600, 1100, 240, 440); g.rotateX(-Math.PI / 2); g.translate(0, 0, -250); // the world reaches far south now, to the capitals
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), d = Math.max(Math.abs(x), Math.abs(z));
@@ -528,13 +566,14 @@ let door, doorOpen = false, doorCol, bedSpot, chairSpot;
 
 // ================= OTHER BUILDINGS =================
 // ---- doors: every front door is on a hinge and swings open when someone (you or a villager) goes through it ----
+let HP = null; // when set, new houses go into this group (so far-away towns can be hidden)
 const DOORS = [], DOORWAY_MAT = new THREE.MeshBasicMaterial({ color: 0x0a0604 });
 function addDoor(hinge, x, z, front, ry) { const o = front + 1.1; const D = { hinge, x: x + Math.sin(ry) * o, z: z + Math.cos(ry) * o, t: 0 }; DOORS.push(D); return D; }
 const doorNear = (x, z, r = 2.5) => { let b = null, bd = r; for (const D of DOORS) { const d = Math.hypot(D.x - x, D.z - z); if (d < bd) { b = D; bd = d; } } return b; };
 function swingDoor(D, secs = 2.2) { if (D) D.t = Math.max(D.t, secs); }
 function updateDoors(dt) { for (const D of DOORS) { if (D.t > 0) D.t -= dt; if (D.col) D.col.off = D.t > 0; const want = D.t > 0 ? -1.45 : 0; D.hinge.rotation.y += (want - D.hinge.rotation.y) * Math.min(1, 6 * dt); } }
 function house(x, z, w, d, h, ry = 0, wallMat = MAT.plaster) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+  const g = new THREE.Group(); g.position.set(x, groundY(x, z) * 0, z); g.rotation.y = ry; (HP || scene).add(g);
   mesh(worldUV(boxG(w + .4, .6, d + .4), .8), MAT.stone, 0, .1, 0, g);
   mesh(worldUV(boxG(w, h, d), .5), wallMat, 0, .4 + h / 2, 0, g);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) mesh(boxG(.26, h, .26), MAT.beam, sx * w / 2, .4 + h / 2, sz * d / 2, g);
@@ -649,13 +688,19 @@ const villageLights = [new THREE.PointLight(0xffb060, 0, 26, 1.6), new THREE.Poi
 villageLights[0].position.set(-6, 5, -2); villageLights[1].position.set(8, 5, 6); villageLights.forEach(l => scene.add(l));
 
 // ================= NATURE: pines, grass, flowers, rocks =================
-const treeCam = []; let LEAF_MAT;
+const treeCam = [], TREE_COLS = []; let LEAF_MAT;
+const WORLD_ROADS = [[[48, -98], [40, -200], [30, -300], [20, -392]], [[20, -448], [30, -560], [40, -622]], [[-8, -420], [-80, -470], [-140, -505], [-160, -515]],
+  [[20, -6], [60, -20], [100, -36]], [[-70, -30], [-95, -80], [-112, -122]], [[120, -120], [140, -220], [150, -308]], [[138, -36], [190, 22], [218, 66]]];
+function nearRoad(x, z) { let best = 1e9; for (const R of WORLD_ROADS) for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return best; }
 {
   const spots = [], broad = [];
   for (let i = 0; i < 400 && broad.length < 90; i++) { const x = 20 + rnd() * 170, z = rnd() * 180, d = riverDist(x, z); if (d < 6.5 || d > 15 || Math.hypot(x - 70, z - 60) < 24 || Math.abs(x) > 148 || Math.abs(z) > 148) continue; broad.push([x, z, .85 + rnd() * .5]); }
   for (let i = 0; i < 900; i++) { const x = rnd() * 240 - 120, z = rnd() * 100 + 34; if (Math.abs(x) < 4.5) continue;
     const rd = riverDist(x, z); if (rd < 7 || rnd() > Math.min(1, Math.max(.15, (Math.hypot(x, z) - 30) / 75)) * (rd < 16 ? .35 : 1)) continue; if (Math.hypot(x - 70, z - 60) < 25 || Math.hypot(x - WARREN.x, z - WARREN.z) < 8 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.2) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4)) continue; spots.push([x, z, .8 + rnd() * 1.0]); }
   for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 6) || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4) || (x > 14 && x < 28 && z > -16 && z < -4)) continue; broad.push([x, z, .7 + rnd() * .6]); }
+  // the south: mixed forest between the villages and along the king's road, thickest around the elven capital
+  for (let i = 0; i < 900; i++) { const x = rnd() * 560 - 280, z = -290 - rnd() * 490; if (VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 7) || nearRoad(x, z) < 5) continue;
+    const elfwood = Math.hypot(x + 190, z + 560) < 170; if (!elfwood && rnd() < .45) continue; (rnd() < (elfwood ? .35 : .6) ? spots : broad).push([x, z, .85 + rnd() * .6]); }
   // canopy: stacked, jagged, drooping cones merged into one pine geometry
   const parts = [];
   for (let j = 0; j < 5; j++) {
@@ -673,7 +718,7 @@ const treeCam = []; let LEAF_MAT;
   spots.forEach(([x, z, k], i) => {
     const y = groundY(x, z) - .1; q.setFromEuler(e.set(0, rnd() * 6.3, 0)); m4.compose(v.set(x, y, z), q, s.set(k, k * (.9 + rnd() * .3), k));
     trunks.setMatrixAt(i, m4); cones.setMatrixAt(i, m4); cones.setColorAt(i, cc.setHSL(.33 + rnd() * .06, .35 + rnd() * .2, .55 + rnd() * .2));
-    colliders.push({ x0: x - .35 * k, x1: x + .35 * k, z0: z - .35 * k, z1: z + .35 * k, y1: 20 }); treeCam.push({ x, z, r: 2.6 * k, y0: y + 1.6 * k });
+    { const c = { x0: x - .35 * k, x1: x + .35 * k, z0: z - .35 * k, z1: z + .35 * k, y1: 20, tree: { x, y, z, q: q.clone(), s: s.clone(), i, meshes: [trunks, cones], hp: 140 * k * k } }; colliders.push(c); TREE_COLS.push(c); } treeCam.push({ x, z, r: 2.6 * k, y0: y + 1.6 * k });
   });
   scene.add(trunks, cones);
   // Broadleaf trees grown from botany rules (Prusinkiewicz's positional models): a tapering trunk that bends back
@@ -718,7 +763,7 @@ const treeCam = []; let LEAF_MAT;
   TPL.forEach((T, ti) => { const mine = broad.filter((_, i) => i % TPL.length === ti); if (!mine.length) return; const G = buildBroad(T, 1234 + ti * 777);
     const W = new THREE.InstancedMesh(G.wood, MAT.bark, mine.length), Lf = new THREE.InstancedMesh(G.leaves, leafMat, mine.length); W.castShadow = Lf.castShadow = true; Lf.receiveShadow = true;
     mine.forEach(([x, z, k], i) => { const y = groundY(x, z) - .05; q.setFromEuler(e.set(0, rnd() * 6.3, 0)); m4.compose(v.set(x, y, z), q, s.set(k, k * (.9 + rnd() * .2), k)); W.setMatrixAt(i, m4); Lf.setMatrixAt(i, m4);
-      Lf.setColorAt(i, cc.setHex(T.leaf[0]).offsetHSL(rnd() * .03, 0, (rnd() - .5) * .08)); colliders.push({ x0: x - .3 * k, x1: x + .3 * k, z0: z - .3 * k, z1: z + .3 * k, y1: 20 }); treeCam.push({ x, z, r: 2.8 * k, y0: y + 1.8 * k }); });
+      Lf.setColorAt(i, cc.setHex(T.leaf[0]).offsetHSL(rnd() * .03, 0, (rnd() - .5) * .08)); { const c = { x0: x - .3 * k, x1: x + .3 * k, z0: z - .3 * k, z1: z + .3 * k, y1: 20, tree: { x, y, z, q: q.clone(), s: s.clone(), i, meshes: [W, Lf], hp: 110 * k * k } }; colliders.push(c); TREE_COLS.push(c); } treeCam.push({ x, z, r: 2.8 * k, y0: y + 1.8 * k }); });
     scene.add(W, Lf); });
   // grass tufts (instanced crossed blades) around the village, flowers and rocks
   const blade = new THREE.PlaneGeometry(.08, .45, 1, 3); blade.translate(0, .22, 0); const bp = blade.attributes.position;
@@ -786,13 +831,13 @@ for (const [x, z, r, h, c] of [[-160, 200, 70, 80, 0x5a6476], [-40, 260, 100, 14
   g.computeVertexNormals(); const m = mesh(g, std({ color: c, roughness: 1, flatShading: true }), x, h / 2 - 2, z, scene, false);
   if (h > 120) { const cap = new THREE.Mesh(new THREE.ConeGeometry(r * .3, h * .3, 24), std({ color: 0xf0f4ff, flatShading: true })); cap.position.set(x, h - 2 - h * .15 + 1, z); scene.add(cap); }
 }
-for (const [x, z, w, d] of [[0, -285, 570, 2], [0, 150, 570, 2], [-285, 0, 2, 570], [285, 0, 2, 570]]) colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y1: 99 });
+for (const [x, z, w, d] of [[0, -790, 570, 2], [0, 150, 570, 2], [-285, -320, 2, 950], [285, -320, 2, 950]]) colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y1: 99 });
 zones.push({ name: 'Hollowroot Warren', test: p => p.x > 350 });
 zones.push({ name: 'Emberstone Hills', test: p => p.x < -34 && p.z < 30 && p.z > -45 });
 zones.push({ name: 'Willowmere Village', test: p => Math.abs(p.x) < 26 && Math.abs(p.z) < 30 });
 zones.push({ name: 'Mistveil Lake', test: p => Math.hypot(p.x - 70, p.z - 60) < 27 });
 zones.push({ name: 'Whisperpine Forest', test: p => p.z > 34 });
-zones.push({ name: 'Village Outskirts', test: () => true });
+zones.push({ name: 'Village Outskirts', test: p => Math.hypot(p.x, p.z) < 90 }); zones.push({ name: 'The wilds of Varendell', test: () => true });
 
 // ================= CHARACTERS (anime VRM models) =================
 // Two free anime-style models (VRM Public License): "Seed-san" by VirtualCast, Inc. and the VRM 1.0 sample by pixiv Inc.
@@ -865,8 +910,13 @@ function animate(rig, st, t) {
   rig.set('leftLowerLeg', lll, 0, 0); rig.set('rightLowerLeg', rll, 0, 0);
   rig.set('leftFoot', -lll * .3 - lul * .3 * w, 0, 0); rig.set('rightFoot', -rll * .3 - rul * .3 * w, 0, 0); // heel strike, then toe-off
   const atk = st.swing > 0 ? Math.sin((1 - st.swing / .3) * Math.PI) : 0;
+  if (st.fist && atk > 0) { // a straight punch: the shoulder lifts the arm forward and the elbow straightens as the fist drives out
+    const L1 = st.punchSide < 0 ? atk : 0, R1 = st.punchSide < 0 ? 0 : atk;
+    rig.set('leftUpperArm', lax - L1 * 1.35, -L1 * .5, la + breathe + L1 * 1.0); rig.set('rightUpperArm', rax - R1 * 1.35, R1 * .5, ra - breathe - R1 * 1.0);
+    rig.set('leftLowerArm', 0, lle * (1 - L1) - (1 - L1) * .9 * (st.punchSide > 0 ? 1 : 0), 0); rig.set('rightLowerArm', 0, rle * (1 - R1) + (1 - R1) * .9 * (st.punchSide < 0 ? 1 : 0), 0);
+  } else {
   rig.set('leftUpperArm', lax, 0, la + breathe); rig.set('rightUpperArm', rax - atk * 1.6, atk * .4, ra - breathe - atk * .6);
-  rig.set('leftLowerArm', 0, lle, 0); rig.set('rightLowerArm', 0, rle + atk * .4, 0);
+  rig.set('leftLowerArm', 0, lle, 0); rig.set('rightLowerArm', 0, rle + atk * .4, 0); }
   // relaxed, gently curled fingers (fists for martial artists)
   const curl = st.fist ? 1.3 : .35;
   // Fingers only flex toward the palm. In T-pose the palms face down, and the arm is lowered with a negative Z turn on the
@@ -927,25 +977,46 @@ function makeWeapon(id, elemColor = 0x9fd0ff) {
     const guard = new THREE.Mesh(rbox(.16, .02, .03, .008), W.wood ? MAT.darkwood : MAT.brass); guard.position.set(0, .06, 0); weapon.add(guard);
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .14, 8), std({ color: 0x3a2014 })); grip.position.y = -.02; weapon.add(grip);
     const pommel = new THREE.Mesh(new THREE.SphereGeometry(.018, 10, 8), W.wood ? MAT.darkwood : MAT.brass); pommel.position.y = -.1; weapon.add(pommel); }
+  if (W.kind === 'spear') { weapon = new THREE.Group(); const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.016, .018, 1.9, 8), std({ map: TEX.wood, color: 0xb08a5a, roughness: .8 })); shaft.position.y = .35; weapon.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(.032, .22, 4), strong ? std({ color: 0xe0e6ee, metalness: 1, roughness: .25 }) : std({ color: 0x8a6a40, roughness: .7 })); tip.position.y = 1.41; weapon.add(tip);
+    const bind = new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .06, 8), std({ color: 0x3a2014 })); bind.position.y = 1.28; weapon.add(bind); }
+  if (W.kind === 'bow') { weapon = new THREE.Group(); const arc = .62; const limb = new THREE.Mesh(new THREE.TorusGeometry(arc, .014, 6, 24, 1.5), std({ map: TEX.wood, color: strong ? 0x7a4a2a : 0xa07a4a, roughness: .7 })); limb.rotation.z = Math.PI - .75; limb.position.x = arc * .73; weapon.add(limb);
+    const a = 1.5 / 2, h = Math.sin(a) * arc; const str = new THREE.Mesh(new THREE.CylinderGeometry(.002, .002, h * 2, 4), std({ color: 0xeeeadc })); str.position.x = arc * .73 - Math.cos(a) * arc; weapon.add(str);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .1, 8), std({ color: 0x3a2014 })); grip.position.x = arc * .73 - arc; weapon.add(grip); weapon.children.forEach(c => c.position.x -= arc * .73 - arc); }
   if (W.kind === 'focus') { weapon = new THREE.Mesh(new THREE.IcosahedronGeometry(strong ? .055 : .04, 1), std({ color: elemColor, emissive: elemColor, emissiveIntensity: strong ? 2.8 : 1.4 })); weapon.userData.float = true; }
   if (W.kind === 'fist') { weapon = new THREE.Group();
     const m = std({ color: strong ? 0x8a8f98 : 0xe8dcc0, metalness: strong ? .9 : 0, roughness: strong ? .3 : .9 }); const w = new THREE.Mesh(new THREE.CylinderGeometry(.045, .042, .07, 12, 1, true), m); w.rotation.z = Math.PI / 2; weapon.add(w); }
   return weapon;
 }
+let drawn = false, drawT = 0;
 function mountWeapon(rig, elemColor) {
   const hand = rig.b.rightHand; if (!L.weapon || !hand) return null; const W = WEAPONS[L.weapon], weapon = makeWeapon(L.weapon, elemColor); if (!weapon) return null;
+  if (!drawn && W.kind !== 'fist') { // stowed: sword in a scabbard at the left hip, spear, staff and bow across the back, crystal in a belt pouch
+    const hips = rig.b.hips, back = rig.b.upperChest || rig.b.chest || rig.b.spine || hips; weapon.userData.float = false;
+    if (W.kind === 'sword') { hips.add(weapon); weapon.position.set(.16, .02, .03); weapon.rotation.set(Math.PI + .45, 0, -.12);
+      const sc = new THREE.Mesh(new THREE.CylinderGeometry(.03, .022, W.pow >= 1.25 ? .86 : .76, 8), std({ color: 0x3a2418, roughness: .8 })); sc.scale.z = .45; sc.position.y = .5; weapon.add(sc); weapon.children.forEach(c => { if (c !== sc && c.position.y > .05) c.visible = false; }); }
+    else if (W.kind === 'focus') { hips.add(weapon); weapon.scale.setScalar(.7); weapon.position.set(-.17, -.02, .06); }
+    else { back.add(weapon); weapon.position.set(0, .02, -.16); weapon.rotation.set(0, 0, W.kind === 'bow' ? -.5 : .6); }
+    return weapon; }
   hand.add(weapon); weapon.position.set(-.06, -.01, .02);
   if (W.kind === 'staff') { weapon.rotation.set(0, 0, Math.PI / 2); weapon.position.set(-.05, 0, .02); }
-  if (W.kind === 'sword') weapon.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+  if (W.kind === 'spear') weapon.rotation.set(SWORD_ROT[0], SWORD_ROT[1], SWORD_ROT[2]);
+  if (W.kind === 'sword') weapon.rotation.set(SWORD_ROT[0], SWORD_ROT[1], SWORD_ROT[2]);
+  if (W.kind === 'bow') { hand.remove(weapon); (rig.b.leftHand || hand).add(weapon); weapon.position.set(.06, 0, .02); weapon.rotation.set(-2.192, -1.124, .626); }
   if (W.kind === 'focus') weapon.position.set(-.1, .02, .06);
   if (W.kind === 'fist') { weapon.position.set(.02, 0, 0); const lw = makeWeapon(L.weapon); if (rig.b.leftHand) { rig.b.leftHand.add(lw); lw.position.set(-.02, 0, 0); weapon.userData.pair = lw; } }
   return weapon;
 }
+const SWORD_ROT = [-.1, .119, -1.745]; // measured: the blade points forward and a little up from the fist, the way a fighter holds it
+function remountWeapon() { if (!pv) return; if (pv.weapon) { if (pv.weapon.userData.pair) pv.weapon.userData.pair.parent.remove(pv.weapon.userData.pair); pv.weapon.parent.remove(pv.weapon); pv.extras = pv.extras.filter(e => e !== pv.weapon); }
+  const el = L.elem >= 0 ? ELEMENTS[L.elem][1] : 0x9fd0ff; pv.weapon = mountWeapon(pv.rig, el); if (pv.weapon) pv.extras.push(pv.weapon); }
+function drawWeapon() { drawT = 8; if (!L.weapon || drawn) return; drawn = true; remountWeapon(); }
+function sheathe(quiet) { drawT = 0; if (!drawn) return; drawn = false; remountWeapon(); if (!quiet && L.weapon) toast(`You put your ${WEAPONS[L.weapon].name.toLowerCase()} away. Your hands are free.`); }
 function equipWeapon(id) {
-  L.weapon = id; if (!pv) return;
+  L.weapon = id; drawn = false; if (!pv) return;
   if (pv.weapon) { if (pv.weapon.userData.pair) pv.weapon.userData.pair.parent.remove(pv.weapon.userData.pair); pv.weapon.parent.remove(pv.weapon); pv.extras = pv.extras.filter(e => e !== pv.weapon); }
   const el = L.elem >= 0 ? ELEMENTS[L.elem][1] : 0x9fd0ff; pv.weapon = mountWeapon(pv.rig, el); if (pv.weapon) pv.extras.push(pv.weapon);
-  toast(id ? `You hold your ${WEAPONS[id].name.toLowerCase()}.` : 'You put your weapon away.');
+  toast(id ? `You carry your ${WEAPONS[id].name.toLowerCase()} ${WEAPONS[id].kind === 'sword' ? 'at your hip' : WEAPONS[id].kind === 'fist' ? 'on your hands' : WEAPONS[id].kind === 'focus' ? 'in your belt pouch' : 'on your back'}. Press Attack and you draw it.` : 'You put your weapon away.');
 }
 
 async function buildPlayerBody() {
@@ -1090,10 +1161,33 @@ const qProgress = a => { const q = questDef(a.id); return q.type === 'gather' ? 
 const qDone = a => qProgress(a) >= questDef(a.id).need;
 const qTitle = (q, a) => q.type === 'deliver' ? `${q.title} to ${a ? a.to : DELIVER_TO[L.day % 4]}` : q.title;
 const reward = q => [q.coins ? `${q.coins} coins` : '', q.merit ? `${q.merit} merit` : '', `${q.xp} XP`].filter(Boolean).join(', ');
+// ---- the mission tracker: what to do, where to go (an arrow and a light beam at the place), hide or show it any time ----
+const QPLACE = { fox: ['Whisperpine Forest, south of the village', 10, 70], goblin: ['Hollowroot Warren, the cave in the forest', WARREN.x, WARREN.z], iron: ['Hollowroot Warren', WARREN.x, WARREN.z], clear: ['Hollowroot Warren', WARREN.x, WARREN.z],
+  copper: ['the red rocks of the Emberstone Hills, west', -44, -8], emberroot: ['the Emberstone Hills, west', -46, -6], dewleaf: ['beside the forest path, south', 0, 50], moonpetal: ['the shore of Mistveil Lake (they open at night)', 60, 52], berries: ['the berry bushes around the village and forest', -27, -14] };
+let trackIdx = 0, trackHidden = localStorage.getItem('ninefold.trackHidden') === '1';
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, 60, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); beam.visible = false; scene.add(beam);
+function questGoal(a) { const q = questDef(a.id), done = qDone(a);
+  if (done) { if (q.board === 'guild') return { what: 'Report to the reception desk inside the guild hall.', where: 'the guild hall', x: -19.3, z: 1 };
+    const k = npcs.find(n => n.name === 'Kaelen'); return { what: 'Report to Kaelen at the sect.', where: 'Kaelen', x: k ? k.g.position.x : 0, z: k ? k.g.position.z : 0 }; }
+  if (q.type === 'deliver') { const n = npcs.find(n => n.name === a.to); return { what: `Talk to ${a.to} to hand over the parcel.`, where: a.to, x: n ? n.g.position.x : 0, z: n ? n.g.position.z : 0 }; }
+  const P = QPLACE[q.target || q.type] || ['', 0, 0]; let x = P[1], z = P[2];
+  if (q.type === 'gather') { let bd = 1e9; for (const f of [...FORAGE, ...NODES]) { const k = f.kind || f.type || (f.it && f.item); if (k !== q.target || !f.g || !f.g.visible) continue; const d = Math.hypot(f.g.position.x - pos.x, f.g.position.z - pos.z); if (d < bd && Math.abs(f.g.position.x) < 350) { bd = d; x = f.g.position.x; z = f.g.position.z; } } }
+  const verb = q.type === 'hunt' ? `Defeat ${q.need - qProgress(a)} more` : q.type === 'gather' ? `Collect ${q.need - qProgress(a)} more` : 'Reach the deepest chamber and defeat Gnarltooth';
+  return { what: `${verb}${q.type === 'clear' ? '' : ' ' + (q.target === 'fox' ? 'spirit foxes' : q.target === 'goblin' ? 'goblins' : (ITEMS[q.target] ? ITEMS[q.target].name : q.target))}.`, where: P[0], x, z }; }
+function updateTracker() { const el = $('qtrack'); if (!L || phase !== 'play' || !L.quests.length || anyOverlay()) { el.style.display = 'none'; beam.visible = false; return; }
+  el.style.display = 'block'; trackIdx %= L.quests.length; const a = L.quests[trackIdx], q = questDef(a.id), G = questGoal(a);
+  if (trackHidden) { el.className = 'hid'; el.innerHTML = `<button data-q="show">📜 Mission</button>`; beam.visible = false; return; }
+  const inside = Math.abs(pos.x) > 350, dx = G.x - pos.x, dz = G.z - pos.z, d = Math.hypot(dx, dz), ang = Math.atan2(dx, dz) - yaw; // 0 = straight ahead
+  el.className = ''; el.innerHTML = `<div class="qt"><b>${esc(qTitle(q, a))}</b><span>${qDone(a) ? '✔' : qProgress(a) + '/' + q.need}</span></div><div class="qw">${esc(G.what)}</div>
+    ${inside ? '<div class="qd">You are inside. Go outside to follow the arrow.</div>' : d < 6 ? '<div class="qd">You are here.</div>' : `<div class="qd"><i style="transform:rotate(${(-ang * 180 / Math.PI).toFixed(0)}deg)">▲</i> ${Math.round(d)} m${G.where ? ' · ' + esc(G.where) : ''}</div>`}
+    <div class="qb">${L.quests.length > 1 ? `<button data-q="next">Next mission (${trackIdx + 1}/${L.quests.length})</button>` : ''}<button data-q="hide">Hide</button></div>`;
+  beam.visible = !inside && d > 6; if (beam.visible) beam.position.set(G.x, groundY(G.x, G.z) + 30, G.z); }
+$('qtrack').addEventListener('pointerdown', e => { const k = e.target.dataset && e.target.dataset.q; if (!k) return; e.preventDefault(); e.stopPropagation();
+  if (k === 'hide') { trackHidden = true; toast('Mission hidden. Tap "Mission" at the top to see it again.'); } if (k === 'show') trackHidden = false; if (k === 'next') trackIdx++; localStorage.setItem('ninefold.trackHidden', trackHidden ? '1' : '0'); updateTracker(); });
 function accept(q) {
   if (q.board === 'guild' && !L.guild) { L.guild = { rank: 0, jobs: 0 }; toast('You sign the guild ledger. You are now a Copper-rank adventurer.'); }
   const a = { id: q.id, have: 0 }; if (q.type === 'deliver') { a.to = DELIVER_TO[L.day % 4]; give('parcel', 1, true); toast(`You take a sealed parcel for ${a.to}.`); }
-  L.quests.push(a); toast(`Job accepted: ${qTitle(q, a)}.`);
+  L.quests.push(a); trackIdx = L.quests.length - 1; trackHidden = false; toast(`Job accepted: ${qTitle(q, a)}. Follow the arrow at the top of the screen.`);
 }
 function abandon(a) { L.quests = L.quests.filter(x => x !== a); if (questDef(a.id).type === 'deliver' && count('parcel')) take('parcel'); toast('You tear the notice and pin it back on the board.'); }
 function completeQuest(a) {
@@ -1144,7 +1238,7 @@ function smithShop() {
     const buy = (label, sub, price, owned, act) => rows.push({ label, sub: `${price} coins · ${sub}`, btn: owned ? 'Owned' : 'Buy', off: owned || L.coins < price, act: () => { L.coins -= price; act(); } });
     buy('Pickaxe', 'breaks ore rocks', 40, L.tools.pickaxe, () => { L.tools.pickaxe = 1; toast('You buy a sturdy iron pickaxe.'); });
     buy('Sickle', 'cuts herbs without killing the plant', 25, L.tools.sickle, () => { L.tools.sickle = 1; toast('You buy a small curved sickle.'); });
-    for (const id of ['practice_sword', 'iron_sword', 'wraps', 'gauntlets']) { const W = WEAPONS[id], own = L.weapons.includes(id); rows.push({ label: W.name, sub: `${W.price} coins · ${W.kind === 'sword' ? 'sword' : 'fist'} weapon, power ×${W.pow}${CLASS_KIND[L.cls] === W.kind ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); toast(`You buy the ${W.name}.${L.weapon === id ? ' You hold it now.' : ' Equip it from your bag.'}`); } }); }
+    for (const id of ['practice_sword', 'iron_sword', 'wooden_spear', 'iron_spear', 'hunting_bow', 'longbow', 'wraps', 'gauntlets']) { const W = WEAPONS[id], own = L.weapons.includes(id); rows.push({ label: W.name, sub: `${W.price} coins · ${W.kind} weapon, power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); toast(`You buy the ${W.name}.${L.weapon === id ? ' You hold it now.' : ' Equip it from your bag.'}`); } }); }
     buy('Mining lesson', 'learn to find the seam in a rock', 30, L.skills.mining, () => { L.skills.mining = 1; gainXp(20, 'a mining lesson'); toast('Brakka shows you where to strike. You can now mine ore.'); });
     if (g < 5) { const u0 = UPG[g + 1], half = L.fate && L.fate.secret === 3, u = half ? { coins: Math.ceil(u0.coins / 2), ore: Object.fromEntries(Object.entries(u0.ore).map(([k, n]) => [k, Math.ceil(n / 2)])) } : u0; rows.push({ label: `Upgrade your ${w} to +${g + 1}`, sub: `${u.coins} coins + ${costText(u.ore)} · each step adds 25% damage`, btn: 'Forge', off: L.coins < u.coins || !canPay(u.ore),
       act: () => { L.coins -= u.coins; for (const [k, n] of Object.entries(u.ore)) take(k, n); L.gear = g + 1; practice('smithing', 4); toast(`Brakka hammers your ${w} to +${g + 1}. It hits harder now.`); } }); }
@@ -1169,8 +1263,9 @@ function meritShop() {
     { label: 'Azure Pine robe', sub: `${OUTFITS.sect.merit} merit · ${OUTFITS.sect.note}`, btn: L.wardrobe.includes('sect') ? 'Owned' : 'Exchange', off: L.wardrobe.includes('sect') || L.merit < OUTFITS.sect.merit, act: () => { L.merit -= OUTFITS.sect.merit; L.wardrobe.push('sect'); toast('You receive a blue disciple robe. It is in your closet at home.'); } },
     { label: 'Pine-breath manual', sub: '80 merit · +25% XP while meditating', btn: L.manual ? 'Learned' : 'Exchange', off: L.manual || L.merit < 80, act: () => { L.merit -= 80; L.manual = true; toast('You memorize the Pine-breath manual. Meditation is faster now.'); } }] }));
 }
-function weaponRows() { const r = L.weapons.map(id => { const W = WEAPONS[id], m = CLASS_KIND[L.cls] === W.kind; return { label: W.name, col: '#f1c86a', sub: `${W.kind} weapon · power ×${W.pow}${m ? ' · suits your path' : ' · not your path (60% power)'}`, btn: L.weapon === id ? 'Holding' : 'Equip', off: L.weapon === id, act: () => equipWeapon(id) }; });
-  if (L.weapon) r.push({ label: 'Put your weapon away', sub: 'Fight bare-handed', btn: 'Unequip', act: () => equipWeapon(null) }); if (!L.weapons.length) r.push({ label: 'No weapon', sub: 'Buy one from Brakka (swords, fist weapons) or Sable (staffs, crystals), or find one in the wild.' }); return r; }
+function weaponRows() { const r = L.weapons.map(id => { const W = WEAPONS[id], m = suits(L.cls, W.kind); return { label: W.name, col: '#f1c86a', sub: `${W.kind} weapon · power ×${W.pow}${m ? ' · suits your path' : ' · not your path (60% power)'}`, btn: L.weapon === id ? 'Holding' : 'Equip', off: L.weapon === id, act: () => equipWeapon(id) }; });
+  if (L.heirloom && !L.weapons.includes(L.heirloom)) { const W = WEAPONS[L.heirloom], ok = L.age >= (L.heirAge || 16); r.push({ label: `Family weapon: ${W.name}`, sub: ok ? 'Your family says you are ready. It is yours.' : `Your family keeps it until you are ${L.heirAge || 16}.`, btn: ok ? 'Take it' : 'Wait', off: !ok, act: () => { L.weapons.push(L.heirloom); toast(`Your family hands you the ${W.name}. Equip it from your bag.`); } }); }
+  if (L.weapon) r.push({ label: 'Put your weapon away', sub: 'Fight bare-handed', btn: 'Unequip', act: () => equipWeapon(null) }); if (!L.weapons.length) r.push({ label: 'No weapon', sub: 'Buy one from Brakka (swords, spears, bows, fist weapons) or Sable (staffs, crystals), or find one in the wild.' }); return r; }
 function skillRow() { const s = Object.keys(SKILLS).filter(k => skill(k) > 0).map(k => `${SKILLS[k]} ${skill(k)}`); return { label: 'Skills (grow with practice)', sub: s.length ? s.join(' · ') : 'None yet. Fight, gather, ride and talk to improve.' }; }
 function relRow() { const known = Object.keys(L.rel).sort((a, b) => rel(b) - rel(a)).slice(0, 8); return { label: 'People you know', sub: known.length ? known.map(n => `${esc(n)}: ${relName(n)}`).join(' · ') : 'Talk to people to get to know them.' }; }
 function openBag() {
@@ -1524,16 +1619,16 @@ const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 function rollFate(life) {
   const land = LANDS[life.race], r = Math.random() * 100;
   const cls = r < 5 ? 'orphan' : r < 65 ? 'commoner' : r < 83 ? 'merchant' : r < 97 ? 'minor' : 'high';
-  const BUILT = [['Willowmere', 'Willowmere', 'Brookhollow'], ['Lanternleaf'], ['Ashmane Camp'], ['Deepforge'], ['Willowmere']][life.race];
+  const BUILT = cls === 'high' && life.race < 2 ? [['Varenhold'], ['Silverbough']][life.race] : [['Willowmere', 'Willowmere', 'Brookhollow', 'Redbarrow', 'Thornfield', 'Ferncross', 'Stonebridge', 'Varenhold', 'Varenhold'], ['Lanternleaf', 'Lanternleaf', 'Silverbough'], ['Ashmane Camp'], ['Deepforge'], ['Cloudstep Hermitage']][life.race];
   const f = { village: BUILT[Math.floor(Math.random() * BUILT.length)], realm: land.realm, cls };
   const lines = [];
   if (cls === 'orphan') { life.coins = 0; f.family = 'no family'; f.blood = Math.random() < .2; lines.push('No coins and no family name. Some orphans carry a bloodline no one knows about.'); }
   if (cls === 'commoner') { const [t, note] = TRADES[Math.floor(Math.random() * 4)]; f.family = `a ${t} family`; f.trade = t; life.coins = 10; lines.push(note);
     life.tools = {}; life.skills = {}; life.inv = {};
-    if (t === 'farming') { life.tools.sickle = 1; life.inv.berries = 6; } if (t === 'smithing') { life.tools.pickaxe = 1; life.skills.mining = 1; } if (t === 'hunting') { life.weapon = STARTER[life.cls]; life.weapons = [life.weapon]; } if (t === 'herbalism') { life.tools.sickle = 1; life.skills.alchemy = 1; } }
+    if (t === 'farming') { life.tools.sickle = 1; life.inv.berries = 6; } if (t === 'smithing') { life.tools.pickaxe = 1; life.skills.mining = 1; } if (t === 'hunting') { life.heirloom = 'hunting_bow'; life.heirAge = 12; } if (t === 'herbalism') { life.tools.sickle = 1; life.skills.alchemy = 1; } }
   if (cls === 'merchant') { f.family = 'a merchant family'; life.coins = 80; lines.push('80 coins to start, saved by your parents.'); }
   if (cls === 'minor') { f.family = land.minor; life.coins = 150; life.manual = true; lines.push(`${an(land.noble).replace(/^a/, 'A')} family. 150 coins, a tutor, and the family library: meditation gives 25% more XP.`); }
-  if (cls === 'high') { f.family = land.high; life.coins = 300; life.manual = true; f.secret = life.race; life.weapon = HEIRLOOM[life.cls]; life.weapons = [life.weapon]; lines.push(`A family heirloom: ${WEAPONS[life.weapon].name}.`); lines.push(`A great ${land.noble} house. 300 coins, a large library, and a secret technique only your family knows.`, SECRET[life.race]); }
+  if (cls === 'high') { f.family = land.high; life.coins = 300; life.manual = true; f.secret = life.race; life.heirloom = HEIRLOOM[life.cls]; life.heirAge = 16; lines.push(`A family heirloom waits for you: ${WEAPONS[life.heirloom].name}. Your family will give it to you at 16. Until then, find, buy or earn your own.`); lines.push(`A great ${land.noble} house. 300 coins, a large library, and a secret technique only your family knows.`, SECRET[life.race]); }
   f.ward = f.village !== 'Willowmere';
   life.fate = f; return lines;
 }
@@ -1632,7 +1727,7 @@ function roleTalk(n) {
 }
 function mageShop() {
   openPanel("Sable's satchel", () => ({ head: `<div>You have <b>${L.coins}</b> coins.</div>`, rows: ['apprentice_staff', 'oak_staff', 'focus', 'spirit_focus'].map(id => { const W = WEAPONS[id], own = L.weapons.includes(id);
-    return { label: W.name, sub: `${W.price} coins · ${W.kind} · power ×${W.pow}${CLASS_KIND[L.cls] === W.kind ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); else toast(`You buy the ${W.name}. Equip it from your bag.`); } }; }) }));
+    return { label: W.name, sub: `${W.price} coins · ${W.kind} · power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); else toast(`You buy the ${W.name}. Equip it from your bag.`); } }; }) }));
 }
 function pimShop() {
   openPanel("Pim's pack", () => ({ head: `<div>You have <b>${L.coins}</b> coins. Pim buys anything.</div>`, rows: [
@@ -1646,7 +1741,7 @@ function goalFix(goal) { const k = goal.x.toFixed(1) + ',' + goal.z.toFixed(1); 
     else for (let rad = .6; rad < 8 && !r; rad += .4) for (let a = 0; a < 12; a++) { const x = goal.x + Math.cos(a / 12 * 6.283) * rad, z = goal.z + Math.sin(a / 12 * 6.283) * rad; if (!blocked(x, z, .3, 0)) { r = { p: new THREE.Vector3(x, 0, z) }; break; } } }
   GOALFIX.set(k, r); return r; }
 const _sd = new THREE.Vector3();
-function npcFree(n, x, z) { if (blocked(x, z, .28, 0)) return false; if (Math.hypot(x - pos.x, z - pos.z) < .5) return false;
+function npcFree(n, x, z) { if (blocked(x, z, .28, 0)) return false; if (Math.hypot(x - pos.x, z - pos.z) < .42) return false;
   for (const m of npcs) { if (m === n || m.dead > 0 || m.inside || !m.g.visible) continue; const p = m.g.position; if (Math.abs(p.x - x) < .5 && Math.abs(p.z - z) < .5 && Math.hypot(p.x - x, p.z - z) < Math.hypot(p.x - n.g.position.x, p.z - n.g.position.z) - .01 && Math.hypot(p.x - x, p.z - z) < .45) return false; }
   return true; }
 function npcSteer(n, to, step) { const p = n.g.position, look = Math.max(step, .35); if (blocked(p.x, p.z, .2, 0)) return to;
@@ -1660,7 +1755,7 @@ function updateNPCs(dt, t) {
   const working = L.hour >= 7 && L.hour < 19;
   for (const n of npcs) {
     const g = n.g; if (n.dead > 0) { g.visible = false; continue; }
-    const talking = dialog && dialog.n === n; let goal, sp = 1.4;
+    const talking = (dialog && dialog.n === n) || (!n.guard || !L.wanted) && g.position.distanceTo(pos) < 1.9 && !n.fear; let goal, sp = 1.4;
     if (n.route) { if (n.guard || working) { goal = n.route[n.ri]; if (Math.hypot(g.position.x - goal.x, g.position.z - goal.z) < .4) { n.wait -= dt; if (n.wait <= 0) { n.ri = (n.ri + 1) % n.route.length; n.wait = 2 + rnd() * 5; } } } else goal = n.home; }
     else goal = working ? n.work : n.home;
     n.fear = Math.max(0, (n.fear || 0) - dt);
@@ -1721,6 +1816,7 @@ for (const m of MED_SPOTS.slice(1)) {
   else { for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; mesh(rockGeo(.45, i + 40), std({ color: 0x4a2a20, roughness: .9 }), Math.cos(a) * 1.4, .1, Math.sin(a) * 1.4, g); }
     const c = mesh(new THREE.CircleGeometry(.9, 24), std({ color: 0xff6a20, emissive: 0xff4a10, emissiveIntensity: 1.8 }), 0, .05, 0, g, false); c.rotation.x = -Math.PI / 2; mesh(new THREE.CylinderGeometry(.9, .9, .3, 24), std({ color: 0x2a1a14 }), 0, .15, 0, g); c.position.y = .31; }
 }
+for (const m of MED_SPOTS) { const c = addPlat(m.x, m.z, m.mult < 2 ? 1.9 : 1.6, m.mult < 2 ? 1.9 : 1.6, -1, groundY(m.x, m.z) + Math.min(.45, m.y)); }
 const nearMed = () => MED_SPOTS.find(m => Math.hypot(pos.x - m.x, pos.z - m.z) < 2.4);
 function updateMedBtn() { const m = nearMed(), b = $('medBtn'); if (!m || (anyOverlay() && !meditating) || phase !== 'play') { b.style.display = 'none'; return; } b.style.display = 'block'; b.disabled = L.level < m.lv;
   b.textContent = L.level < m.lv ? `Meditation spot · needs level ${m.lv}` : atGate() ? 'Attempt breakthrough' : meditating ? 'Stop meditating' : `Meditate${m.mult > 1 ? ` · +${Math.round((m.mult - 1) * 100)}% XP` : ''}`; }
@@ -1904,7 +2000,7 @@ function elfLodge(x, z, r, h, parent, local) { const g = new THREE.Group(); g.po
   const D = addDoor(hg, wx, wz, r * Math.cos(.45), 0); D.col = dc; D.manual = false;
   hint(new THREE.Vector3(wx, 0, wz + r + .7), 1.6, () => D.t > 0 ? 'E: Close the door' : 'E: Open the door', () => { if (D.t > 0) D.t = 0; else D.t = 1e9; });
   return g; }
-function giantTree(x, z, k) { const g = new THREE.Group(); g.position.set(x, groundY(x, z) - .1, z); scene.add(g);
+function giantTree(x, z, k) { const g = new THREE.Group(); g.position.set(x, groundY(x, z) - .1, z); (HP || scene).add(g);
   const trunk = new THREE.CylinderGeometry(.9 * k, 1.6 * k, 16 * k, 14, 6); const tp = trunk.attributes.position; for (let i = 0; i < tp.count; i++) { const y = tp.getY(i), a = Math.atan2(tp.getZ(i), tp.getX(i)), f = 1 + Math.sin(a * 5 + y * .3) * .08 + (y < -6 * k ? (-6 * k - y) * .06 : 0); tp.setX(i, tp.getX(i) * f); tp.setZ(i, tp.getZ(i) * f); } trunk.computeVertexNormals(); trunk.translate(0, 8 * k, 0);
   mesh(trunk, MAT.bark, 0, 0, 0, g); for (let i = 0; i < 6; i++) { const a = i * 1.05; const rt = mesh(new THREE.CylinderGeometry(.15 * k, .45 * k, 3.2 * k, 7), MAT.bark, Math.cos(a) * 1.7 * k, .5, Math.sin(a) * 1.7 * k, g); rt.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2); }
   for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = (2.5 + (i % 3) * 1.6) * k, y = (12 + (i % 4) * 1.4) * k; const c = new THREE.IcosahedronGeometry((3.3 - (i % 3) * .5) * k, 1); const cp = c.attributes.position; for (let j = 0; j < cp.count; j++) cp.setY(j, cp.getY(j) * .6); c.computeVertexNormals();
@@ -1998,6 +2094,20 @@ const VNPCS = [
   { v: 'deepforge', name: 'Gunna', role: 'gate keeper', look: 1, rules: M1(0x8a4a20, 0x6a6a72, 0x3a3a40), h: 1.35, lv: 17, guard: true, prop: 'spear', route: [[20, -2], [20, 2]], home: [12, 6] },
   { v: 'deepforge', name: 'Borin', role: 'miner', look: 0, rules: M0(0x3a2a1a, 0x5a5048), h: 1.38, lv: 9, route: [[-15, 3], [-15, -3]], home: [4, -15], teach: { skill: 'mining', line: '"Tap first, listen, then swing. The stone tells you where it breaks."' } },
 ];
+VNPCS.push(
+  { v: 'redbarrow', name: 'Reeve Hollis', role: 'reeve of Redbarrow', look: 0, rules: M0(0x6a4a2a, 0x7a3a2a), h: 1.8, lv: 14, chief: true, route: [[-2, -2], [2, -1]], home: [-2, -6] },
+  { v: 'redbarrow', name: 'Sergeant Wulf', role: 'village guard', look: 0, rules: M0(0x2a2a2a, 0x7a8698), h: 1.84, lv: 13, guard: true, prop: 'spear', route: [[12, 18], [16, 14]], home: [12, 16] },
+  { v: 'thornfield', name: 'Reeve Osric', role: 'reeve of Thornfield', look: 0, rules: M0(0x8a6a40, 0x5a6a3a), h: 1.76, lv: 8, chief: true, route: [[-15, -2], [-12, 2]], home: [0, 3] },
+  { v: 'ferncross', name: 'Reeve Dalla', role: 'reeve and miller of Ferncross', look: 1, rules: M1(0xd8c070, 0xd8d0b0, 0x5a4a3a), h: 1.68, lv: 9, chief: true, route: [[0, 4], [3, 6]], home: [0, 0] },
+  { v: 'stonebridge', name: 'Warden Joss', role: 'road warden', look: 0, rules: M0(0x4a3020, 0x5a6a8a), h: 1.82, lv: 15, chief: true, guard: true, prop: 'spear', route: [[-2, 22], [2, 22]], home: [0, 20] },
+  { v: 'varenhold', name: 'Lord Chancellor Edrin', role: 'Chancellor of the king', look: 0, rules: M0(0xc8c8c8, 0x2a3a8a), h: 1.8, lv: 30, chief: true, route: [[0, -16], [4, -15]], home: [0, -20] },
+  { v: 'varenhold', name: 'Captain of the City Watch', role: 'captain of the City Watch', look: 1, rules: M1(0x3a2a1a, 0x8a96a8, 0x2a3a6a), h: 1.78, lv: 28, guard: true, prop: 'spear', route: [[-8, 66], [8, 66], [8, 60], [-8, 60]], home: [0, 62] },
+  { v: 'varenhold', name: 'Watchman Corbin', role: 'city watchman', look: 0, rules: M0(0x1a1a1a, 0x8a96a8), h: 1.84, lv: 18, guard: true, prop: 'spear', route: [[-20, 20], [20, 20], [20, -8], [-20, -8]], home: [-20, 20] },
+  { v: 'silverbough', name: 'High Elder Saelith', role: 'speaker of the Elder Council', look: 1, rules: M1(0xf4f4f0, 0xe8e0f0, 0x3a5a8a), h: 1.9, lv: 45, chief: true, route: [[0, -14], [3, -12]], home: [0, -24], teach: { skill: 'magic', line: '"Power is patience that has been stored for a long time."' } },
+  { v: 'silverbough', name: 'Warden Aelindra', role: 'moon-warden', look: 1, rules: M1(0xe0d8a0, 0x3a5a3a, 0x2a3a2a), h: 1.88, lv: 26, guard: true, prop: 'bow', route: [[40, 40], [46, 34], [34, 46]], home: [40, 40] },
+  { v: 'cloudstep', name: 'Abbot Ren', role: 'abbot of Cloudstep', look: 0, rules: M0(0xe8e8e0, 0xd8a040), h: 1.72, lv: 40, chief: true, old: true, route: [[0, -1], [3, 1]], home: [0, -8], teach: { skill: 'magic', line: '"Do not push your element. Listen until it moves on its own."' } },
+  { v: 'cloudstep', name: 'Brother Ishan', role: 'gate monk', look: 0, rules: M0(0x1a1a1a, 0xc87a30), h: 1.74, lv: 20, guard: true, route: [[2, -20], [-2, -20]], home: [0, -18] },
+);
 function villageTalk(n, d) { const V = VILLAGES.find(v => v.id === d.v), native = V.race === L.race, home = L.fate && L.fate.village === V.name;
   if (d.chief) return [{ line: home ? `${L.name}, child of ${V.name}. ${V.chiefLine}` : `${V.greet} I am ${d.name}, and ${V.name} lives by my word.`, opts: [['What are the rules here?', 1], ['Tell me about your people.', 2], ['Goodbye.']] },
     { line: `${KINGDOMS[V.kingdom].law[0]} And here in ${V.name}: ${V.rules.join(' ')}`, opts: [['I understand.', -1, () => gainXp(5, `learning the ways of ${V.name}`)]] }, { line: V.lore, opts: [['Thank you.', -1, () => gainXp(6, `${V.name} lore`)]] }];
@@ -2026,6 +2136,83 @@ function spawnVillageNPCs() {
   vsign(V, V.x + 3, V.z + V.r - 3, 0, 'A farming hamlet of Varendell');
 }
 
+// ---- the wider world: new villages, the royal capital, the elven capital and the Spiritborn hermitage ----
+for (const R of WORLD_ROADS) road(R);
+const VGROUPS = [], NEW_BIRTH = {}, SAILS = [];
+const vById = id => VILLAGES.find(v => v.id === id);
+function townGroup(V) { const g = new THREE.Group(); scene.add(g); VGROUPS.push({ g, x: V.x, z: V.z, r: V.r }); return g; }
+function homeAt(V, x, z, w, d, ry) { const o = d / 2 + 1.1, px = x + Math.sin(ry) * o, pz = z + Math.cos(ry) * o; NEW_BIRTH[V.id] = [px - V.x + Math.sin(ry) * .8, pz - V.z + Math.cos(ry) * .8 - 1, 'your family\'s house']; }
+// a ring of houses facing the square: angle a measured from +z, skipping the gate side
+function houseRing(V, R, n, skip, w, d, h, mat) { const out = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + .2; if (Math.abs(Math.atan2(Math.sin(a - skip), Math.cos(a - skip))) < .42) continue;
+    const x = V.x + Math.sin(a) * R, z = V.z + Math.cos(a) * R; house(x, z, w + (i % 3) * .6, d, h + (i % 2) * .4, a + Math.PI, mat); out.push([x, z, w, d, a + Math.PI]); } return out; }
+function well(x, z, P) { mesh(new THREE.CylinderGeometry(1, 1.05, .9, 18), VMAT.stoneDark, x, groundY(x, z) + .45, z, P); mesh(new THREE.CylinderGeometry(.06, .06, 1.6, 6), MAT.darkwood, x - .9, groundY(x, z) + 1.2, z, P); mesh(new THREE.CylinderGeometry(.06, .06, 1.6, 6), MAT.darkwood, x + .9, groundY(x, z) + 1.2, z, P); mesh(boxG(2.2, .1, .1), MAT.darkwood, x, groundY(x, z) + 2, z, P); addCol(x, z, 2.1, 2.1, 9); }
+function field(x, z, cols, rows, color, P) { const n = cols * rows, m = new THREE.InstancedMesh(new THREE.CylinderGeometry(.01, .015, 1.0, 4).translate(0, .5, 0), std({ color, roughness: 1 }), n), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { const fx = x + (i % cols) * .35, fz = z + Math.floor(i / cols) * .3; m4.compose(v.set(fx + (rnd() - .5) * .2, groundY(fx, fz), fz), q.setFromEuler(e.set((rnd() - .5) * .2, 0, (rnd() - .5) * .2)), sc.setScalar(.8 + rnd() * .4)); m.setMatrixAt(i, m4); } P.add(m); }
+function windmill(x, z, P) { const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); P.add(g);
+  mesh(new THREE.CylinderGeometry(2.2, 3.2, 10, 12), MAT.plaster, 0, 5, 0, g); mesh(new THREE.ConeGeometry(2.8, 3, 12), MAT.roof, 0, 11.5, 0, g); mesh(boxG(1.1, 2, .2), MAT.darkwood, 0, 1, 3.05, g);
+  const hub = new THREE.Group(); hub.position.set(0, 9, 2.6); g.add(hub); mesh(new THREE.CylinderGeometry(.3, .3, .5, 10), MAT.darkwood, 0, 0, 0, hub).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 4; i++) { const s = new THREE.Group(); s.rotation.z = i * Math.PI / 2; hub.add(s); mesh(boxG(.18, 7, .1), MAT.darkwood, 0, 3.6, 0, s); mesh(boxG(1.3, 5.6, .04), MAT.cloth(0xeae2d0), .75, 4, .06, s); }
+  SAILS.push(hub); addCol(x, z, 5.2, 5.2, 99); }
+function pagoda(x, z, P, tiers = 3) { const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); P.add(g); const red = std({ color: 0x9a2a20, roughness: .7 }), roofM = std({ color: 0x2a4a5a, roughness: .6 });
+  mesh(boxG(9.5, .7, 9.5), VMAT.stoneDark, 0, .35, 0, g); let y = .7;
+  for (let t = 0; t < tiers; t++) { const w = 7 - t * 1.7, h = 3 - t * .3; mesh(boxG(w, h, w), MAT.plaster, 0, y + h / 2, 0, g); for (const sx of [-1, 1]) for (const sz of [-1, 1]) mesh(new THREE.CylinderGeometry(.18, .2, h, 8), red, sx * w / 2, y + h / 2, sz * w / 2, g);
+    const roof = mesh(new THREE.ConeGeometry(w * .95, 1.6, 4, 1, true), roofM, 0, y + h + .6, 0, g); roof.rotation.y = Math.PI / 4; roof.material.side = THREE.DoubleSide; y += h + .9; }
+  mesh(new THREE.CylinderGeometry(.05, .12, 2.2, 6), MAT.brass, 0, y + 1, 0, g); mesh(boxG(1.6, 2.4, .1), red, 0, 1.9, 3.52, g); addCol(x, z, 9.5, 9.5, 99); }
+
+// Redbarrow: a timber village with an inn, a sawmill yard and a well
+{ const V = vById('redbarrow'), P = HP = townGroup(V); const hs = houseRing(V, 15, 9, Math.atan2(1, 1), 6, 5, 3.2); homeAt(V, ...hs[1].slice(0, 2), hs[1][2], hs[1][3], hs[1][4]);
+  house(V.x - 2, V.z - 6, 9, 6, 4.2, Math.PI); well(V.x + 3, V.z + 3, P);
+  for (let i = 0; i < 6; i++) { const lg = mesh(new THREE.CylinderGeometry(.3, .32, 5, 10), MAT.bark, V.x + 8 + (i % 3) * .65, groundY(V.x + 8, V.z - 18) + .32 + Math.floor(i / 3) * .55, V.z - 18, P); lg.rotation.z = Math.PI / 2; } addCol(V.x + 8.6, V.z - 18, 5.2, 2, 1.2);
+  field(V.x - 26, V.z + 2, 30, 34, 0xc8a850, P); HP = null; vsign(V, V.x + 16, V.z + 18, Math.PI * .75, 'A timber village of Varendell'); }
+// Thornfield: hedge farms
+{ const V = vById('thornfield'), P = HP = townGroup(V); const hs = houseRing(V, 10, 6, -Math.PI / 2, 5.5, 4.6, 3); homeAt(V, ...hs[0].slice(0, 2), hs[0][2], hs[0][3], hs[0][4]); well(V.x, V.z, P);
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a + Math.PI / 2), Math.cos(a + Math.PI / 2))) < .2) continue; const hx = V.x + Math.sin(a) * 18, hz = V.z + Math.cos(a) * 18; const b = mesh(new THREE.SphereGeometry(1.1, 8, 6), MAT.leaf || std({ color: 0x3e6a2e }), hx, groundY(hx, hz) + .7, hz, P); b.scale.set(1, .75, 1); addCol(hx, hz, 1.6, 1.6, 1.6); }
+  field(V.x + 4, V.z + 4, 24, 20, 0xb8c060, P); HP = null; vsign(V, V.x - 20, V.z + 3, -Math.PI / 2, 'A hedge-farming hamlet of Varendell'); }
+// Ferncross: a windmill hamlet
+{ const V = vById('ferncross'), P = HP = townGroup(V); const hs = houseRing(V, 11, 6, 0, 5.5, 4.6, 3); homeAt(V, ...hs[2].slice(0, 2), hs[2][2], hs[2][3], hs[2][4]); windmill(V.x - 2, V.z - 2, P);
+  field(V.x + 6, V.z - 14, 26, 18, 0xd8b860, P); HP = null; vsign(V, V.x + 3, V.z + V.r - 3, 0, 'A mill hamlet of Varendell'); }
+// Stonebridge: the road village, with a stone bridge over its brook
+{ const V = vById('stonebridge'), P = HP = townGroup(V); const hs = houseRing(V, 14, 10, 0, 6, 5, 3.4, MAT.stone); homeAt(V, ...hs[3].slice(0, 2), hs[3][2], hs[3][3], hs[3][4]); well(V.x + 3, V.z, P);
+  const br = new THREE.Group(); br.position.set(V.x, groundY(V.x, V.z + 21), V.z + 21); P.add(br); const arch = new THREE.TorusGeometry(3, .9, 8, 16, Math.PI); mesh(arch, VMAT.stoneDark, 0, 0, 0, br).rotation.y = Math.PI / 2; for (const s of [-1, 1]) mesh(boxG(.3, .6, 7), VMAT.stoneDark, s * 1.6, 3.3, 0, br);
+  HP = null; vsign(V, V.x + 4, V.z + V.r - 2, 0, 'Halfway to the capital'); }
+// Varenhold: the royal capital, walled, with the king's keep, a great market and rings of streets
+{ const V = vById('varenhold'), P = HP = townGroup(V), WR = V.r - 4, stoneW = std({ map: repTex(TEX.stone, 6, 1), color: 0xb8b0a4 });
+  const segs = 56; for (let i = 0; i < segs; i++) { const a = (i + .5) / segs * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < .07) continue; const x = V.x + Math.sin(a) * WR, z = V.z + Math.cos(a) * WR;
+    const w = mesh(boxG(2 * Math.PI * WR / segs + .3, 7, 1.6), stoneW, x, groundY(x, z) + 3.5, z, P); w.rotation.y = a; mesh(boxG(.8, .8, 1.7), stoneW, x, groundY(x, z) + 7.4, z, P).rotation.y = a; }
+  addRing(V.x, V.z, WR, undefined, 99, 0, .14, 72);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8, x = V.x + Math.sin(a) * WR, z = V.z + Math.cos(a) * WR; mesh(new THREE.CylinderGeometry(2.6, 3, 11, 14), stoneW, x, groundY(x, z) + 5.5, z, P); mesh(new THREE.ConeGeometry(3.3, 4, 14), MAT.roof, x, groundY(x, z) + 13, z, P); addCol(x, z, 5.6, 5.6, 99); }
+  for (const s of [-1, 1]) { const x = V.x + s * 6, z = V.z + WR; mesh(new THREE.CylinderGeometry(2.4, 2.8, 13, 14), stoneW, x, groundY(x, z) + 6.5, z, P); mesh(new THREE.ConeGeometry(3, 4, 14), std({ color: 0x3a4a8a }), x, groundY(x, z) + 15, z, P); addCol(x, z, 5, 5, 99); }
+  { const t = signTex(512, 160, (c, w, h) => { woodBg(c, w, h); carved(c, 'VARENHOLD', w / 2, 70, 56); carved(c, 'Seat of King Aldous', w / 2, 128, 26, '#ffe7b0'); }); signBoard(4, 1.25, t, V.x, groundY(V.x, V.z + WR) + 8, V.z + WR + .9, 0, P); }
+  // the keep
+  { const kx = V.x, kz = V.z - 30, g = new THREE.Group(); g.position.set(kx, groundY(kx, kz), kz); P.add(g); mesh(boxG(22, 14, 18), stoneW, 0, 7, 0, g); mesh(boxG(10, 8, 10), stoneW, 0, 18, 0, g); mesh(new THREE.ConeGeometry(7.5, 6, 4), std({ color: 0x3a4a8a }), 0, 25, 0, g).rotation.y = Math.PI / 4;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { mesh(new THREE.CylinderGeometry(2.2, 2.4, 18, 12), stoneW, sx * 11, 9, sz * 9, g); mesh(new THREE.ConeGeometry(2.8, 5, 12), std({ color: 0x3a4a8a }), sx * 11, 20.5, sz * 9, g); }
+    mesh(boxG(4, 6, .4), std({ color: 0x3a2a1a }), 0, 3, 9.1, g); const ban = signTex(128, 256, (c, w, h) => { c.fillStyle = '#2a3a8a'; c.fillRect(0, 0, w, h); c.fillStyle = '#f1c86a'; c.beginPath(); c.moveTo(64, 40); c.lineTo(100, 120); c.lineTo(64, 200); c.lineTo(28, 120); c.fill(); });
+    for (const sx of [-1, 1]) signBoard(1.6, 3.6, ban, sx * 5, 9, 9.15, 0, g); addCol(kx, kz, 26, 22, 99); }
+  // streets of houses and the market square
+  const inner = houseRing(V, 26, 14, 0, 6, 5, 3.8, MAT.plaster), outer = houseRing(V, 50, 22, 0, 6.5, 5, 4.2, MAT.stone); homeAt(V, ...outer[4].slice(0, 2), outer[4][2], outer[4][3], outer[4][4]);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, x = V.x + Math.sin(a) * 10, z = V.z + 6 + Math.cos(a) * 10, g = new THREE.Group(); g.position.set(x, groundY(x, z), z); g.rotation.y = a; P.add(g);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) mesh(new THREE.CylinderGeometry(.06, .06, 2.4, 6), MAT.darkwood, sx * 1.2, 1.2, sz * .8, g); mesh(boxG(2.6, .1, 1.8), MAT.cloth([0xc04a3a, 0x3a6aa0, 0xd8b040][i % 3]), 0, 2.45, 0, g).rotation.x = .12; mesh(boxG(2.2, .8, 1), MAT.wood, 0, .4, 0, g); addCol(x, z, 2.4, 1.8, 1); }
+  const fountain = mesh(new THREE.CylinderGeometry(3, 3.2, .8, 24), stoneW, V.x, groundY(V.x, V.z + 6) + .4, V.z + 6, P); mesh(new THREE.CylinderGeometry(2.7, 2.7, .1, 24), std({ color: 0x3a7a9a, roughness: .2 }), V.x, groundY(V.x, V.z + 6) + .75, V.z + 6, P); mesh(new THREE.CylinderGeometry(.35, .5, 2.4, 10), stoneW, V.x, groundY(V.x, V.z + 6) + 1.2, V.z + 6, P); addCol(V.x, V.z + 6, 6, 6, 1);
+  const ground = new THREE.CircleGeometry(WR - 1, 56); ground.rotateX(-Math.PI / 2); mesh(ground, std({ map: repTex(TEX.cobble, 30, 30), color: 0xb0a898 }), V.x, groundY(V.x, V.z) + .03, V.z, P, false);
+  HP = null; const pl = new THREE.PointLight(0xffc080, 0, 90, 1.4); pl.position.set(V.x, 12, V.z); scene.add(pl); VLIGHTS.push(pl); }
+// Silverbough: the elven capital around the Moon Tree
+{ const V = vById('silverbough'), P = HP = townGroup(V);
+  giantTree(V.x, V.z, 1.9); for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + .3; giantTree(V.x + Math.sin(a) * 40, V.z + Math.cos(a) * 40, 1 + (i % 3) * .15); }
+  const mr = mesh(new THREE.TorusGeometry(9, .08, 6, 60), VMAT.glowBlue, V.x, groundY(V.x, V.z) + .12, V.z, P, false); mr.rotation.x = Math.PI / 2;
+  elfLodge(V.x, V.z - 24, 7, 4.5, P); // the Council hall
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + .26, R = i % 2 ? 22 : 54; if (Math.abs(Math.atan2(Math.sin(a - Math.PI * .25), Math.cos(a - Math.PI * .25))) < .3) continue; elfLodge(V.x + Math.sin(a) * R, V.z + Math.cos(a) * R, 2.6, 2.6, P); }
+  NEW_BIRTH.silverbough = [Math.sin(.26 + Math.PI / 6) * 22, Math.cos(.26 + Math.PI / 6) * 22 + 2.6 + .9 - 1, 'your bed in your family\'s lodge'];
+  for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2, x = V.x + Math.sin(a) * (V.r - 3), z = V.z + Math.cos(a) * (V.r - 3), y = groundY(x, z); mesh(new THREE.CylinderGeometry(.05, .07, 2.8, 6), MAT.darkwood, x, y + 1.4, z, P); mesh(new THREE.SphereGeometry(.17, 10, 8), VMAT.glowBlue, x, y + 2.7, z, P, false); }
+  HP = null; const pl = new THREE.PointLight(0xa8d8ff, 0, 70, 1.4); pl.position.set(V.x, 14, V.z); scene.add(pl); VLIGHTS.push(pl); vsign(V, V.x + 46, V.z + 46, Math.PI * .25, 'Capital of the Silverleaf Concord'); }
+// Cloudstep Hermitage: a pagoda on a stone terrace, hermit cells, floating spirit lights and a meditation terrace
+{ const V = vById('cloudstep'), P = HP = townGroup(V); pagoda(V.x, V.z - 8, P);
+  const terr = mesh(new THREE.CylinderGeometry(4.5, 4.8, .5, 28), VMAT.stoneDark, V.x + 10, groundY(V.x + 10, V.z + 6) + .25, V.z + 6, P); addPlat(V.x + 10, V.z + 6, 6, 6, -1, groundY(V.x + 10, V.z + 6) + .5);
+  MED_SPOTS.push({ name: 'the cloud terrace', x: V.x + 10, z: V.z + 6, lv: 1, mult: 1.75, y: .5 });
+  for (const [dx, dz, ry] of [[-12, 4, Math.PI / 2], [-11, 13, Math.PI / 2], [0, 14, Math.PI], [12, -8, -Math.PI / 2]]) house(V.x + dx, V.z + dz, 4.2, 4, 2.8, ry);
+  homeAt(V, V.x - 12, V.z + 4, 4.2, 4, Math.PI / 2);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = V.x + Math.sin(a) * 18, z = V.z + Math.cos(a) * 18; const o = mesh(new THREE.SphereGeometry(.22, 12, 10), new THREE.MeshBasicMaterial({ color: [0xbfe4ff, 0xffd98a, 0xc8ffc8][i % 3] }), x, groundY(x, z) + 3 + (i % 3) * .6, z, P, false); o.userData.float = i; SAILS.push(o); }
+  HP = null; const pl = new THREE.PointLight(0xbfe4ff, 0, 40, 1.6); pl.position.set(V.x, 8, V.z); scene.add(pl); VLIGHTS.push(pl); vsign(V, V.x - 4, V.z - V.r + 3, Math.PI, 'Home of the Spiritborn'); }
+
 // ---- rules boards at every village entrance: the kingdom's law first, then the village's own rules ----
 function rulesBoard(V, x, z, ry) { const K = KINGDOMS[V.kingdom];
   const t = signTex(384, 512, (c, w, h) => { c.fillStyle = '#e8dcc0'; c.fillRect(0, 0, w, h); c.strokeStyle = '#6a4a2a'; c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10); c.fillStyle = '#5a1a10'; c.font = '700 34px Georgia'; c.textAlign = 'center'; c.fillText('LAWS', w / 2, 60); c.font = '700 22px Georgia'; c.fillStyle = '#3a2a1a'; c.fillText(V.name.toUpperCase(), w / 2, 96);
@@ -2041,8 +2228,9 @@ rulesBoard(VILLAGES[0], VILLAGES[0].x + 3.5, VILLAGES[0].z + VILLAGES[0].r - 1, 
 rulesBoard(VILLAGES[1], VILLAGES[1].x - 22, VILLAGES[1].z + 28, -Math.PI * .25);
 rulesBoard(VILLAGES[2], VILLAGES[2].x + 24, VILLAGES[2].z + 3.5, Math.PI / 2);
 rulesBoard(VILLAGES[3], VILLAGES[3].x - 3, VILLAGES[3].z + VILLAGES[3].r - 2, 0);
+for (const [id, dx, dz, ry] of [['redbarrow', 14, 22, Math.PI * .75], ['thornfield', -19.5, -3, -Math.PI / 2], ['ferncross', -3, 19, 0], ['stonebridge', -4, 25, 0], ['varenhold', -11, 76, 0], ['silverbough', 44, 49, Math.PI * .25], ['cloudstep', 4, -23, Math.PI]]) { const V = vById(id); rulesBoard(V, V.x + dx, V.z + dz, ry); }
 // family homes for those born outside Willowmere: sleep there, and that is where a new life begins
-const BIRTH = { lanternleaf: [-12, 3.4, 'your bed in your family\'s lodge'], ashmane: [12, 2, 'your family\'s tent'], deepforge: [4, -12, 'your family\'s stone house'], brookhollow: [-8, 7.5, 'your family\'s farmhouse'] };
+const BIRTH = { lanternleaf: [-12, 3.4, 'your bed in your family\'s lodge'], ashmane: [12, 2, 'your family\'s tent'], deepforge: [4, -12, 'your family\'s stone house'], brookhollow: [-8, 7.5, 'your family\'s farmhouse'], ...NEW_BIRTH };
 for (const V of VILLAGES) { const b = BIRTH[V.id]; hint(new THREE.Vector3(V.x + b[0], 0, V.z + b[1]), 1.8, () => L && L.fate && L.fate.village === V.name ? `E: Sleep in ${b[2]}` : '', () => { if (L.fate && L.fate.village === V.name) sleep(); }); }
 // your family home: a bed inside the elf lodge, and a glowing "Home" mark over the door of the house you were born in
 { const V = VILLAGES[0], bx = V.x - 12.9, bz = V.z + 3.3, by = groundY(V.x - 12, V.z + 4) + .35;
@@ -2060,32 +2248,42 @@ const CROWD = {
   lanternleaf: { n: 9, race: 1, names: ['Elowen', 'Thalion', 'Miravel', 'Caelis', 'Ithril', 'Lirien', 'Sorawen', 'Aldaren', 'Fenwyn'], h: [1.78, 1.95], jobs: ['lantern-maker', 'archer', 'singer', 'herbalist', 'bark-carver', 'scribe'] },
   ashmane: { n: 9, race: 2, names: ['Rokka', 'Vesh', 'Grell', 'Myra', 'Thane', 'Ulla', 'Krav', 'Sasha', 'Dorn'], h: [1.85, 2.05], jobs: ['warrior', 'tanner', 'hunter', 'herder', 'drummer', 'scout'] },
   deepforge: { n: 8, race: 3, names: ['Dagna', 'Brom', 'Hilda', 'Torvin', 'Kara', 'Ulfgar', 'Sigrun', 'Durin'], h: [1.3, 1.42], jobs: ['smith', 'miner', 'brewer', 'stonecutter', 'jeweller', 'engineer'] },
+  redbarrow: { n: 9, race: 0, lazy: true, names: ['Ada', 'Bertram', 'Cilla', 'Dunstan', 'Edda', 'Fulk', 'Gilda', 'Hob', 'Isolde'], h: [1.6, 1.86], jobs: ['woodcutter', 'innkeeper', 'farmer', 'tanner', 'carter', 'sawyer'] },
+  thornfield: { n: 6, race: 0, lazy: true, names: ['Wat', 'Maud', 'Perkin', 'Avice', 'Simkin', 'Joan'], h: [1.6, 1.84], jobs: ['hedger', 'horse-catcher', 'farmer', 'beekeeper'] },
+  ferncross: { n: 6, race: 0, lazy: true, names: ['Hugh', 'Elsa', 'Roger', 'Mabel', 'Geoff', 'Alys'], h: [1.6, 1.84], jobs: ['miller', 'farmer', 'baker', 'weaver'] },
+  stonebridge: { n: 8, race: 0, lazy: true, names: ['Tobin', 'Wenna', 'Ralf', 'Ottilie', 'Brice', 'Sabine', 'Hamon', 'Lene'], h: [1.6, 1.86], jobs: ['mason', 'ostler', 'carter', 'fisher', 'baker', 'messenger'] },
+  varenhold: { n: 16, race: 0, lazy: true, names: ['Aurelia', 'Benedict', 'Cassia', 'Dorian', 'Evangeline', 'Felix', 'Giselle', 'Horace', 'Ines', 'Julian', 'Katrin', 'Leopold', 'Mirabel', 'Nicolas', 'Ottoline', 'Percival'], h: [1.6, 1.88], jobs: ['merchant', 'scribe', 'noble', 'baker', 'goldsmith', 'priest', 'servant', 'academy student'],
+    pts: [[0, 14], [14, 8], [18, -6], [8, -16], [-8, -16], [-18, -6], [-14, 8], [0, 40], [28, 30], [-28, 30]] },
+  silverbough: { n: 10, race: 1, lazy: true, names: ['Ilyren', 'Caeleth', 'Sariel', 'Tauriel', 'Elandor', 'Miriel', 'Galdren', 'Nyssa', 'Orophin', 'Vaeris'], h: [1.8, 1.96], jobs: ['court mage', 'archer', 'singer', 'scholar', 'moon-gardener'] },
+  cloudstep: { n: 6, race: 4, lazy: true, names: ['Kiran', 'Lumi', 'Soren', 'Asha', 'Tenzin', 'Mei'], h: [1.62, 1.84], jobs: ['hermit', 'novice', 'incense-maker', 'gardener'] },
   brookhollow: { n: 7, race: 0, names: ['Hanne', 'Willem', 'Greta', 'Otto', 'Lise', 'Bram', 'Nell'], h: [1.6, 1.85], jobs: ['farmer', 'shepherd', 'miller', 'beekeeper'] },
 };
 const CROWD_COL = [0x8a5a3a, 0x3a5a8a, 0x6a7a3a, 0xa07040, 0x7a3a3a, 0x5a4a6a, 0xb09a70, 0x3a6a6a], HAIR = [0x1a1a1a, 0x4a3020, 0x8a5a2a, 0xd8c070, 0xb04020, 0xe8e8e0];
 const crowdLines = (V, job) => [`Busy day. The ${job}'s work never ends.`, V.rules ? `Have you read the laws at the gate? ${V.rules[0]}` : 'Keep the peace and you will be fine here.', `They say ${KINGDOMS[V.kingdom].ruler} is raising taxes again.`, 'Good weather for once.'];
-function spawnCrowds() {
-  for (const [vid, C] of Object.entries(CROWD)) { const V = vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === vid);
+function spawnCrowds() { for (const [vid, C] of Object.entries(CROWD)) if (!C.lazy) spawnCrowd(vid, C); }
+function updateLazyCrowds() { for (const [vid, C] of Object.entries(CROWD)) { if (!C.lazy || C.spawned) continue; const V = VILLAGES.find(v => v.id === vid); if (Math.hypot(pos.x - V.x, pos.z - V.z) < V.r + 110) { C.spawned = true; const before = npcs.length; spawnCrowd(vid, C); for (const n of npcs.slice(before)) { folkInit(n); folkBody(n); } } } }
+function spawnCrowd(vid, C) {
+  { const V = vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === vid);
     const ring = C.pts || Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * Math.PI * 2) * V.r * .22, Math.sin(i / 8 * Math.PI * 2) * V.r * .22]);
     for (let i = 0; i < C.n; i++) { const look = i % 2, child = i % 5 === 4, hh = child ? 1.1 + rnd() * .25 : C.h[0] + rnd() * (C.h[1] - C.h[0]), cloth = CROWD_COL[Math.floor(rnd() * CROWD_COL.length)], hair = HAIR[Math.floor(rnd() * HAIR.length)];
       const rules = look ? M1(hair, cloth, CROWD_COL[(i + 3) % CROWD_COL.length]) : M0(hair, cloth); const { holder, rig } = makeNPC(BASE[look], rules, hh);
       const start = Math.floor(rnd() * ring.length), dir = rnd() < .5 ? 1 : -1, route = Array.from({ length: 4 }, (_, k) => { const [x, z] = ring[(start + k * dir + ring.length * 4) % ring.length]; return new THREE.Vector3(V.x + x, 0, V.z + z); });
       const job = child ? 'child' : C.jobs[i % C.jobs.length], name = C.names[i % C.names.length];
-      holder.position.copy(route[0]); const n = { name, role: job, g: holder, rig, route, ri: 0, wait: rnd() * 5, work: route[0].clone(), home: route[0].clone(), st: { phase: rnd() * 6 }, vid: V.id, old: !child && rnd() < .15, crowd: true };
+      holder.position.copy(route[0]); const n = { name, role: job, g: holder, rig, route, ri: 0, wait: rnd() * 5, work: route[0].clone(), home: route[0].clone(), st: { phase: rnd() * 6 }, vid: V.id, old: !child && rnd() < .15, crowd: true, vidx: i };
       n.talk = () => [{ line: (n.curAge ?? (child ? 8 : 30)) < 14 ? 'Do you want to play tag? No? Fine.' : crowdLines(V, n.role)[Math.floor(rnd() * 4)], opts: [['Goodbye.']] }]; registerNPC(n, { lv: child ? 1 : 2 + Math.floor(rnd() * 6) }); } }
 }
 
 // ---- villagers live real lives: they age, children grow up, couples have babies, and the old die ----
 // lifespans by race (years): humans 68-90, elves 260-420, beastkin 55-78, dwarves 160-240
-const LIFESPAN = [[68, 90], [260, 420], [55, 78], [160, 240]], FERTILE = [.6, .55, .6, .55], BIRTH_P = [.35, .08, .45, .14];
-const BABY_NAMES = [['Ellie', 'Tom', 'Wren', 'Finn', 'Ada', 'Hugo', 'Ivy', 'Sam', 'Lotte', 'Jasper'], ['Aelin', 'Faren', 'Sylwen', 'Iriel', 'Caladh', 'Nimue'], ['Rakka', 'Tor', 'Vessa', 'Grum', 'Kira', 'Brak'], ['Dvala', 'Thorin', 'Brunna', 'Gimrik', 'Helga', 'Orrin']];
+const LIFESPAN = [[68, 90], [260, 420], [55, 78], [160, 240], [120, 160]], FERTILE = [.6, .55, .6, .55, .5], BIRTH_P = [.35, .08, .45, .14, .1];
+const BABY_NAMES = [['Ellie', 'Tom', 'Wren', 'Finn', 'Ada', 'Hugo', 'Ivy', 'Sam', 'Lotte', 'Jasper'], ['Aelin', 'Faren', 'Sylwen', 'Iriel', 'Caladh', 'Nimue'], ['Rakka', 'Tor', 'Vessa', 'Grum', 'Kira', 'Brak'], ['Dvala', 'Thorin', 'Brunna', 'Gimrik', 'Helga', 'Orrin'], ['Kai', 'Suri', 'Aren', 'Yuna', 'Tomas', 'Lio']];
 const fhash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 const vRace = vid => (CROWD[vid] || CROWD.willowmere).race;
 const kidGrowth = a => a >= 18 ? 1 : .42 + .58 * Math.pow(Math.max(0, a) / 18, .8);
 const worldYears = () => L ? Math.max(0, L.age - START_AGE) : 0;
 let folkIdx = 0;
-function folkInit(n) { if (n.key) return; n.key = `${n.vid}:${n.name}:${folkIdx++}`; const r = fhash(n.key), r2 = fhash(n.key + '#'), race = vRace(n.vid), [a, b] = LIFESPAN[race];
-  const kid = /child/.test(n.role), scaleAge = race === 1 ? 4.5 : race === 3 ? 2.6 : 1;
+function folkInit(n) { if (n.key) return; n.key = n.vidx !== undefined ? `${n.vid}:${n.name}:c${n.vidx}` : `${n.vid}:${n.name}:${folkIdx++}`; const r = fhash(n.key), r2 = fhash(n.key + '#'), race = vRace(n.vid), [a, b] = LIFESPAN[race];
+  const kid = /child/.test(n.role), scaleAge = race === 1 ? 4.5 : race === 3 ? 2.6 : race === 4 ? 1.6 : 1;
   n.age0 = kid ? 6 + r * 6 : n.old ? a * (.8 + r * .12) : (18 + r * 30) * scaleAge; n.dieAt = Math.max(a + r2 * (b - a), n.age0 + (n.crowd ? 10 : 40)); n.s0 = n.g.scale.x; n.race = race;
   if (blocked(n.g.position.x, n.g.position.z, .3, 0)) { const f = goalFix(n.g.position.clone()); if (f) n.g.position.set(f.p.x, n.g.position.y, f.p.z); } }
 function folkAge(n) { return n.bornYr !== undefined ? worldYears() - n.bornYr : n.age0 + worldYears(); }
@@ -2187,7 +2385,8 @@ async function loadWildlife() {
 const birdCurve = { river: new THREE.CatmullRomCurve3(RIVER.map(p => new THREE.Vector3(p.x, 0, p.y))) };
 function updateWildlife(dt, t) {
   if (pos.x > 350 || pos.x < -350) return;
-  for (const b of birds) { b.ph += dt * b.spd / 120; let x, z;
+  for (const b of birds) { if (b.dead > 0) { b.dead -= dt; const gy = groundY(b.g.position.x, b.g.position.z) + .15; if (b.g.position.y > gy) { b.g.position.y = Math.max(gy, b.g.position.y - dt * 10); b.g.rotation.z += dt * 5; } else if (b.dead < 50) b.g.visible = false; if (b.dead <= 0) { b.g.visible = true; b.g.rotation.z = 0; } continue; }
+    b.ph += dt * b.spd / 120; let x, z;
     if (b.K.path === 'river') { const u = (Math.sin(b.ph) + 1) / 2, c = birdCurve.river.getPointAt(u); x = c.x + b.off; z = c.z + b.off * .5; }
     else if (b.K.path === 'lake') { const a = b.ph * 2.5; x = 70 + Math.cos(a) * (14 + b.off); z = 60 + Math.sin(a) * (12 + b.off); }
     else { const a = b.ph * 3; x = -30 + Math.cos(a) * 45 + b.off * 3; z = 80 + Math.sin(a * 1.3) * 30; }
@@ -2236,7 +2435,7 @@ const pos = new THREE.Vector3(), vel = new THREE.Vector3();
 let yaw = Math.PI, pitch = .2, dist = 4.2, jumps = 0, pose = 'stand';
 function setPose(p, at) { pose = p; if (at) pos.copy(at); if (p !== 'sit') meditating = false; }
 // people are solid too: you can't walk through a villager, you have to go around them
-function bumpsPerson(x, z) { if (riding) return false; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const p = n.g.position, d = Math.hypot(x - p.x, z - p.z); if (d < .55 && d < Math.hypot(pos.x - p.x, pos.z - p.z)) return true; } return false; }
+function bumpsPerson(x, z) { if (riding) return false; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const p = n.g.position, d = Math.hypot(x - p.x, z - p.z); if (d < .4 && d < Math.hypot(pos.x - p.x, pos.z - p.z)) return true; } return false; }
 function blocked(x, z, r, y) {
   if (x > 350) return inWarren(x, z) ? null : WALL;
   if (x < -350) { const R = roomAt(x, z); if (!R || Math.abs(x - R.x) > R.w / 2 - .3 || Math.abs(z - R.z) > R.d / 2 - .3) return WALL; }
@@ -2277,7 +2476,7 @@ function pollPad(dt) {
   const dz = v => Math.abs(v) < .18 ? 0 : (v - Math.sign(v) * .18) / .82, ax = gp.axes;
   pad.move.x = dz(ax[0] || 0); pad.move.y = -dz(ax[1] || 0);
   const lx = dz(ax[2] || 0), ly = dz(ax[3] || 0);
-  if (phase === 'play' && !anyOverlay()) { yaw -= lx * 2.6 * dt; pitch = Math.max(fp ? -1.3 : -.4, Math.min(1.3, pitch + ly * 1.8 * dt)); }
+  if (phase === 'play' && !anyOverlay()) { yaw -= lx * 2.6 * SENS * dt; pitch = Math.max(fp ? -1.3 : -.85, Math.min(1.3, pitch + ly * 1.8 * SENS * dt)); }
   const b = gp.buttons.map(x => x.pressed || x.value > .5), down = i => b[i] && !pad.prev[i]; pad.run = !!(b[10] || b[6]);
   if (phase === 'play') {
     if (down(9)) escapeKey();
@@ -2301,7 +2500,7 @@ addEventListener('mousemove', e => {
   let dx = 0, dy = 0;
   if (document.pointerLockElement === cv) { dx = e.movementX; dy = e.movementY; } else if (mouseDown) { dx = e.clientX - lastMX; dy = e.clientY - lastMY; }
   lastMX = e.clientX; lastMY = e.clientY;
-  yaw -= dx * .004; pitch = Math.max(fp ? -1.3 : -.4, Math.min(1.3, pitch + dy * .004));
+  yaw -= dx * .004 * SENS; pitch = Math.max(fp ? -1.3 : -.85, Math.min(1.3, pitch + dy * .004 * SENS));
 });
 cv.addEventListener('wheel', e => { dist = Math.max(1.4, Math.min(12, dist + Math.sign(e.deltaY) * .5)); }, { passive: true });
 { const st = $('stick'), knob = st.querySelector('i'); let id = null, cx = 0, cy = 0;
@@ -2312,7 +2511,7 @@ cv.addEventListener('wheel', e => { dist = Math.max(1.4, Math.min(12, dist + Mat
   st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
   let lid = null, lx = 0, ly = 0;
   cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; lid = e.pointerId; lx = e.clientX; ly = e.clientY; });
-  cv.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; yaw -= (e.clientX - lx) * .007; pitch = Math.max(fp ? -1.3 : -.4, Math.min(1.3, pitch + (e.clientY - ly) * .007)); lx = e.clientX; ly = e.clientY; });
+  cv.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; yaw -= (e.clientX - lx) * .007 * SENS; pitch = Math.max(fp ? -1.3 : -.85, Math.min(1.3, pitch + (e.clientY - ly) * .007 * SENS)); lx = e.clientX; ly = e.clientY; });
   cv.addEventListener('pointerup', e => { if (e.pointerId === lid) lid = null; });
   $('touch').addEventListener('pointerdown', e => { e.preventDefault(); const k = e.target.dataset.k; if (!k || phase !== 'play' || anyOverlay()) return;
     if (k === 'e') useNearest(); if (k === 'bag') openBag(); if (k === 'med') meditateBtn(); if (k === 'jump') jump(); if (k === 'atk') attack(); if (k === 'v') toggleCam(); if (k === 'l') toggleLight();
@@ -2322,6 +2521,7 @@ function jump() { if (pose !== 'stand') { setPose('stand', pose === 'lie' ? new 
 function toggleCam() { fp = !fp; if (!fp && document.pointerLockElement) document.exitPointerLock(); $('cross').style.display = fp ? 'block' : 'none'; toast(fp ? 'First-person view' : 'Third-person view'); }
 function toggleTorch() { torchOn = !torchOn; $('lpTorch').classList.toggle('on', torchOn); }
 let lightOpen = false;
+let SENS = +(localStorage.getItem('ninefold.sens') || 1);
 function toggleLight() { lightOpen = !lightOpen; $('lightp').style.display = lightOpen ? 'block' : 'none'; if (lightOpen) syncLightPanel(); }
 function nearest() { let best = null, bd = 1e9; for (const it of interactables) { if (it.range <= 0) continue; const d = Math.hypot(it.pos.x - pos.x, it.pos.z - pos.z); if (d < it.range && d < bd) { best = it; bd = d; } } return best; }
 // action buttons: whatever you can do here appears as a button you tap (you can keep walking while you tap)
@@ -2329,38 +2529,59 @@ function nearby(max = 3) { const out = []; for (const it of interactables) { if 
 const actLabel = p => p.replace(/^(E or R|E|R|M)\s*:\s*/, '');
 let actsKey = '', actsList = [];
 function updateActs() { const box = $('acts'); let list = [];
-  if (phase === 'play' && !anyOverlay()) { if (riding) list = [{ label: 'Get off the horse', use: dismount }]; else { list = nearby().map(o => ({ label: actLabel(o.p), use: o.it.use })); if (pose !== 'stand' && !meditating) list.push({ label: 'Get up', use: jump }); } }
+  if (phase === 'play' && !anyOverlay()) { if (riding) list = [{ label: 'Get off the horse', use: dismount }]; else { list = nearby().map(o => ({ label: actLabel(o.p), use: o.it.use })); if (pose !== 'stand' && !meditating) list.push({ label: 'Get up', use: jump }); if (drawn && L.weapon) list.push({ label: `Put the ${WEAPONS[L.weapon].kind} away`, use: () => sheathe() }); } }
   const key = list.map(o => o.label).join('|'); actsList = list; if (key === actsKey) return; actsKey = key; box.innerHTML = '';
   const kb = !matchMedia('(pointer:coarse)').matches;
   list.forEach((o, i) => { const b = document.createElement('button'); if (kb && i === 0) { const k = document.createElement('kbd'); k.textContent = 'E'; b.appendChild(k); } b.appendChild(document.createTextNode(o.label));
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const a = actsList[i]; if (a && phase === 'play' && !anyOverlay()) a.use(); actsKey = ''; }); box.appendChild(b); }); }
-function useNearest() { if (riding) { dismount(); return; } const it = nearest(); if (it) it.use(); }
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const a = actsList[i]; if (a && phase === 'play' && !anyOverlay()) { if (drawn && !/Put|Draw/.test(a.label)) sheathe(true); a.use(); } actsKey = ''; }); box.appendChild(b); }); }
+function useNearest() { if (riding) { dismount(); return; } const it = nearest(); if (it) { if (drawn) sheathe(true); it.use(); } }
 let atkCd = 0, swing = 0; const bolts = [];
 let aimVillager = null;
 function attack() {
   if (!L) return;
   const near = nearest(); if (near && near.prompt().includes('dummy')) { near.use(); return; }
   if (L.energy < 2) { toast('Too tired to fight.'); return; }
-  if (atkCd > 0) return; atkCd = .5; swing = .3; L.energy -= 1.5;
-  const R = RACES[L.race], C = CLASSES[L.cls], W = WEAPONS[L.weapon];
+  if (atkCd > 0) return; const W = WEAPONS[L.weapon]; if (W && !drawn && W.kind !== 'fist') { drawWeapon(); atkCd = .25; } drawT = 8;
+  atkCd = Math.max(atkCd, W && W.kind === 'bow' ? .8 : W && W.kind === 'spear' ? .6 : .5); swing = .3; L.energy -= 1.5;
+  const R = RACES[L.race], C = CLASSES[L.cls];
   let power = C.magic ? R.mag : R.phy; if (C.name === 'Elementalist' && R.name === 'Spiritborn') power *= 1.5;
-  const match = W && W.kind === CLASS_KIND[L.cls], wmul = W ? (match ? W.pow : W.pow * .6) : (C.name === 'Martial Artist' ? .8 : .45);
-  const skn = C.magic ? 'magic' : (W && W.kind === 'sword' ? 'sword' : 'fist'); practice(skn, 1);
-  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * .25 : 0)), reach = C.magic ? 12 : 3;
-  const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+  const match = W && suits(L.cls, W.kind), wmul = W ? (match ? W.pow : W.pow * .6) : (C.name === 'Martial Artist' ? .8 : .45);
+  const skn = C.magic ? 'magic' : (W && SKILLS[W.kind] ? W.kind : 'fist'); practice(skn, 1); const bow = !C.magic && W && W.kind === 'bow';
+  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * .25 : 0)), reach = C.magic ? 12 : bow ? 30 : W && W.kind === 'spear' ? 3.8 : 3;
+  const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), aim = aimDir();
   let best = null, bd = reach;
-  for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > .3) { best = f; bd = d; } }
+  for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > (C.magic || bow ? .8 : .3)) { best = f; bd = d; } }
+  punchSide = -punchSide;
   if (!best) { let vn = null, vd = C.magic ? 8 : 2.4; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const to = n.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < vd && to.normalize().dot(fwd) > .5) { vn = n; vd = d; } }
     // a crime needs intent: the first press only warns you; attacking a person takes a second, deliberate press
-    if (vn) { const now = performance.now(); if (!(aimVillager && aimVillager.n === vn && now - aimVillager.t < 6000)) { aimVillager = { n: vn, t: now }; swing = 0; atkCd = .2; L.energy += 1.5; toast(`${vn.name} is a person, not an enemy. Attacking them is assault, a crime. Press Attack again to really do it.`); return; } best = vn; aimVillager = null; } }
-  if (C.magic) castBolt(best, dmg); else if (best) hitEnemy(best, dmg);
+    if (vn && bow) vn = null; if (vn) { const now = performance.now(); if (!(aimVillager && aimVillager.n === vn && now - aimVillager.t < 6000)) { aimVillager = { n: vn, t: now }; swing = 0; atkCd = .2; L.energy += 1.5; toast(`${vn.name} is a person, not an enemy. Attacking them is assault, a crime. Press Attack again to really do it.`); return; } best = vn; aimVillager = null; } }
+  if (C.magic || bow) castBolt(best, dmg, aim, bow); else if (best) hitEnemy(best, dmg); else { const T = treeAhead(fwd, W && W.kind === 'spear' ? 2.8 : W && W.kind === 'sword' ? 2.2 : 1.6); if (T) damageTree(T, dmg * (W && W.kind === 'sword' ? .8 : W && W.kind === 'spear' ? .5 : .45), fwd, null); }
 }
-function castBolt(target, dmg) {
+let punchSide = 1;
+// where you are looking: the camera's line of sight, so you can aim up at something flying or down at the ground
+function aimDir() { const d = new THREE.Vector3(); camera.getWorldDirection(d); if (!fp) d.y += .12; return d.normalize(); }
+// trees: every tree has strength; attacks chip it, a strong enough blow fells it, and a very strong one carries on through
+const FALLING = [], CHIPS = [];
+function treeAhead(fwd, reach) { let best = null, bd = reach + .6; for (const c of TREE_COLS) { if (c.off) continue; const t = c.tree, dx = t.x - pos.x, dz = t.z - pos.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fwd.x + dz * fwd.z) / d > .5) { best = c; bd = d; } } return best; }
+function damageTree(c, dmg, dir, at) { const t = c.tree; t.hp -= dmg; const p = at || new THREE.Vector3(t.x, groundY(t.x, t.z) + 1.2, t.z);
+  for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(CHIP_G, CHIP_M); m.position.copy(p); scene.add(m); CHIPS.push({ m, v: new THREE.Vector3((Math.random() - .5) * 4, 2 + Math.random() * 3, (Math.random() - .5) * 4), t: 0 }); }
+  t.shake = .3; t.scar = (t.scar || 0) + 1;
+  if (t.hp > 0) { if (dmg > 5) toast(`The tree shudders (${Math.max(1, Math.round(t.hp))} strength left).`); return 0; }
+  c.off = true; const left = -t.hp; const axis = new THREE.Vector3(dir.z, 0, -dir.x).normalize(); FALLING.push({ t, axis, a: 0 }); toast('The tree cracks and falls!'); return left; }
+function setTreeMatrix(t, rot) { const m4 = new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.y, t.z), new THREE.Quaternion().multiplyQuaternions(rot, t.q), t.s); for (const im of t.meshes) { im.setMatrixAt(t.i, m4); im.instanceMatrix.needsUpdate = true; } }
+function updateTrees(dt) {
+  for (let i = FALLING.length - 1; i >= 0; i--) { const f = FALLING[i]; f.a = Math.min(Math.PI / 2 - .08, f.a + dt * (.4 + f.a * 2.2)); setTreeMatrix(f.t, new THREE.Quaternion().setFromAxisAngle(f.axis, f.a)); if (f.a >= Math.PI / 2 - .08) FALLING.splice(i, 1); }
+  for (const c of TREE_COLS) { const t = c.tree; if (!t.shake || c.off) continue; t.shake = Math.max(0, t.shake - dt); setTreeMatrix(t, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.sin(t.shake * 60) * t.shake * .06)); }
+  for (let i = CHIPS.length - 1; i >= 0; i--) { const k = CHIPS[i]; k.t += dt; k.v.y -= 9.8 * dt; k.m.position.addScaledVector(k.v, dt); k.m.rotation.x += dt * 9; if (k.t > 1.2) { scene.remove(k.m); CHIPS.splice(i, 1); } } }
+const CHIP_G = new THREE.BoxGeometry(.07, .05, .12), CHIP_M = new THREE.MeshStandardMaterial({ color: 0x9a7a52, roughness: 1 });
+function boltBurst(p) { for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(CHIP_G, new THREE.MeshBasicMaterial({ color: 0xffd8a0 })); m.position.copy(p); scene.add(m); CHIPS.push({ m, v: new THREE.Vector3((Math.random() - .5) * 5, Math.random() * 4, (Math.random() - .5) * 5), t: .4 }); } }
+const ARROW_G = new THREE.CylinderGeometry(.008, .008, .7, 5).rotateX(Math.PI / 2), ARROW_M = new THREE.MeshStandardMaterial({ color: 0x8a6a40 });
+function castBolt(target, dmg, aim, arrow) {
   const el = L.elem >= 0 ? ELEMENTS[L.elem][1] : 0x9f8fff;
-  const m = new THREE.Mesh(new THREE.SphereGeometry(.14, 12, 8), new THREE.MeshBasicMaterial({ color: el })); m.position.set(pos.x, pos.y + heightOf(L) * .75, pos.z); scene.add(m);
-  const l = new THREE.PointLight(el, 2, 6, 2); m.add(l);
-  const dir = target ? target.g.position.clone().add(new THREE.Vector3(0, .5, 0)).sub(m.position).normalize() : new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-  bolts.push({ m, dir, t: 0, target, dmg });
+  const m = arrow ? new THREE.Mesh(ARROW_G, ARROW_M) : new THREE.Mesh(new THREE.SphereGeometry(.14, 12, 8), new THREE.MeshBasicMaterial({ color: el })); m.position.set(pos.x, pos.y + heightOf(L) * .75, pos.z); scene.add(m);
+  if (!arrow) { const l = new THREE.PointLight(el, 2, 6, 2); m.add(l); }
+  const dir = target ? target.g.position.clone().add(new THREE.Vector3(0, .5, 0)).sub(m.position).normalize() : (aim || new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))).clone();
+  if (arrow) m.lookAt(m.position.clone().add(dir)); bolts.push({ m, dir, t: 0, target, dmg, arrow });
 }
 
 // ================= LIFE, LEVELS, DEATH =================
@@ -2449,6 +2670,7 @@ function escapeKey() {
 $('tBag').onclick = () => { if (phase === 'play') { if (panel) closePanel(); else openBag(); } };
 $('tMenu').onclick = () => { if (phase === 'play') { renderSpeeds(); show('menu'); } };
 $('mResume').onclick = hideScreens; $('mCam').onclick = () => { hideScreens(); toggleCam(); }; $('mLight').onclick = () => { hideScreens(); toggleLight(); };
+{ const sl = $('sens'); sl.value = SENS; const sv = () => { $('sensV').textContent = '×' + (+sl.value).toFixed(1); }; sv(); sl.oninput = () => { SENS = +sl.value; localStorage.setItem('ninefold.sens', SENS); sv(); }; }
 function renderSpeeds() { $('speeds').innerHTML = [1, 10, 60].map(s => `<button data-s="${s}" class="${s === timeSpeed ? 'on' : ''}">×${s}</button>`).join(''); }
 $('speeds').onclick = e => { if (e.target.dataset.s) { timeSpeed = +e.target.dataset.s; renderSpeeds(); } };
 const END = ['Do you want to end this life?', 'Your level, items and progress will be lost forever. Continue?', 'There is no way back. This cannot be undone. Are you sure?', 'Final confirmation: type END to end this life.'];
@@ -2475,17 +2697,21 @@ $('lpBright').oninput = e => { brightness = +e.target.value; syncLightPanel(); }
 $('styles').onclick = e => { if (e.target.dataset.i) { lightStyle = +e.target.dataset.i; syncLightPanel(); } };
 $('lpTorch').onclick = toggleTorch; $('lpClose').onclick = toggleLight;
 const fmtHour = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+let hudMin = localStorage.getItem('ninefold.hudMin') === '1';
+$('hud').addEventListener('pointerdown', e => { e.stopPropagation(); hudMin = !hudMin; localStorage.setItem('ninefold.hudMin', hudMin ? '1' : '0'); $('hud').classList.toggle('min', hudMin); hud(); });
 function hud() {
   const R = RACES[L.race], C = CLASSES[L.cls], ri = realmIdx(L.level), need = xpToNext(L.level);
   const bar = (v, c) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%;background:${c}"></i></div>`;
-  $('hud').innerHTML = `<b>${esc(L.name)}</b> · ${R.name} ${C.name}${L.elem >= 0 ? ` (${ELEMENTS[L.elem][0]})` : ''}${L.fate ? `<div class="bl" style="opacity:.8"><span>From ${esc(L.fate.village)}, ${esc(L.fate.family)}</span></div>` : ''}
+  $('hud').classList.toggle('min', hudMin);
+  if (hudMin) { $('hud').innerHTML = bar(L.hp / maxHp(L), '#d8473a') + bar(L.energy / 100, '#4aa8e8') + bar(L.xp / need, '#f1a640'); updateTracker(); return; }
+  $('hud').innerHTML = `<div class="hudx">▴ hide</div><b>${esc(L.name)}</b> · ${R.name} ${C.name}${L.elem >= 0 ? ` (${ELEMENTS[L.elem][0]})` : ''}${L.fate ? `<div class="bl" style="opacity:.8"><span>From ${esc(L.fate.village)}, ${esc(L.fate.family)}</span></div>` : ''}
    <div class="bl" style="margin-top:4px"><span>Age <b>${L.age.toFixed(1)}</b> / ${lifespan(L)}</span><span>Height ${heightOf(L).toFixed(2)} m</span></div>
    <div class="bl" style="margin-top:4px;color:var(--gold)"><span><b>Level ${L.level}</b> · ${REALMS[ri].name}</span><span>${L.xp}/${need} XP</span></div>${bar(L.xp / need, '#f1c86a')}
    <div class="bl"><span>Health</span><span>${Math.ceil(L.hp)}/${Math.round(maxHp(L))}</span></div>${bar(L.hp / maxHp(L), '#d8473a')}
    <div class="bl"><span>Energy</span><span>${Math.round(L.energy)}</span></div>${bar(L.energy / 100, '#4aa8e8')}
    <div class="bl"><span>Day ${L.day}, ${fmtHour(L.hour)}</span><span>${L.coins} coins${L.sect ? ` · ${L.merit} merit` : ''}</span></div>
    ${L.guild ? `<div class="bl"><span>${RANKS[L.guild.rank].name}-rank adventurer</span><span>${fp ? '1st' : '3rd'} person</span></div>` : ''}
-   ${L.quests.map(a => { const q = questDef(a.id), d = qDone(a); return `<div class="bl" style="color:${d ? '#7ee08a' : '#f3ecdc'}"><span>▸ ${esc(qTitle(q, a))}</span><span>${d ? 'done' : qProgress(a) + '/' + q.need}</span></div>`; }).join('')}
+
    ${timeSpeed > 1 ? `<div class="bl" style="color:#ff9a7a"><span>Preview speed ×${timeSpeed}</span></div>` : ''}`;
 }
 
@@ -2538,7 +2764,7 @@ function update(dt, t) {
     const s = H / pv.modelHeight; pv.holder.scale.setScalar(s); if (Math.abs(s - (pv.lastScale || 0)) > .02) { pv.lastScale = s; pv.needReset = true; }
     const st = pv.st; st.walk = moving && pose === 'stand' ? 1 : Math.max(0, (st.walk || 0) - dt * 5); st.run = running && moving;
     st.phase += dt * (running ? 11 : 7.5) * (moving ? 1 : 0) / Math.max(.6, s);
-    st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = stoop(L.age) * Math.PI / 180; st.fist = !L.weapon || WEAPONS[L.weapon].kind === 'fist'; st.pose = riding ? 'ride' : st.pose;
+    st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = stoop(L.age) * Math.PI / 180; st.fist = !L.weapon || WEAPONS[L.weapon].kind === 'fist'; st.punchSide = punchSide; st.pose = riding ? 'ride' : st.pose;
     animate(pv.rig, st, t);
     const headK = 7.5 / headsTall(L.age); if (pv.rig.b.head) pv.rig.b.head.scale.setScalar(headK);
     pv.holder.position.set(0, st.walk > .1 ? (Math.abs(Math.cos(st.phase)) - .5) * (st.run ? .07 : .04) * st.walk : 0, 0); pv.holder.rotation.set(0, 0, 0);
@@ -2570,7 +2796,9 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); } updateWildlife(dt, t);
+  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
+  for (const v of VGROUPS) v.g.visible = Math.abs(pos.x) < 350 && Math.hypot(pos.x - v.x, pos.z - v.z) < v.r + 260;
+  for (const o of SAILS) { if (o.userData.float !== undefined) o.position.y += Math.sin(t * 1.3 + o.userData.float) * .004; else o.rotation.z -= dt * .6; } updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
   if (target) { target.t -= dt; const e = target.e; if (target.t <= 0 || e.dead > 0) { target = null; $('target').style.display = 'none'; }
     else { $('target').style.display = 'block'; $('target').innerHTML = `<b>${esc(e.name)}</b> · ${e.grade} · Lv ${e.lv}<div class="bar"><i style="width:${Math.max(0, e.hp / e.max * 100).toFixed(1)}%;background:#d8473a"></i></div>`; } }
@@ -2590,7 +2818,14 @@ function update(dt, t) {
   if (phase !== 'play') return;
   for (let i = bolts.length - 1; i >= 0; i--) { const b = bolts[i]; b.t += dt; const step = 20 * dt;
     if (b.target && b.target.dead <= 0) { const tp = b.target.g.position.clone().setY(b.target.g.position.y + (b.target.kind === 'goblin' ? .9 : .5)); b.dir = tp.clone().sub(b.m.position).normalize(); if (b.m.position.distanceTo(tp) < step + .6) { hitEnemy(b.target, b.dmg); b.t = 9; } }
-    b.m.position.addScaledVector(b.dir, step); if (b.t > 1.3) { scene.remove(b.m); bolts.splice(i, 1); } }
+    // the bolt is a real thing in the world: it stops at walls, rocks and the ground, and it hits trees, beasts and birds on its way
+    const np = b.m.position.clone().addScaledVector(b.dir, step);
+    if (b.t < 9) { const c = blocked(np.x, np.z, .08, np.y); if (c && c.tree) { if (!b.hitT || b.hitT !== c) { b.hitT = c; const left = damageTree(c, b.dmg, b.dir, np.clone()); if (left > 0) b.dmg = left; else b.t = 9; } }
+      else if (c || np.y < groundY(np.x, np.z) + .05) { boltBurst(np); b.t = 9; }
+      for (const f of enemies()) { if (b.t >= 9 || f === b.target || f.dead > 0 || !f.g.visible) continue; if (f.g.position.clone().setY(f.g.position.y + .5).distanceTo(np) < .8) { hitEnemy(f, b.dmg); b.t = 9; } }
+      for (const bd of birds) { if (b.t >= 9 || bd.dead > 0) continue; if (bd.g.position.distanceTo(np) < 1.4) { bd.dead = 60; gainXp(6, 'a shot at a flying bird'); toast('You bring down a bird.'); b.t = 9; } } }
+    b.m.position.copy(np); if (b.arrow) { b.dir.y -= dt * .25; b.m.lookAt(np.clone().add(b.dir)); } if (b.t > (b.arrow ? 2 : 1.3)) { scene.remove(b.m); bolts.splice(i, 1); } }
+  updateTrees(dt); if (drawn && (drawT -= dt) <= 0) sheathe(true);
   regionT -= dt; if (regionT <= 0) { regionT = .5; const z = zones.find(z => z.test(pos)).name;
     refreshNodes(); refreshForage(); for (const n of NODES) if (n.g.userData.glow) n.g.userData.glow.emissiveIntensity = (L.hour < 5.5 || L.hour > 19) ? 1.4 : 0;
     if (L.fate && L.fate.secret === 1) for (const n of NODES) if (!n.rock && !n.ring) { n.ring = mesh(new THREE.TorusGeometry(.45, .02, 6, 24), new THREE.MeshBasicMaterial({ color: 0x9fffb0, transparent: true, opacity: .7 }), 0, .05, 0, n.g, false); n.ring.rotation.x = Math.PI / 2; }
@@ -2608,7 +2843,7 @@ function update(dt, t) {
       if (blocked(p.x, p.z, .12, p.y) || treeCam.some(c => p.y > c.y0 && Math.hypot(p.x - c.x, p.z - c.z) < c.r) || (inside && p.y > 3.2) || (p.x > 350 && p.y > 3.9) || (p.x < -350 && p.y > 3.0) || p.y < groundY(p.x, p.z) + .2) { dd = Math.max(.5, s - .25); break; } }
     camera.position.copy(head).addScaledVector(back, dd); camera.lookAt(head);
   }
-  hudT -= dt; if (hudT <= 0) { hudT = .2; hud(); }
+  hudT -= dt; if (hudT <= 0) { hudT = .2; hud(); updateTracker(); }
   updateActs();
   updateMedBtn();
   if (lightOpen) { $('lpTime').value = L.hour; $('lpHour').textContent = fmtHour(L.hour); }
@@ -2674,4 +2909,4 @@ async function start() {
   if (saved) await begin(saved, true); else { phase = 'create'; show('create'); }
 }
 frame(); start();
-window.__game = { floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
