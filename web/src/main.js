@@ -72,6 +72,21 @@ const QUESTS = [
   { id: 's_iron', board: 'sect', type: 'gather', target: 'iron', need: 3, title: 'Ore for the sect forge', text: 'Bring 3 Iron ore for the sect forge.', merit: 50, xp: 70 },
   { id: 's_ember', board: 'sect', type: 'gather', target: 'emberroot', need: 2, title: 'Emberroot for the pill hall', text: 'Bring 2 Emberroot from the Emberstone Hills.', merit: 35, xp: 50 },
 ];
+const WEAPONS = {
+  practice_sword: { name: 'Wooden practice sword', kind: 'sword', pow: .8, price: 15, wood: 1 },
+  rusty_sword: { name: 'Rusty old sword', kind: 'sword', pow: 1.0 },
+  iron_sword: { name: 'Iron longsword', kind: 'sword', pow: 1.3, price: 90 },
+  wraps: { name: 'Cloth fist wraps', kind: 'fist', pow: .9, price: 10 },
+  gauntlets: { name: 'Iron gauntlets', kind: 'fist', pow: 1.3, price: 80 },
+  apprentice_staff: { name: "Apprentice's staff", kind: 'staff', pow: .85, price: 20 },
+  oak_staff: { name: 'Spirit-oak staff', kind: 'staff', pow: 1.3, price: 95 },
+  focus: { name: 'Focus crystal', kind: 'focus', pow: .9, price: 25 },
+  spirit_focus: { name: 'Spirit crystal', kind: 'focus', pow: 1.3, price: 95 },
+};
+const CLASS_KIND = ['staff', 'sword', 'fist', 'focus'];
+const STARTER = ['apprentice_staff', 'practice_sword', 'wraps', 'focus'], HEIRLOOM = ['oak_staff', 'iron_sword', 'gauntlets', 'spirit_focus'];
+const SKILLS = { sword: 'Swordplay', fist: 'Fist fighting', magic: 'Spellcasting', mining: 'Mining', herbalism: 'Herbalism', alchemy: 'Alchemy', smithing: 'Smithing', riding: 'Riding', persuasion: 'Persuasion', stealth: 'Stealth' };
+const MED_SPOTS = [{ name: 'the rune stone', x: 4, z: -4, lv: 1, mult: 1, y: .45 }, { name: 'the lake shrine stone', x: 51, z: 66, lv: 5, mult: 1.5, y: .3 }, { name: 'the ember vent', x: -48, z: 4, lv: 10, mult: 2, y: .3 }];
 const WARREN = { x: -26, z: 46 };
 const NODE_SPOTS = [
   ['copper', -42, -6], ['copper', -47, 8], ['copper', -50, -18], ['copper', -38, -26], ['copper', 395.5, -4.5], ['copper', 405.5, 3],
@@ -82,7 +97,7 @@ const NODE_SPOTS = [
   ['silverfern', -15, 58], ['silverfern', 20, 66], ['silverfern', -30, 78],
 ];
 const PLANT_LOOK = { dewleaf: { leaf: 0x6fbf5a }, moonpetal: { leaf: 0x4f8f6a }, emberroot: { leaf: 0x8a4a2a }, silverfern: { leaf: 0x7aa898 } };
-function fixLife(l) { if (l.look === undefined) l.look = 0; l.outfit ||= 'village'; l.wardrobe ||= ['village']; l.inv ||= {}; l.tools ||= {}; l.skills ||= {}; l.quests ||= []; l.merit ||= 0; l.nodes ||= {}; l.chest ||= {}; l.gear ||= 0; l.liked ||= {}; return l; }
+function fixLife(l) { if (l.look === undefined) l.look = 0; l.outfit ||= 'village'; l.wardrobe ||= ['village']; l.inv ||= {}; l.tools ||= {}; l.skills ||= {}; l.quests ||= []; l.merit ||= 0; l.nodes ||= {}; l.chest ||= {}; l.gear ||= 0; l.liked ||= {}; l.sk ||= {}; l.rel ||= {}; l.keys ||= []; l.held ||= []; l.dead ||= []; l.found ||= {}; l.bounty ||= 0; if (l.weapon === undefined) { l.weapon = STARTER[l.cls]; } l.weapons ||= (l.weapon ? [l.weapon] : []); return l; }
 const REALMS = [
   { name: 'Mortal Shell', min: 1, max: 9, bonus: 0 },
   { name: 'Awakened Vein', min: 10, max: 19, bonus: 20 },
@@ -314,7 +329,7 @@ const turned = (h, r, seg = 12) => { // a turned (lathe) bedpost / table leg pro
   m.name = 'ground';
 }
 const groundY = (x, z) => { // matches the displacement above
-  if (x > 350) return 0; // Hollowroot Warren caves
+  if (x > 350 || x < -350) return 0; // Hollowroot Warren caves and house interiors
   const d = Math.max(Math.abs(x), Math.abs(z));
   let h = Math.sin(x * .05) * Math.cos(z * .04) * .8 + Math.sin(x * .013 + z * .017) * 2;
   h *= Math.min(1, Math.max(0, (d - 26) / 30)); if (Math.abs(x) < 4 && z > 0 && z < 90) h *= .2; if (Math.hypot(x - 70, z - 60) < 24) h = Math.min(h, 0);
@@ -547,8 +562,7 @@ const runeRing = (() => {
 })();
 let meditating = false, medTick = 0;
 const atGate = () => L && L.level === REALMS[realmIdx(L.level)].max && L.level < MAX_LEVEL && L.xp >= xpToNext(L.level);
-hint(stonePos, 2.2, () => atGate() ? 'E: Attempt a breakthrough' : (meditating ? 'Meditating… (move to stop)' : 'E: Meditate'),
-  () => { if (atGate()) { breakthrough(); return; } setPose('sit', new THREE.Vector3(4, .45, -4)); meditating = true; });
+
 // lantern posts
 for (const [x, z] of [[-17, -8], [17, -6], [-12, 17], [12, 16], [-6, -3], [6, 4], [2, 22], [-2, 34]]) {
   const p = new THREE.Group(); p.position.set(x, 0, z); scene.add(p);
@@ -563,8 +577,8 @@ villageLights[0].position.set(-6, 5, -2); villageLights[1].position.set(8, 5, 6)
 const treeCam = [];
 {
   const spots = [];
-  for (let i = 0; i < 520; i++) { const x = rnd() * 240 - 120, z = rnd() * 100 + 34; if (Math.abs(x) < 4.5) continue; if (Math.hypot(x - 70, z - 60) < 25 || Math.hypot(x - WARREN.x, z - WARREN.z) < 8 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.2)) continue; spots.push([x, z, .8 + rnd() * 1.0]); }
-  for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5)) continue; spots.push([x, z, .7 + rnd() * .7]); }
+  for (let i = 0; i < 520; i++) { const x = rnd() * 240 - 120, z = rnd() * 100 + 34; if (Math.abs(x) < 4.5) continue; if (Math.hypot(x - 70, z - 60) < 25 || Math.hypot(x - WARREN.x, z - WARREN.z) < 8 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.2) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4)) continue; spots.push([x, z, .8 + rnd() * 1.0]); }
+  for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4) || (x > 14 && x < 28 && z > -16 && z < -4)) continue; spots.push([x, z, .7 + rnd() * .7]); }
   // canopy: stacked, jagged, drooping cones merged into one pine geometry
   const parts = [];
   for (let j = 0; j < 5; j++) {
@@ -700,8 +714,9 @@ function animate(rig, st, t) {
   let la = -1.2, ra = 1.2, lax = sw * amp * .8, rax = -sw * amp * .8, lle = -.15 - w * .2, rle = .15 + w * .2;
   if (st.pose === 'sit') { lul = rul = -1.45; lll = rll = 1.45; lax = rax = -.35; lle = -.5; rle = .5; }
   if (st.pose === 'meditate') { lul = rul = -1.4; lll = rll = 2.3; la = -1.15; ra = 1.15; lax = rax = -.5; lle = -1; rle = 1; }
+  if (st.pose === 'ride') { lul = rul = -1.2; lll = rll = 1.4; lax = rax = -.5; lle = -.6; rle = .6; }
   if (st.pose === 'lie') { lul = rul = .02; lll = rll = .05; la = -1.3; ra = 1.3; lax = rax = 0; }
-  rig.set('leftUpperLeg', lul, 0, st.pose === 'meditate' ? .5 : 0); rig.set('rightUpperLeg', rul, 0, st.pose === 'meditate' ? -.5 : 0);
+  rig.set('leftUpperLeg', lul, 0, st.pose === 'meditate' ? .5 : st.pose === 'ride' ? .55 : 0); rig.set('rightUpperLeg', rul, 0, st.pose === 'meditate' ? -.5 : st.pose === 'ride' ? -.55 : 0);
   rig.set('leftLowerLeg', lll, 0, 0); rig.set('rightLowerLeg', rll, 0, 0);
   rig.set('leftFoot', -lll * .3, 0, 0); rig.set('rightFoot', -rll * .3, 0, 0);
   const atk = st.swing > 0 ? Math.sin((1 - st.swing / .3) * Math.PI) : 0;
@@ -746,24 +761,41 @@ function attachExtras(rig, R, C, elemColor) {
   if (R.ears === 'beast') for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(.04, .1, 4), std({ color: 0x6a4a3a, roughness: .9 })); e.position.set(s * .055, .2, -.01); e.rotation.z = -s * .25; head.add(e); extras.push(e);
     const inner = new THREE.Mesh(new THREE.ConeGeometry(.025, .07, 4), std({ color: 0xf0b0a0 })); inner.position.set(0, -.005, .012); e.add(inner); }
   if (R.halo) { const h = new THREE.Mesh(new THREE.TorusGeometry(.12, .006, 8, 40), new THREE.MeshBasicMaterial({ color: elemColor })); h.position.set(0, .25, -.02); h.rotation.x = Math.PI / 2 - .2; head.add(h); extras.push(h); h.userData.halo = true; }
-  let weapon = null;
-  if (C.name === 'Mage') { weapon = new THREE.Group(); const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.014, .018, 1.5, 8), MAT.darkwood); weapon.add(shaft);
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(.05, 16, 12), std({ color: 0x9f8fff, emissive: 0x6a5aff, emissiveIntensity: 2 })); orb.position.y = .8; weapon.add(orb);
-    for (let i = 0; i < 3; i++) { const p = new THREE.Mesh(new THREE.TorusGeometry(.06, .006, 6, 16, 2), MAT.brass); p.position.y = .78; p.rotation.y = i * 2.1; weapon.add(p); } }
-  if (C.name === 'Swordsman') { weapon = new THREE.Group(); const bs = new THREE.Shape(); bs.moveTo(-.022, 0); bs.lineTo(.022, 0); bs.lineTo(.018, .72); bs.lineTo(0, .8); bs.lineTo(-.018, .72); bs.lineTo(-.022, 0);
-    const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(bs, { depth: .006, bevelEnabled: true, bevelSize: .004, bevelThickness: .003, bevelSegments: 1 }), std({ color: 0xe8edf5, metalness: 1, roughness: .2 })); blade.position.set(0, .06, -.003); weapon.add(blade);
-    { const guard = new THREE.Mesh(rbox(.16, .02, .03, .008), MAT.brass); guard.position.set(0, .06, 0); weapon.add(guard); }
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .14, 8), std({ color: 0x3a2014 })); grip.position.y = -.02; weapon.add(grip); }
-  if (C.name === 'Elementalist') { weapon = new THREE.Mesh(new THREE.IcosahedronGeometry(.045, 1), std({ color: elemColor, emissive: elemColor, emissiveIntensity: 2.5 })); weapon.userData.float = true; }
-  if (weapon && hand) { // held in the right hand, pointing forward/up
-    hand.add(weapon); weapon.position.set(-.06, -.01, .02);
-    if (C.name === 'Mage') { weapon.rotation.set(0, 0, Math.PI / 2); weapon.position.set(-.05, 0, .02); }
-    if (C.name === 'Swordsman') weapon.rotation.set(Math.PI / 2, 0, Math.PI / 2);
-    if (C.name === 'Elementalist') weapon.position.set(-.1, .02, .06);
-    extras.push(weapon);
-  }
+  const weapon = mountWeapon(rig, elemColor); if (weapon) extras.push(weapon);
   return { extras, weapon };
 }
+function makeWeapon(id, elemColor = 0x9fd0ff) {
+  const W = WEAPONS[id]; if (!W) return null; let weapon = null; const strong = W.pow >= 1.25;
+  if (W.kind === 'staff') { weapon = new THREE.Group(); const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.014, .018, 1.5, 8), strong ? std({ map: TEX.bark, color: 0x9a8a6a }) : MAT.darkwood); weapon.add(shaft);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(strong ? .06 : .04, 16, 12), std({ color: 0x9f8fff, emissive: 0x6a5aff, emissiveIntensity: strong ? 2.5 : 1.2 })); orb.position.y = .8; weapon.add(orb);
+    if (strong) for (let i = 0; i < 3; i++) { const p = new THREE.Mesh(new THREE.TorusGeometry(.07, .006, 6, 16, 2), MAT.brass); p.position.y = .78; p.rotation.y = i * 2.1; weapon.add(p); } }
+  if (W.kind === 'sword') { weapon = new THREE.Group(); const bs = new THREE.Shape(); const L2 = strong ? .82 : .72; bs.moveTo(-.022, 0); bs.lineTo(.022, 0); bs.lineTo(.018, L2); bs.lineTo(0, L2 + .08); bs.lineTo(-.018, L2); bs.lineTo(-.022, 0);
+    const bm = W.wood ? std({ map: TEX.wood, color: 0xc0a070, roughness: .8 }) : id === 'rusty_sword' ? std({ color: 0x8a6a50, metalness: .6, roughness: .7 }) : std({ color: 0xe8edf5, metalness: 1, roughness: .2 });
+    const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(bs, { depth: W.wood ? .014 : .006, bevelEnabled: true, bevelSize: .004, bevelThickness: .003, bevelSegments: 1 }), bm); blade.position.set(0, .06, -.003); weapon.add(blade);
+    const guard = new THREE.Mesh(rbox(.16, .02, .03, .008), W.wood ? MAT.darkwood : MAT.brass); guard.position.set(0, .06, 0); weapon.add(guard);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .14, 8), std({ color: 0x3a2014 })); grip.position.y = -.02; weapon.add(grip);
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(.018, 10, 8), W.wood ? MAT.darkwood : MAT.brass); pommel.position.y = -.1; weapon.add(pommel); }
+  if (W.kind === 'focus') { weapon = new THREE.Mesh(new THREE.IcosahedronGeometry(strong ? .055 : .04, 1), std({ color: elemColor, emissive: elemColor, emissiveIntensity: strong ? 2.8 : 1.4 })); weapon.userData.float = true; }
+  if (W.kind === 'fist') { weapon = new THREE.Group();
+    const m = std({ color: strong ? 0x8a8f98 : 0xe8dcc0, metalness: strong ? .9 : 0, roughness: strong ? .3 : .9 }); const w = new THREE.Mesh(new THREE.CylinderGeometry(.045, .042, .07, 12, 1, true), m); w.rotation.z = Math.PI / 2; weapon.add(w); }
+  return weapon;
+}
+function mountWeapon(rig, elemColor) {
+  const hand = rig.b.rightHand; if (!L.weapon || !hand) return null; const W = WEAPONS[L.weapon], weapon = makeWeapon(L.weapon, elemColor); if (!weapon) return null;
+  hand.add(weapon); weapon.position.set(-.06, -.01, .02);
+  if (W.kind === 'staff') { weapon.rotation.set(0, 0, Math.PI / 2); weapon.position.set(-.05, 0, .02); }
+  if (W.kind === 'sword') weapon.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+  if (W.kind === 'focus') weapon.position.set(-.1, .02, .06);
+  if (W.kind === 'fist') { weapon.position.set(.02, 0, 0); const lw = makeWeapon(L.weapon); if (rig.b.leftHand) { rig.b.leftHand.add(lw); lw.position.set(-.02, 0, 0); weapon.userData.pair = lw; } }
+  return weapon;
+}
+function equipWeapon(id) {
+  L.weapon = id; if (!pv) return;
+  if (pv.weapon) { if (pv.weapon.userData.pair) pv.weapon.userData.pair.parent.remove(pv.weapon.userData.pair); pv.weapon.parent.remove(pv.weapon); pv.extras = pv.extras.filter(e => e !== pv.weapon); }
+  const el = L.elem >= 0 ? ELEMENTS[L.elem][1] : 0x9fd0ff; pv.weapon = mountWeapon(pv.rig, el); if (pv.weapon) pv.extras.push(pv.weapon);
+  toast(id ? `You hold your ${WEAPONS[id].name.toLowerCase()}.` : 'You put your weapon away.');
+}
+
 async function buildPlayerBody() {
   if (pv) { player.remove(pv.holder); VRMUtils.deepDispose(pv.vrm.scene); pv = null; }
   const look = L.look || 0, R = RACES[L.race], C = CLASSES[L.cls];
@@ -795,7 +827,7 @@ const NPCDEF = [
   ['Brakka', 'the smith', [10.5, 6.5], [13, 9.5], 0, [[/^hair/i, 0x553322], [/^huku|wear/i, 0x8a5a3a]], 1.85, false],
   ['Mira', 'the herbalist', [5.5, 9.6], [-13, 10], 1, [[/HAIR/i, 0xc06a3a], [/Tops/i, 0x7ac08a]], 1.62, false],
   ['Wen', 'the tailor', [-5.5, 9.7], [-15.2, -21], 1, [[/HAIR/i, 0x2a2a3a], [/Tops/i, 0xe0607a], [/Bottoms/i, 0x3a2a4a]], 1.6, false],
-  ['Hessa', 'guild clerk', [-18.3, -1.4], [16.5, -21.5], 1, [[/HAIR/i, 0x8a3a2a], [/Tops/i, 0x7a6650], [/Bottoms/i, 0x3a3028]], 1.68, false],
+  ['Hessa', 'guild receptionist', [-400, -2.4], [16.5, -21.5], 1, [[/HAIR/i, 0x8a3a2a], [/Tops/i, 0x7a6650], [/Bottoms/i, 0x3a3028]], 1.68, false],
   ['Kaelen', 'sect envoy', [6.6, -7.2], [16.5, -21.5], 0, [[/^hair/i, 0x203050], [/^huku|wear/i, 0x6a96e8]], 1.82, false],
   ['Tomo', 'a village child', [-3, -10], [-13, 10.5], 0, [[/^hair/i, 0xffb070], [/^huku|wear/i, 0xffb070]], 1.0, false],
 ];
@@ -815,13 +847,13 @@ const DIALOGUE = {
     { line: "Goblins. They nest in Hollowroot Warren under the dead giant tree, west of the forest path. They've been stealing grain. The Lantern Road Guild pays for every one you put down. Don't go in below level 3.", opts: [['I will deal with them.', -1, () => gainXp(5, 'news of the goblins')]] },
   ],
   'Brakka': () => [
-    { line: `A ${CLASSES[L.cls].name}, eh? Tools, lessons, and I'll make that ${WEAPON_WORD[CLASSES[L.cls].weapon]} sing if you bring me ore and coin.`, opts: [['Show me your wares', -1, smithShop], ['Where do I find ore?', 1], ['Later.']] },
+    { line: `A ${CLASSES[L.cls].name}, eh? Tools, lessons, and I'll make your weapon sing if you bring me ore and coin.`, opts: [['Show me your wares', -1, smithShop], ['Where do I find ore?', 1], ['Later.']] },
     { line: 'Copper sits in the red rocks of the Emberstone Hills, west of here. Iron and starsilver are deeper, in the goblin caves. Buy a pickaxe and let me teach you to swing it.', opts: [['Thanks.']] },
   ],
   'Mira': () => [{ line: 'Herbs, pills, salves! The forest is full of medicine, if you know which plants to pick. Careful with red-capped mushrooms: they bite back.', opts: [['Show me your shop', -1, herbShop], ['What grows around here?', 1], ['Just looking.']] },
     { line: 'Dewleaf by the forest path, moonpetal on the lake shore after dark, emberroot and red soil in the Emberstone Hills, silverfern deep among the pines. Berries and brown caps are good to eat. Foxglove and red caps are poison.', opts: [['Thank you, Mira.']] }],
   'Wen': () => [{ line: L.outfit === 'festival' ? 'Oh, my silks look lovely on you!' : 'Threadwell clothes, stitched by hand. Anything you buy, I send to your closet at home.', opts: [['Show me the clothes', -1, tailorShop], ['Not today.']] }],
-  'Hessa': () => [{ line: L.guild ? `Welcome back, ${RANKS[L.guild.rank].name}-rank ${L.name}. The board has fresh notices every morning.` : 'The Lantern Road Guild takes anyone willing to work, even little ones for errands. Accept a job on the board and I will put your name in the ledger.', opts: [['Guild business', -1, guildCounter], ['How do ranks work?', 1], ['Goodbye.']] },
+  'Hessa': () => [{ line: L.guild ? `Welcome back, ${RANKS[L.guild.rank].name}-rank ${L.name}. The board has fresh notices every morning.` : 'The Lantern Road Guild takes anyone willing to work, even little ones for errands. Register here for a guild card. Then bring me notices from the board, or pick a job I offer you.', opts: [['Reception desk', -1, reception], ['How do ranks work?', 1], ['Goodbye.']] },
     { line: 'Copper, Iron, Silver, Gold, Jade. Finish jobs and grow stronger, and I stamp a better badge. Higher ranks get the goblin bounties and the Warren clearing.', opts: [['Understood.']] }],
   'Kaelen': () => L.sect ? [{ line: 'Disciple. The Mission Pavilion has work, and the sect rewards effort with merit.', opts: [['Show me sect missions', -1, () => openBoard('sect')], ['Merit exchange', -1, meritShop], ['Farewell.']] }]
     : L.level >= 10 ? [{ line: 'Your spirit veins have opened. The Azure Pine Sect on Skyreach Peak would take you as an outer disciple. Will you join?', opts: [['I will join the sect.', -1, () => { L.sect = true; banner('Azure Pine Sect'); toast('You are now an outer disciple of the Azure Pine Sect. Sect missions pay merit.'); }], ['Not yet.']] }]
@@ -833,11 +865,18 @@ function spawnNPCs() {
     const { holder, rig } = makeNPC(BASE[look], rules, h);
     holder.position.set(work[0], 0, work[1]);
     const n = { name, role, g: holder, rig, work: new THREE.Vector3(work[0], 0, work[1]), home: new THREE.Vector3(home[0], 0, home[1]), talk: DIALOGUE[name], st: { phase: rnd() * 6 }, old, child: name === 'Tomo' };
-    npcs.push(n);
-    hint(holder.position, 2.3, () => asleep(n) ? `${name} is asleep` : `E: Talk to ${name}`, () => { if (asleep(n)) toast(`${name} is sleeping. Come back in the morning.`); else openDialog(n); });
+    registerNPC(n, NPC_EXTRA_INFO[name] || {});
   }
+  for (const d of EXTRA_NPCS) { const { holder, rig } = makeNPC(BASE[d.look], d.rules, d.h); holder.position.set(d.route[0][0], 0, d.route[0][1]);
+    const n = { name: d.name, role: d.role, g: holder, rig, route: d.route.map(([x, z]) => new THREE.Vector3(x, 0, z)), ri: 0, wait: 0, work: new THREE.Vector3(d.route[0][0], 0, d.route[0][1]), home: new THREE.Vector3(d.home[0], 0, d.home[1]), talk: () => roleTalk(n), st: { phase: rnd() * 6 }, old: d.old };
+    if (d.prop) addProp(n, d.prop); registerNPC(n, d); }
 }
-const asleep = n => L && (L.hour < 6 || L.hour > 21.5) && n.g.position.distanceTo(n.home) < .8;
+function registerNPC(n, d) {
+  Object.assign(n, { kind: 'npc', lv: d.lv || 3, hp: 0, max: 0, dead: 0, grade: d.guard ? 'Village guard' : 'Villager', guard: !!d.guard, teach: d.teach, house: d.house, nightOwl: !!d.guard, info: d });
+  n.max = n.hp = 40 + n.lv * (n.guard ? 25 : 10); npcs.push(n);
+  hint(n.g.position, 2.3, () => n.dead > 0 ? '' : asleep(n) ? `${n.name} is asleep` : `E: Talk to ${n.name}`, () => { if (n.dead > 0) return; if (asleep(n)) toast(`${n.name} is sleeping. Come back in the morning.`); else openDialog(n); });
+}
+const asleep = n => L && !n.nightOwl && (L.hour < 6 || L.hour > 21.5) && n.g.position.distanceTo(n.home) < .8;
 
 // Spirit foxes (animated glTF): "Fox" by PixelMannen (CC0) and tomkranis (CC-BY 4.0), via Khronos glTF samples.
 const foxes = [];
@@ -916,7 +955,7 @@ function completeQuest(a) {
 }
 function questKill(kind) {
   for (const a of L.quests) { const q = questDef(a.id); if ((q.type === 'hunt' && (q.target === kind || (kind === 'boss' && q.target === 'goblin'))) || (q.type === 'clear' && kind === 'boss')) {
-    if (a.have < q.need) { a.have++; if (a.have >= q.need) toast(`Job done: ${q.title}. Collect the reward at the ${q.board === 'guild' ? 'guild board' : 'sect pavilion (talk to Kaelen)'}.`); } } }
+    if (a.have < q.need) { a.have++; if (a.have >= q.need) toast(`Job done: ${q.title}. Report it at the ${q.board === 'guild' ? 'guild reception desk' : 'sect pavilion (talk to Kaelen)'}.`); } } }
 }
 function openBoard(kind) {
   openPanel(kind === 'guild' ? 'Lantern Road Guild · Quest board' : 'Azure Pine Sect · Mission Pavilion', () => {
@@ -948,13 +987,14 @@ function openCloset() {
     rows: L.wardrobe.map(k => ({ label: OUTFITS[k].name, sub: OUTFITS[k].note, btn: L.outfit === k ? 'Wearing' : 'Wear', off: L.outfit === k, act: () => { L.outfit = k; applyOutfit(); toast(`You change into your ${OUTFITS[k].name.toLowerCase()}.`); } })) }));
 }
 function smithShop() {
-  openPanel("Brakka's smithy", () => { const rows = [], g = L.gear || 0, w = WEAPON_WORD[CLASSES[L.cls].weapon];
+  openPanel("Brakka's smithy", () => { const rows = [], g = L.gear || 0; const w = L.weapon ? WEAPONS[L.weapon].name.toLowerCase() : 'weapon';
     const buy = (label, sub, price, owned, act) => rows.push({ label, sub: `${price} coins · ${sub}`, btn: owned ? 'Owned' : 'Buy', off: owned || L.coins < price, act: () => { L.coins -= price; act(); } });
     buy('Pickaxe', 'breaks ore rocks', 40, L.tools.pickaxe, () => { L.tools.pickaxe = 1; toast('You buy a sturdy iron pickaxe.'); });
     buy('Sickle', 'cuts herbs without killing the plant', 25, L.tools.sickle, () => { L.tools.sickle = 1; toast('You buy a small curved sickle.'); });
+    for (const id of ['practice_sword', 'iron_sword', 'wraps', 'gauntlets']) { const W = WEAPONS[id], own = L.weapons.includes(id); rows.push({ label: W.name, sub: `${W.price} coins · ${W.kind === 'sword' ? 'sword' : 'fist'} weapon, power ×${W.pow}${CLASS_KIND[L.cls] === W.kind ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); toast(`You buy the ${W.name}.${L.weapon === id ? ' You hold it now.' : ' Equip it from your bag.'}`); } }); }
     buy('Mining lesson', 'learn to find the seam in a rock', 30, L.skills.mining, () => { L.skills.mining = 1; gainXp(20, 'a mining lesson'); toast('Brakka shows you where to strike. You can now mine ore.'); });
     if (g < 5) { const u0 = UPG[g + 1], half = L.fate && L.fate.secret === 3, u = half ? { coins: Math.ceil(u0.coins / 2), ore: Object.fromEntries(Object.entries(u0.ore).map(([k, n]) => [k, Math.ceil(n / 2)])) } : u0; rows.push({ label: `Upgrade your ${w} to +${g + 1}`, sub: `${u.coins} coins + ${costText(u.ore)} · each step adds 25% damage`, btn: 'Forge', off: L.coins < u.coins || !canPay(u.ore),
-      act: () => { L.coins -= u.coins; for (const [k, n] of Object.entries(u.ore)) take(k, n); L.gear = g + 1; toast(`Brakka hammers your ${w} to +${g + 1}. It hits harder now.`); } }); }
+      act: () => { L.coins -= u.coins; for (const [k, n] of Object.entries(u.ore)) take(k, n); L.gear = g + 1; practice('smithing', 4); toast(`Brakka hammers your ${w} to +${g + 1}. It hits harder now.`); } }); }
     else rows.push({ label: `Your ${w} is +5`, sub: 'Brakka has nothing left to teach this steel.' });
     rows.push(...sellRows(k => ['copper', 'iron', 'starsilver', 'tusk'].includes(k)));
     return { head: `<div>You have <b>${L.coins}</b> coins. Your ${w} is +${g}. Brakka buys ore and goblin tusks.</div>`, rows }; });
@@ -963,11 +1003,11 @@ function herbShop() {
   openPanel("Mira's herb shop", () => { const rows = [], al = L.skills.alchemy;
     rows.push({ label: 'Salve treatment', sub: '5 coins · heals you fully', btn: 'Heal', off: L.coins < 5, act: () => { L.coins -= 5; L.hp = maxHp(L); toast("Mira's salve heals you fully."); } });
     rows.push({ label: 'Alchemy lesson', sub: '50 coins · learn to brew pills from herbs', btn: al ? 'Learned' : 'Learn', off: al || L.coins < 50, act: () => { L.coins -= 50; L.skills.alchemy = 1; gainXp(30, 'an alchemy lesson'); toast('Mira teaches you to read the heat of a pill furnace.'); } });
-    for (const [k, c] of [['healpill', { dewleaf: 2 }], ['spiritpill', { moonpetal: 2, emberroot: 1 }]]) rows.push({ label: `Brew: ${ITEMS[k].name}`, sub: `${costText(c)}${al ? '' : ' · needs the alchemy lesson'}`, btn: 'Brew', off: !al || !canPay(c), act: () => { for (const [i, n] of Object.entries(c)) take(i, n); give(k); gainXp(10, 'alchemy'); } });
+    for (const [k, c] of [['healpill', { dewleaf: 2 }], ['spiritpill', { moonpetal: 2, emberroot: 1 }]]) rows.push({ label: `Brew: ${ITEMS[k].name}`, sub: `${costText(c)}${al ? '' : ' · needs the alchemy lesson'}`, btn: 'Brew', off: !al || !canPay(c), act: () => { for (const [i, n] of Object.entries(c)) take(i, n); give(k, rnd() < skill('alchemy') / 120 ? 2 : 1); practice('alchemy', 3); gainXp(10, 'alchemy'); } });
     rows.push(...sellRows(k => ['dewleaf', 'moonpetal', 'emberroot', 'foxcore', 'redcap', 'browncap', 'berries', 'silverfern'].includes(k)));
     return { head: `<div>You have <b>${L.coins}</b> coins. Mira buys herbs, mushrooms and fox spirit cores.</div>`, rows }; });
 }
-function guildCounter() {
+function guildCounter() { reception(); return;
   openPanel('Lantern Road Guild · Counter', () => ({ head: `<div>${L.guild ? `Rank <b>${RANKS[L.guild.rank].name}</b> · ${L.guild.jobs} jobs done.` : 'You are not registered. Accept a job on the board to sign the ledger.'} The guild buys any material.</div>`,
     rows: [{ label: 'Quest board', sub: 'Jobs refresh every morning.', btn: 'Open', act: () => openBoard('guild') }, ...sellRows(() => true)] }));
 }
@@ -976,15 +1016,19 @@ function meritShop() {
     { label: 'Azure Pine robe', sub: `${OUTFITS.sect.merit} merit · ${OUTFITS.sect.note}`, btn: L.wardrobe.includes('sect') ? 'Owned' : 'Exchange', off: L.wardrobe.includes('sect') || L.merit < OUTFITS.sect.merit, act: () => { L.merit -= OUTFITS.sect.merit; L.wardrobe.push('sect'); toast('You receive a blue disciple robe. It is in your closet at home.'); } },
     { label: 'Pine-breath manual', sub: '80 merit · +25% XP while meditating', btn: L.manual ? 'Learned' : 'Exchange', off: L.manual || L.merit < 80, act: () => { L.merit -= 80; L.manual = true; toast('You memorize the Pine-breath manual. Meditation is faster now.'); } }] }));
 }
+function weaponRows() { const r = L.weapons.map(id => { const W = WEAPONS[id], m = CLASS_KIND[L.cls] === W.kind; return { label: W.name, col: '#f1c86a', sub: `${W.kind} weapon · power ×${W.pow}${m ? ' · suits your path' : ' · not your path (60% power)'}`, btn: L.weapon === id ? 'Holding' : 'Equip', off: L.weapon === id, act: () => equipWeapon(id) }; });
+  if (L.weapon) r.push({ label: 'Put your weapon away', sub: 'Fight bare-handed', btn: 'Unequip', act: () => equipWeapon(null) }); if (!L.weapons.length) r.push({ label: 'No weapon', sub: 'Buy one from Brakka (swords, fist weapons) or Sable (staffs, crystals), or find one in the wild.' }); return r; }
+function skillRow() { const s = Object.keys(SKILLS).filter(k => skill(k) > 0).map(k => `${SKILLS[k]} ${skill(k)}`); return { label: 'Skills (grow with practice)', sub: s.length ? s.join(' · ') : 'None yet. Fight, gather, ride and talk to improve.' }; }
+function relRow() { const known = Object.keys(L.rel).sort((a, b) => rel(b) - rel(a)).slice(0, 8); return { label: 'People you know', sub: known.length ? known.map(n => `${esc(n)}: ${relName(n)}`).join(' · ') : 'Talk to people to get to know them.' }; }
 function openBag() {
   openPanel('Your bag', () => {
-    const rows = Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
+    const rows = [...weaponRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
       const r = { label: `${it.name} ×${n}`, col: TIERCOL[it.tier], sub: it.tier ? `${it.tier}${it.note ? ' · ' + it.note : ''}${it.price ? ` · sells for ${it.price} coins` : ''}` : 'Job item' };
-      if (it.use) { r.btn = it.use; r.act = () => usePill(k); } return r; });
+      if (it.use) { r.btn = it.use; r.act = () => usePill(k); } return r; })];
     const tools = [L.tools.pickaxe && 'pickaxe', L.tools.sickle && 'sickle'].filter(Boolean).join(', ') || 'none';
     const skills = [L.skills.mining && 'mining', L.skills.alchemy && 'alchemy'].filter(Boolean).join(', ') || 'none';
     const quests = L.quests.map(a => { const q = questDef(a.id); return `<div>▸ ${esc(qTitle(q, a))}: ${qProgress(a)}/${q.need}</div>`; }).join('');
-    return { head: `<div class="bl"><span><b>${L.coins}</b> coins${L.sect ? ` · <b>${L.merit}</b> merit` : ''}</span><span>${WEAPON_WORD[CLASSES[L.cls].weapon]} +${L.gear || 0}</span></div>
+    return { head: `<div class="bl"><span><b>${L.coins}</b> coins${L.sect ? ` · <b>${L.merit}</b> merit` : ''}</span><span>${L.weapon ? esc(WEAPONS[L.weapon].name) + ' +' + (L.gear || 0) : 'No weapon'}</span></div>
       <div class="bl"><span>Guild: ${L.guild ? RANKS[L.guild.rank].name + ' rank' : 'not registered'}</span><span>Sect: ${L.sect ? 'Azure Pine disciple' : 'none'}</span></div>
       <div class="bl"><span>Tools: ${tools}</span><span>Skills: ${skills}</span></div>
       <div class="bl"><span>Wearing: ${OUTFITS[L.outfit].name}</span><span>${L.house ? 'Owns the east cottage' : 'Lives with Granny Lio'}</span></div>${quests ? '<div style="margin-top:4px;color:var(--gold)">Jobs</div>' + quests : ''}`, rows };
@@ -1017,7 +1061,7 @@ const GUILD = new THREE.Vector3(-23, 0, 1);
   signBoard(2.0, 1.5, notes, 0, 1.75, 0, 0, B);
   for (const s of [-1, 1]) { const r = mesh(boxG(2.5, .06, .7), MAT.roof, 0, 2.72, s * .18, B); r.rotation.x = s * .5; }
   addCol(-17.4, 5.2, 1.0, 1.0, 3);
-  hint(new THREE.Vector3(-16.6, 0, 5.5), 2.2, () => 'E: Read the quest board', () => openBoard('guild'));
+  hint(new THREE.Vector3(-16.6, 0, 5.5), 2.2, () => 'E: Read the quest board', () => guildBoard());
 }
 // ---- tailor stall sign and sect banner ----
 {
@@ -1041,7 +1085,7 @@ function drawCottageSign() { const { g } = cottageSign.userData, w = 384, h = 19
   cottageSign = signTex(384, 192, () => { }); drawCottageSign();
   const p = new THREE.Group(); p.position.set(20.3, 0, 4.6); p.rotation.y = -Math.PI / 2 + .4; scene.add(p);
   mesh(new THREE.CylinderGeometry(.05, .06, 1.6, 8), MAT.darkwood, 0, .8, 0, p); signBoard(.9, .45, cottageSign, 0, 1.4, .06, 0, p);
-  hint(new THREE.Vector3(21, 0, 2), 2.0, () => L.house ? 'E: Enter your cottage' : 'For sale: 800 coins. Ask Elder Varn.', () => L.house ? openCottage() : toast('The door is locked. Elder Varn handles land in the village.'));
+  if (0) hint(new THREE.Vector3(21, 0, 2), 2.0, () => L.house ? 'E: Enter your cottage' : 'For sale: 800 coins. Ask Elder Varn.', () => L.house ? openCottage() : toast('The door is locked. Elder Varn handles land in the village.'));
 }
 function openCottage() {
   openPanel('Your cottage', () => ({ head: '<div>A quiet room with a bed, a closet and a storage chest. It is yours for this whole life.</div>', rows: [
@@ -1097,7 +1141,7 @@ function harvest(n) {
   if (L.energy < 3) { toast('Too tired. Eat or sleep first.'); return; }
   L.energy -= n.rock ? 4 : 1.5; swing = .3;
   const got = n.kind === 'starsilver' ? 1 : n.rock ? 1 + (rnd() < .5 ? 1 : 0) : 1 + (rnd() < .4 ? 1 : 0);
-  give(n.kind, got); gainXp(n.rock ? 6 : 3, n.rock ? 'mining' : 'herb gathering'); L.nodes[n.id] = L.day; refreshNodes();
+  const sk = n.rock ? 'mining' : 'herbalism', bonus = rnd() < skill(sk) / 150 ? 1 : 0; practice(sk, 2); give(n.kind, got + bonus); gainXp(n.rock ? 6 : 3, n.rock ? 'mining' : 'herb gathering'); L.nodes[n.id] = L.day; refreshNodes();
 }
 function refreshNodes() { if (!L) return; for (const n of NODES) { const f = nodeFresh(n); n.g.visible = f || n.rock; n.it.range = f ? (n.rock ? 1.7 : 1.4) : 0;
   if (n.rock) n.g.children.forEach((c, i) => { if (i > 0) c.visible = f; }); } }
@@ -1200,6 +1244,7 @@ const warrenLights = [];
   addCol(407, -53.5, 1, 1, .6); addCol(404, -54.8, 2, 1.8, 3);
   hint(new THREE.Vector3(407, 0, -52.6), 1.8, () => L.dun.chest ? 'The chest is empty until tomorrow' : L.dun.boss ? "E: Open Gnarltooth's chest" : "A locked chest. Gnarltooth carries the key.", () => {
     if (!L.dun.boss || L.dun.chest) return; L.dun.chest = true; lid.rotation.x = -1.6; L.coins += 60; give('iron', 2, true); give('copper', 3, true); if (rnd() < .5) give('starsilver', 1, true);
+    if (rnd() < .4) { const w = HEIRLOOM[L.cls]; if (!L.weapons.includes(w)) { L.weapons.push(w); toast(`Among the loot: a ${WEAPONS[w].name}! Equip it from your bag.`); } }
     toast("Inside: 60 coins, iron and copper ore" + (count('starsilver') ? ', and a sliver of starsilver!' : '.')); gainXp(40, 'clearing the Warren'); });
   chest.userData.lid = lid;
   // ladder of roots back up to the forest, with a shaft of daylight
@@ -1230,7 +1275,7 @@ const warrenLights = [];
   hint(new THREE.Vector3(W.x + 4.4, 0, W.z), 2.4, () => 'E: Enter Hollowroot Warren (goblin dungeon)', () => enterWarren());
 }
 function fadeTo(f) { const el = $('fade'); el.style.opacity = 1; setTimeout(() => { f(); setTimeout(() => el.style.opacity = 0, 150); }, 600); }
-function enterWarren() { fadeTo(() => { syncWarren(); setPose('stand'); pos.set(400, 0, 10.4); vel.set(0, 0, 0); yaw = Math.PI; toast('Hollowroot Warren. Goblins are Common beasts; their chieftain Gnarltooth is a Spirit beast. Press T for your torch.'); }); }
+function enterWarren() { if (riding) dismount(); fadeTo(() => { syncWarren(); setPose('stand'); pos.set(400, 0, 10.4); vel.set(0, 0, 0); yaw = Math.PI; toast('Hollowroot Warren. Goblins are Common beasts; their chieftain Gnarltooth is a Spirit beast. Press T for your torch.'); }); }
 function leaveWarren() { fadeTo(() => { pos.set(WARREN.x + 4.6, groundY(WARREN.x + 4.6, WARREN.z), WARREN.z); vel.set(0, 0, 0); yaw = Math.PI / 2; }); }
 
 // ---- goblins (anime model, green skin, big ears, crude clubs) ----
@@ -1258,9 +1303,9 @@ function killGoblin(e) {
   if (e.boss) { L.dun.boss = true; give('tusk', 3, true); banner('Gnarltooth defeated'); toast(`Gnarltooth falls. You take his key and ${c} coins. His chest is by the throne.`); questKill('boss'); }
   else { if (rnd() < .6) give('tusk', 1, true); toast(`The goblin collapses. You find ${c} coins${count('tusk') ? ' and a tusk' : ''}.`); questKill('goblin'); }
 }
-const enemies = () => foxes.concat(goblins);
+const enemies = () => foxes.concat(goblins, hunters);
 let target = null;
-function hitEnemy(e, dmg) { e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
+function hitEnemy(e, dmg) { if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
 function killFox(f) { f.dead = 45; f.g.visible = false; const c = 4 + f.lv; L.coins += c; gainXp(25 + f.lv * 8, 'defeated a spirit fox'); const core = rnd() < .5; if (core) give('foxcore', 1, true);
   toast(`The spirit fox fades into mist. You find ${c} coins${core ? ' and a glowing spirit core' : ''}.`); questKill('fox'); }
 function updateGoblins(dt, t) {
@@ -1323,10 +1368,10 @@ function rollFate(life) {
   if (cls === 'orphan') { life.coins = 0; f.family = 'no family'; f.blood = Math.random() < .2; lines.push('No coins and no family name. Some orphans carry a bloodline no one knows about.'); }
   if (cls === 'commoner') { const [t, note] = TRADES[Math.floor(Math.random() * 4)]; f.family = `a ${t} family`; f.trade = t; life.coins = 10; lines.push(note);
     life.tools = {}; life.skills = {}; life.inv = {};
-    if (t === 'farming') { life.tools.sickle = 1; life.inv.berries = 6; } if (t === 'smithing') { life.tools.pickaxe = 1; life.skills.mining = 1; } if (t === 'hunting') life.gear = 1; if (t === 'herbalism') { life.tools.sickle = 1; life.skills.alchemy = 1; } }
+    if (t === 'farming') { life.tools.sickle = 1; life.inv.berries = 6; } if (t === 'smithing') { life.tools.pickaxe = 1; life.skills.mining = 1; } if (t === 'hunting') { life.weapon = STARTER[life.cls]; life.weapons = [life.weapon]; } if (t === 'herbalism') { life.tools.sickle = 1; life.skills.alchemy = 1; } }
   if (cls === 'merchant') { f.family = 'a merchant family'; life.coins = 80; lines.push('80 coins to start, saved by your parents.'); }
   if (cls === 'minor') { f.family = land.minor; life.coins = 150; life.manual = true; lines.push(`${an(land.noble).replace(/^a/, 'A')} family. 150 coins, a tutor, and the family library: meditation gives 25% more XP.`); }
-  if (cls === 'high') { f.family = land.high; life.coins = 300; life.manual = true; f.secret = life.race; lines.push(`A great ${land.noble} house. 300 coins, a large library, and a secret technique only your family knows.`, SECRET[life.race]); }
+  if (cls === 'high') { f.family = land.high; life.coins = 300; life.manual = true; f.secret = life.race; life.weapon = HEIRLOOM[life.cls]; life.weapons = [life.weapon]; lines.push(`A family heirloom: ${WEAPONS[life.weapon].name}.`); lines.push(`A great ${land.noble} house. 300 coins, a large library, and a secret technique only your family knows.`, SECRET[life.race]); }
   f.ward = f.village !== 'Willowmere';
   life.fate = f; return lines;
 }
@@ -1335,7 +1380,7 @@ function showFate(lines) {
   $('fateText').innerHTML = `<p style="font-size:17px;margin:0 0 10px">You are born ${an(R.name.toLowerCase())} in <b>${esc(f.village)}</b>, in ${esc(f.realm)}, into <b>${esc(f.family)}</b>.</p>`
     + lines.map(l => `<p class="small" style="margin:4px 0">${esc(l)}</p>`).join('')
     + (f.ward ? `<p class="small" style="margin-top:10px">At age 3 you are sent to Willowmere, a quiet human village, to be raised by Granny Lio. ${esc(f.village)} will remember you.</p>` : '<p class="small" style="margin-top:10px">You grow up in your guardian Granny Lio\'s house.</p>')
-    + '<p class="small" style="opacity:.7;margin-top:10px">Your family never limits your power: only your level does. A new life rolls a new fate.</p>';
+    + (L.weapon ? '' : '<p class="small" style="margin-top:10px">You own no weapon yet. Buy one from Brakka or Sable, or find one in the wild.</p>') + '<p class="small" style="opacity:.7;margin-top:10px">Your family never limits your power: only your level does. A new life rolls a new fate.</p>';
   show('fate');
 }
 $('fateGo').onclick = () => { hideScreens(); };
@@ -1347,12 +1392,335 @@ function familySkill() {
   if (L.fate.secret === 2) { dashCd = 12; let n = 0; for (const e of enemies()) { if (e.dead > 0 || e.g.position.distanceTo(pos) > 12) continue; e.angry = 0; e.fear = 5; n++; } pulse = 1; toast(n ? `Your Blood Howl sends ${n} ${n > 1 ? 'enemies' : 'enemy'} running.` : 'Your Blood Howl echoes. Nothing is near.'); }
 }
 
+
+// ================= LIVING WORLD: skills, people, guild reception, houses, law, horses, meditation =================
+// ---- skills that grow with practice (0 to 100) ----
+const skill = k => Math.floor((L && L.sk[k]) || 0);
+function practice(k, amt) { const before = skill(k); L.sk[k] = Math.min(100, (L.sk[k] || 0) + amt * .3 / (1 + (L.sk[k] || 0) / 15)); const now = skill(k); if (now > before && (now <= 3 || now % 5 === 0)) toast(`${SKILLS[k]} skill rose to ${now}.`); }
+// ---- relationships ----
+const REL_START = { 'Granny Lio': 80, 'Tomo': 40 };
+const rel = name => L.rel[name] ?? (REL_START[name] ?? 5);
+function addRel(name, d) { L.rel[name] = Math.max(-100, Math.min(100, rel(name) + d)); }
+function relName(name) { const r = rel(name); return r < -30 ? 'Enemy' : r < 0 ? 'Disliked' : r < 15 ? 'Stranger' : r < 40 ? 'Acquaintance' : r < 70 ? 'Friend' : 'Close friend'; }
+function meetNPC(n) { const k = 'talk_' + n.name; if (L.liked[k] !== L.day) { L.liked[k] = L.day; addRel(n.name, 2); practice('persuasion', 1); } }
+function withSocial(n, nodes) {
+  const o = nodes[0].opts, extra = [];
+  if (n.teach && rel(n.name) >= 0) extra.push([n.teach.ask || `Can you teach me ${SKILLS[n.teach.skill].toLowerCase()}?`, -1, () => teachMe(n)]);
+  const gift = ['foxcore', 'moonpetal', 'emberroot', 'silverfern', 'berries', 'browncap'].find(k => count(k));
+  if (gift) extra.push([`Give a gift: ${ITEMS[gift].name}`, -1, () => { take(gift); addRel(n.name, ['berries', 'browncap'].includes(gift) ? 4 : 8); practice('persuasion', 2); toast(`${n.name} accepts your gift. You are now: ${relName(n.name)}.`); }]);
+  const H = n.house && HOUSES.find(h => h.id === n.house);
+  if (H && !L.keys.includes(H.id)) { extra.push([`Could I borrow the key to ${H.label}?`, -1, () => askKey(n, H)]); extra.push([`Sell me a key to ${H.label} (${H.price} coins)`, -1, () => buyKey(n, H)]); }
+  if (n.guard && L.bounty > 0) extra.push([`Pay my bounty (${L.bounty} coins)`, -1, payBounty]);
+  o.splice(Math.max(0, o.length - 1), 0, ...extra); return nodes;
+}
+function teachMe(n) {
+  const k = 'teach_' + n.name; if (L.liked[k] === L.day) { toast(`${n.name}: "Enough for today. Practice what I showed you."`); return; }
+  L.liked[k] = L.day; practice(n.teach.skill, 8); addRel(n.name, 2); L.energy = Math.max(0, L.energy - 10);
+  gainXp(Math.round(8 + n.lv * 2 * (n.lv > L.level ? 1.5 : .5)), `a lesson from ${n.name}`); toast(`${n.name}: ${n.teach.line}`);
+}
+function askKey(n, H) { const need = 40 - skill('persuasion') / 4;
+  if (rel(n.name) >= need) { L.keys.push(H.id); toast(`${n.name} hands you a spare key to ${H.label}. "Don't make me regret it."`); }
+  else { addRel(n.name, -1); toast(`${n.name}: "I don't know you well enough for that." (You are: ${relName(n.name)}. Friends lend keys.)`); } }
+function buyKey(n, H) { if (rel(n.name) < 15) { toast(`${n.name}: "Sell my house key to a stranger? No."`); return; } if (L.coins < H.price) { toast('Not enough coins.'); return; } L.coins -= H.price; L.keys.push(H.id); toast(`${n.name} sells you a key to ${H.label}.`); }
+
+// ---- more people, each with a role, a route and a home ----
+const NPC_EXTRA_INFO = {
+  'Granny Lio': { lv: 3 }, 'Tomo': { lv: 2 },
+  'Elder Varn': { lv: 14, house: 'elder', teach: { skill: 'persuasion', line: '"Ask with your eyes first, your mouth second."' } },
+  'Brakka': { lv: 12, house: 'smith', teach: { skill: 'smithing', line: '"Listen to the ring of the steel. Dull ring, bad fold."' } },
+  'Mira': { lv: 8, house: 'herb', teach: { skill: 'alchemy', line: '"Low fire, patience, and never stir clockwise twice."' } },
+  'Wen': { lv: 5, house: 'tailor' }, 'Hessa': { lv: 10, house: 'lodge' },
+  'Kaelen': { lv: 28, teach: { skill: 'magic', line: '"Breathe in for four, hold the spark for four, release."' } },
+};
+const M0 = (hair, cloth) => [[/^hair/i, hair], [/^huku|wear/i, cloth]], M1 = (hair, top, bot) => [[/HAIR/i, hair], [/Tops/i, top], [/Bottoms/i, bot]];
+const EXTRA_NPCS = [
+  { name: 'Captain Dorran', role: 'captain of the guard', look: 0, rules: M0(0x3a2a1a, 0x8a96a8), h: 1.88, lv: 22, guard: true, prop: 'spear', route: [[0, -6], [14, 0], [8, 14], [-8, 14], [-16, 3], [-6, -6]], home: [0, -6], teach: { skill: 'sword', line: '"Feet apart. Strike from the hips, not the shoulder."' } },
+  { name: 'Ilse', role: 'gate guard', look: 1, rules: M1(0xd8c070, 0x8a96a8, 0x40404a), h: 1.72, lv: 15, guard: true, prop: 'spear', route: [[-3, 22], [3, 22], [3, 29], [-3, 29]], home: [0, 22] },
+  { name: 'Benno', role: 'village guard', look: 0, rules: M0(0x1a1a1a, 0x7a8698), h: 1.8, lv: 12, guard: true, prop: 'spear', route: [[-6, -19], [6, -19], [11, -27], [-11, -27]], home: [0, -19] },
+  { name: 'Rook', role: 'hunter', look: 0, rules: M0(0x6a4a2a, 0x4a5a30), h: 1.82, lv: 16, prop: 'bow', route: [[-8, 37], [-20, 52], [-6, 62], [10, 48]], home: [-16, -24], teach: { skill: 'stealth', line: '"Walk on the outer edge of your feet. Beasts hear heels."' } },
+  { name: 'Saya', role: 'hunter', look: 1, rules: M1(0x3a2a1a, 0x5a6a3a, 0x3a3020), h: 1.66, lv: 14, prop: 'bow', route: [[44, 50], [50, 72], [40, 78], [38, 56]], home: [16.5, -21.5], teach: { skill: 'herbalism', line: '"Cut above the second leaf and the plant grows back."' } },
+  { name: 'Sable', role: 'wandering mage', look: 1, rules: M1(0xe8e8f0, 0x5a3a8a, 0x2a1a3a), h: 1.7, lv: 24, prop: 'staff', route: [[-6.6, 0.5], [-6.6, 4.5]], home: [-13, 10], teach: { skill: 'magic', line: '"Magic is breath with a shape. Again. Slower."' } },
+  { name: 'Garrick', role: 'Silver-rank adventurer', look: 0, rules: M0(0xb04020, 0x6a4030), h: 1.86, lv: 19, prop: 'sword', route: [[-17, -3], [-16, -5.5]], home: [16.5, -21.5], teach: { skill: 'sword', line: '"Never swing twice where once will do."' } },
+  { name: 'Nell', role: 'Iron-rank adventurer', look: 1, rules: M1(0x2a6a9a, 0x3a5a8a, 0x2a2a3a), h: 1.62, lv: 9, prop: 'staff', route: [[-15.5, 7], [-14, 9]], home: [16.5, -21.5], teach: { skill: 'magic', line: '"Aim at the chest. Bolts drift up, not down."' } },
+  { name: 'Odo', role: 'farmer', look: 0, rules: M0(0x8a6a40, 0xa89060), h: 1.76, lv: 4, old: true, route: [[-25, -16], [-31, -19], [-27, -25]], home: [-16, -24], teach: { skill: 'herbalism', line: '"Weeds first, then water. Always in that order."' } },
+  { name: 'Pim', role: 'travelling merchant', look: 0, rules: M0(0x4a3020, 0x8a3a2a), h: 1.7, lv: 6, prop: 'pack', route: [[1.6, 18], [1.6, 52], [-1.6, 80], [1.6, 36]], home: [1.6, 18] },
+  { name: 'Lady Mirel', role: 'noble of House Tessmark', look: 1, rules: M1(0xf0d890, 0xe8e0f0, 0x5a3a8a), h: 1.7, lv: 20, route: [[2, -8], [6, -8.5]], home: [10, -11], teach: { skill: 'persuasion', line: '"Speak second. Listen first. Smile last."' } },
+];
+function addProp(n, kind) { const b = n.rig.b;
+  if (kind === 'spear' && b.rightHand) { const s = new THREE.Group(); s.add(new THREE.Mesh(new THREE.CylinderGeometry(.015, .018, 2.1, 8), MAT.darkwood)); const tip = new THREE.Mesh(new THREE.ConeGeometry(.035, .22, 6), MAT.iron); tip.position.y = 1.15; s.add(tip); b.rightHand.add(s); s.rotation.set(0, 0, Math.PI / 2); s.position.set(-.05, 0, .02); }
+  if (kind === 'staff' && b.rightHand) { const w = makeWeapon('oak_staff'); b.rightHand.add(w); w.rotation.set(0, 0, Math.PI / 2); w.position.set(-.05, 0, .02); }
+  if (kind === 'sword' && b.hips) { const w = makeWeapon('iron_sword'); b.hips.add(w); w.position.set(-.16, 0, .02); w.rotation.set(Math.PI * .92, 0, .25); }
+  if (kind === 'bow') { const bow = new THREE.Mesh(new THREE.TorusGeometry(.5, .015, 6, 24, Math.PI * .9), MAT.darkwood); n.g.add(bow); bow.position.set(0, 1.0 * BASE[0].height / 1.0 * .0 + .95, -.18); bow.rotation.set(0, Math.PI / 2, Math.PI / 2 + .3); bow.scale.setScalar(BASE[0].height / 1.6); }
+  if (kind === 'pack') { const p = new THREE.Mesh(rbox(.4, .5, .25, .06), MAT.cloth(0x7a5a3a)); n.g.add(p); p.position.set(0, 1.0, -.2); p.scale.setScalar(BASE[0].height / 1.6); }
+}
+function roleTalk(n) {
+  const r = n.role;
+  if (n.guard) return L.bounty > 0 ? [{ line: `You! Your face is on the wanted poster. ${L.bounty} coins, or you come with me.`, opts: [['I will pay.', -1, payBounty], ['(Back away)']] }]
+    : [{ line: n.name === 'Captain Dorran' ? 'Captain Dorran. I keep the peace in Willowmere. Behave, and we will get along fine.' : 'Move along, citizen. Keep the peace.', opts: [["What's the law here?", 1], ['Goodbye.']] },
+      { line: 'Hurt or kill someone and it is a crime, if anyone sees it. Theft too. We chase criminals to the edge of the village. Past that, it is wanted posters and bounty hunters, and they are not gentle.', opts: [['Understood.']] }];
+  if (r === 'hunter') return [{ line: n.name === 'Rook' ? 'Fox tracks by the stream again. They are Common beasts, easy prey. The wolves in the hills are Spirit beasts. Those bite back.' : 'The moonpetals open after dark by the lake. I hunt there at dusk.', opts: [['What are beast grades?', 1], ['Good hunting.']] },
+    { line: 'Common beasts for children with sticks. Spirit beasts for real hunters. Fiends, Warlords, and the Calamities, which no one hunts and lives.', opts: [['I will remember.', -1, () => gainXp(5, 'beast lore')]] }];
+  if (r === 'wandering mage') return [{ line: 'Spells are cheap. Understanding is not. I sell staffs and crystals to those who will use them well.', opts: [['Show me your staffs and crystals', -1, mageShop], ['Goodbye.']] }];
+  if (r.includes('adventurer')) return [{ line: n.name === 'Garrick' ? 'Hollowroot Warren? Bring light, fight in the corridors so they come one at a time, and leave Gnarltooth until you are level 8.' : 'I just got my Iron card! Register at the reception inside the hall. The board outside has every notice, but Hessa only takes jobs your card allows.', opts: [['Thanks for the advice.', -1, () => gainXp(4, 'advice')]] }];
+  if (r === 'farmer') return [{ line: 'Wheat this year, turnips next. The goblins took three sacks last week. If you see their camp, burn it for me.', opts: [['I will see what I can do.']] }];
+  if (r === 'travelling merchant') return [{ line: 'Pim the peddler, from Saltreach to Greywall and back! I buy anything and sell what I have.', opts: [['Show me your goods', -1, pimShop], ['Goodbye.']] }];
+  if (r.includes('noble')) return [{ line: 'Lady Mirel of House Tessmark, a minor house of the Kingdom of Varendell. My family keeps the roads between here and Greywall. Are you a friend of the house?', opts: [['Tell me about Varendell.', 1], ['Goodbye, my lady.']] },
+    { line: 'King Aldous rules from Varenhold. Five great houses sit below him, and a dozen small ones like mine. Earn a noble\'s trust and you may carry a letter of passage into lands that would turn you away.', opts: [['Thank you.', -1, () => gainXp(6, 'news of the kingdom')]] }];
+  return [{ line: 'Good day.', opts: [['Goodbye.']] }];
+}
+function mageShop() {
+  openPanel("Sable's satchel", () => ({ head: `<div>You have <b>${L.coins}</b> coins.</div>`, rows: ['apprentice_staff', 'oak_staff', 'focus', 'spirit_focus'].map(id => { const W = WEAPONS[id], own = L.weapons.includes(id);
+    return { label: W.name, sub: `${W.price} coins · ${W.kind} · power ×${W.pow}${CLASS_KIND[L.cls] === W.kind ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); else toast(`You buy the ${W.name}. Equip it from your bag.`); } }; }) }));
+}
+function pimShop() {
+  openPanel("Pim's pack", () => ({ head: `<div>You have <b>${L.coins}</b> coins. Pim buys anything.</div>`, rows: [
+    { label: 'Healing pill', sub: '30 coins', btn: 'Buy', off: L.coins < 30, act: () => { L.coins -= 30; give('healpill'); } },
+    { label: 'Sweetberries ×5', sub: '6 coins', btn: 'Buy', off: L.coins < 6, act: () => { L.coins -= 6; give('berries', 5); } }, ...sellRows(() => true)] }));
+}
+function updateNPCs(dt, t) {
+  const working = L.hour >= 7 && L.hour < 19;
+  for (const n of npcs) {
+    const g = n.g; if (n.dead > 0) { g.visible = false; continue; }
+    const talking = dialog && dialog.n === n; let goal, sp = 1.4;
+    if (n.route) { if (n.guard || working) { goal = n.route[n.ri]; if (Math.hypot(g.position.x - goal.x, g.position.z - goal.z) < .4) { n.wait -= dt; if (n.wait <= 0) { n.ri = (n.ri + 1) % n.route.length; n.wait = 2 + rnd() * 5; } } } else goal = n.home; }
+    else goal = working ? n.work : n.home;
+    n.fear = Math.max(0, (n.fear || 0) - dt);
+    if (n.guard && L.wanted && escapeT <= 0 && inVillage(pos)) { goal = pos; sp = 4.8; if (g.position.distanceTo(pos) < 1.5 && phase === 'play') arrest(n.name, n.lv); }
+    else if (n.fear > 0) { goal = g.position.clone().add(g.position.clone().sub(pos).setY(0).normalize().multiplyScalar(5)); sp = 3.6; }
+    if (n.guard && L.bounty > 0 && !L.wanted && escapeT <= 0 && inVillage(pos) && g.position.distanceTo(pos) < 9) { L.wanted = true; banner('WANTED'); toast(`${n.name} recognises you from the wanted poster!`); }
+    const to = goal.clone().sub(g.position); to.y = 0; const dist = to.length();
+    if (dist > 60 && !talking) g.position.set(goal.x, g.position.y, goal.z);
+    const mv = dist > .3 && dist <= 60 && !talking;
+    if (mv) { to.normalize(); g.position.addScaledVector(to, sp * dt); g.rotation.y = Math.atan2(to.x, to.z); }
+    else if (talking || g.position.distanceTo(pos) < 4) { const want = Math.atan2(pos.x - g.position.x, pos.z - g.position.z); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, 3 * dt); }
+    g.position.y = groundY(g.position.x, g.position.z) + (n.flash > 0 ? .06 : 0); if (n.flash > 0) n.flash -= dt;
+    n.st.walk = mv ? 1 : 0; n.st.run = mv && sp > 3; if (mv) n.st.phase += dt * (sp > 3 ? 10 : 7); n.st.stoop = n.old ? .25 : 0;
+    const far = g.position.distanceTo(pos) > 75;
+    if (!far) animate(n.rig, n.st, t + n.st.phase * .1);
+    g.visible = !asleep(n) && !far;
+    if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); }
+  }
+}
+
+// ---- the guild: a board with every notice, and a reception desk that registers jobs on your guild card ----
+function guildBoard() {
+  openPanel('Lantern Road Guild · Quest board', () => { const rows = [];
+    for (const q of QUESTS.filter(q => q.board === 'guild')) { const active = L.quests.some(a => a.id === q.id), held = L.held.includes(q.id), today = L.doneDay && L.doneDay[q.id] === L.day;
+      rows.push({ label: qTitle(q), sub: `<b>${RANKS[q.rank].name}</b> · ${esc(q.text)} Reward: ${reward(q)}.${today ? ' <i>Done today.</i>' : ''}`, btn: active ? 'In progress' : held ? 'In your hand' : 'Take notice', off: active || held || today || L.held.length >= 3,
+        act: () => { L.held.push(q.id); toast(`You take the notice "${q.title}". Hand it to the reception desk inside the hall to register it.`); } }); }
+    return { head: '<div>Every notice is here, for every rank. Take one, then hand it to the reception desk inside: the job only counts once it is registered on your guild card.</div>' + (L.held.length ? `<div style="color:var(--gold)">In your hand: ${L.held.map(id => esc(questDef(id).title)).join(', ')}</div>` : ''), rows }; });
+}
+function reception() {
+  openPanel('Lantern Road Guild · Reception', () => { const rows = [];
+    if (!L.guild) { rows.push({ label: 'Register as an adventurer', sub: 'Hessa writes down your name, race and path, and issues a Copper guild card. Fee: 5 coins.', btn: 'Register', off: L.coins < 5, act: () => { L.coins -= 5; L.guild = { rank: 0, jobs: 0 }; banner('Guild card: Copper'); toast('Hessa stamps a copper card with your name. You can now take jobs.'); } });
+      return { head: '<div>"Welcome to the Lantern Road Guild! You need a guild card before you can take any job."</div>', rows }; }
+    const rank = L.guild.rank;
+    for (const a of L.quests.filter(a => questDef(a.id).board === 'guild')) { const q = questDef(a.id), done = qDone(a); rows.push({ label: '▶ ' + qTitle(q, a), col: done ? '#7ee08a' : '#f1c86a', sub: `Progress ${qProgress(a)}/${q.need}. Reward: ${reward(q)}.`, btn: done ? 'Report' : 'Cancel job', act: () => done ? completeQuest(a) : abandon(a) }); }
+    for (const id of L.held) { const q = questDef(id), ok = q.rank <= rank; rows.push({ label: `Notice: ${qTitle(q)}`, col: ok ? undefined : '#ff9a7a', sub: ok ? `${RANKS[q.rank].name} job. Hessa can register it on your card.` : `<i>Needs a ${RANKS[q.rank].name} card. Yours is ${RANKS[rank].name}.</i>`, btn: ok ? 'Register job' : 'Return notice', off: ok && L.quests.length >= 4,
+      act: () => { L.held = L.held.filter(x => x !== id); if (ok) accept(q); else toast(`Hessa: "I'm sorry, this needs a ${RANKS[q.rank].name} card. These are the jobs your card allows."`); } }); }
+    for (const q of QUESTS.filter(q => q.board === 'guild' && q.rank <= rank && !L.quests.some(a => a.id === q.id) && !L.held.includes(q.id) && !(L.doneDay && L.doneDay[q.id] === L.day)))
+      rows.push({ label: qTitle(q), sub: `${RANKS[q.rank].name} · ${esc(q.text)} Reward: ${reward(q)}.`, btn: 'Accept', off: L.quests.length >= 4, act: () => accept(q) });
+    if (L.bounty > 0) rows.push({ label: `Your bounty: ${L.bounty} coins`, col: '#ff9a7a', sub: 'Pay it here to clear your name.', btn: 'Pay', off: L.coins < L.bounty, act: payBounty });
+    rows.push(...sellRows(() => true));
+    const nx = RANKS[rank + 1];
+    return { head: `<div>Guild card: <b>${RANKS[rank].name}</b> · ${L.guild.jobs} jobs done${nx ? ` · ${nx.name} needs ${nx.jobs} jobs and level ${nx.lv}` : ''}</div><div>Hessa only offers the jobs your card allows. Finished jobs are reported here.</div>`, rows }; });
+}
+
+// ---- meditation spots: the button only appears where you can meditate ----
+let medSpot = null;
+for (const m of MED_SPOTS.slice(1)) {
+  const y = groundY(m.x, m.z), g = new THREE.Group(); g.position.set(m.x, y, m.z); scene.add(g);
+  if (m.mult < 2) { mesh(new THREE.CylinderGeometry(1.0, 1.15, .3, 28), std({ map: repTex(TEX.stone, 2, .3), color: 0xc8d0d8 }), 0, .15, 0, g); const r = mesh(new THREE.TorusGeometry(.8, .025, 6, 40), std({ color: 0xbfe4ff, emissive: 0x6fb0ff, emissiveIntensity: 1.5 }), 0, .31, 0, g, false); r.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; mesh(new THREE.CylinderGeometry(.08, .1, 1.1, 6), rockMat, Math.cos(a) * 1.5, .5, Math.sin(a) * 1.5, g); } }
+  else { for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; mesh(rockGeo(.45, i + 40), std({ color: 0x4a2a20, roughness: .9 }), Math.cos(a) * 1.4, .1, Math.sin(a) * 1.4, g); }
+    const c = mesh(new THREE.CircleGeometry(.9, 24), std({ color: 0xff6a20, emissive: 0xff4a10, emissiveIntensity: 1.8 }), 0, .05, 0, g, false); c.rotation.x = -Math.PI / 2; mesh(new THREE.CylinderGeometry(.9, .9, .3, 24), std({ color: 0x2a1a14 }), 0, .15, 0, g); c.position.y = .31; }
+}
+const nearMed = () => MED_SPOTS.find(m => Math.hypot(pos.x - m.x, pos.z - m.z) < 2.4);
+function updateMedBtn() { const m = nearMed(), b = $('medBtn'); if (!m || (anyOverlay() && !meditating) || phase !== 'play') { b.style.display = 'none'; return; } b.style.display = 'block'; b.disabled = L.level < m.lv;
+  b.textContent = L.level < m.lv ? `Meditation spot · needs level ${m.lv}` : atGate() ? 'Attempt breakthrough (M)' : meditating ? 'Stop meditating (M)' : `Meditate (M)${m.mult > 1 ? ` · +${Math.round((m.mult - 1) * 100)}% XP` : ''}`; }
+function meditateBtn() { const m = nearMed(); if (!m) { toast('You can only meditate at a meditation spot.'); return; } if (L.level < m.lv) { toast(`The energy here is too strong for you. Reach level ${m.lv}.`); return; }
+  if (atGate()) { breakthrough(); return; } if (meditating) { setPose('stand'); return; } if (riding) dismount(); medSpot = m; setPose('sit', new THREE.Vector3(m.x, groundY(m.x, m.z) + m.y, m.z)); meditating = true; }
+$('medBtn').onclick = () => { if (phase === 'play') meditateBtn(); };
+
+// ---- houses: every building has an inside; private ones are locked ----
+const HOUSES = [
+  { id: 'guild', label: 'the guild hall', kind: 'guild', door: [-19.3, 1], out: [-18, 1], pub: true },
+  { id: 'elder', label: "the Elder's hall", owner: 'Elder Varn', kind: 'elder', door: [10, -7.3], out: [10, -6.2], price: 150 },
+  { id: 'smith', label: "Brakka's house", owner: 'Brakka', kind: 'smith', door: [10.4, 9.5], out: [9.4, 9.3], price: 90 },
+  { id: 'herb', label: "Mira's house", owner: 'Mira', kind: 'herb', door: [-10.4, 10], out: [-9.4, 10], price: 80 },
+  { id: 'tailor', label: "Wen's house", owner: 'Wen', kind: 'tailor', door: [-15.2, -21.4], out: [-14.9, -20.4], price: 80 },
+  { id: 'lodge', label: 'the guild lodge', owner: 'Hessa', kind: 'lodge', door: [15.2, -22.4], out: [14.9, -21.4], price: 60 },
+  { id: 'cottage', label: 'your cottage', kind: 'cottage', door: [21.2, 2], out: [20, 2] },
+];
+const ROOMS = []; const roomLight = new THREE.PointLight(0xffd6a0, 0, 16, 1.4); roomLight.visible = false; scene.add(roomLight);
+const roomAt = (x, z) => ROOMS.find(R => Math.abs(x - R.x) < R.w / 2 + 1 && Math.abs(z - R.z) < R.d / 2 + 1);
+function furnBed(parent, x, z, ry = 0) { const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = ry; parent.add(b);
+  mesh(rbox(1.1, .35, 2.1, .04), MAT.darkwood, 0, .18, 0, b); mesh(rbox(1.0, .16, 1.95, .06), MAT.linen, 0, .42, 0, b); mesh(rbox(1.02, .05, 1.3, .03), MAT.quilt, 0, .52, .3, b); mesh(rbox(.6, .1, .32, .05), MAT.linen, 0, .55, -.7, b); mesh(rbox(1.1, .8, .08, .03), MAT.darkwood, 0, .55, -1.02, b); return b; }
+function furnShelf(parent, x, z, ry = 0, jars) { const s = new THREE.Group(); s.position.set(x, 0, z); s.rotation.y = ry; parent.add(s); mesh(rbox(1.4, 2, .35, .02), MAT.darkwood, 0, 1, -.05, s);
+  for (let i = 0; i < 4; i++) { mesh(boxG(1.32, .04, .32), MAT.wood, 0, .15 + i * .5, 0, s); if (jars) for (let k = 0; k < 5; k++) mesh(new THREE.CylinderGeometry(.06, .06, .18, 10), std({ color: [0x7ac08a, 0xc04a3a, 0xe0c050, 0x6a8ad0, 0xb07ad0][(i + k) % 5], transparent: true, opacity: .8, roughness: .1 }), -.5 + k * .25, .27 + i * .5, 0, s); else mesh(boxG(1.2, .32, .22), std({ map: TEX.books }), 0, .33 + i * .5, .02, s); } return s; }
+function furnTable(parent, x, z, w = 1.4, d = .9) { const t = new THREE.Group(); t.position.set(x, 0, z); parent.add(t); mesh(rbox(w, .07, d, .02), MAT.wood, 0, .78, 0, t); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mesh(turned(.75, .04, 8), MAT.darkwood, a * (w / 2 - .1), 0, b * (d / 2 - .1), t); return t; }
+function buildRoom(H, i) {
+  const R = { x: -400, z: i * 30, w: 9, d: 7, h: 3.0, house: H }; ROOMS.push(R); H.room = R;
+  const g = new THREE.Group(); g.position.set(R.x, 0, R.z); scene.add(g);
+  mesh(boxG(R.w, .1, R.d), MAT.floor, 0, -.05, 0, g, false);
+  const wallM = H.kind === 'guild' ? std({ map: repTex(TEX.stone, 3, 1), color: 0xd8cfc0 }) : MAT.plaster;
+  for (const [w, x, z, ry] of [[R.w, 0, -R.d / 2, 0], [R.w, 0, R.d / 2, 0], [R.d, -R.w / 2, 0, Math.PI / 2], [R.d, R.w / 2, 0, Math.PI / 2]]) { const m = mesh(worldUV(boxG(w, R.h, .2), .5), wallM, x, R.h / 2, z, g); m.rotation.y = ry; }
+  mesh(boxG(R.w, .1, R.d), MAT.wood, 0, R.h + .05, 0, g, false); for (let k = -3; k <= 3; k++) mesh(boxG(R.w - .2, .14, .14), MAT.darkwood, 0, R.h - .08, k * 1.0, g, false);
+  for (const s of [-1, 1]) { const p = mesh(boxG(.06, 1.0, 1.1), std({ color: 0xbfd8ff, emissive: 0xfff0c8, emissiveIntensity: .9 }), s * (R.w / 2 - .11), 1.7, 0, g, false); mesh(boxG(.1, 1.15, .1), MAT.darkwood, s * (R.w / 2 - .13), 1.7, 0, g, false); }
+  for (let k = 0; k < 6; k++) mesh(worldUV(boxG(.26, 2.2, .06), 1), MAT.wood, -.66 + k * .265, 1.1, R.d / 2 - .12, g);
+  const rug = mesh(new THREE.PlaneGeometry(2.4, 1.6), MAT.rug, 0, .01, .6, g, false); rug.rotation.x = -Math.PI / 2;
+  const K = H.kind, WX = R.x, WZ = R.z;
+  if (K === 'guild') {
+    mesh(rbox(4.4, 1.1, .7, .04), MAT.darkwood, 0, .55, -1.6, g); mesh(rbox(4.5, .06, .8, .02), MAT.wood, 0, 1.12, -1.6, g); mesh(rbox(.4, .05, .3, .01), MAT.cloth(0x5a2020), -.8, 1.17, -1.55, g); mesh(new THREE.SphereGeometry(.06, 12, 8, 0, 6.3, 0, Math.PI / 2), MAT.brass, .9, 1.15, -1.5, g);
+    addCol(WX, WZ - 1.6, 4.4, .7, 1.12);
+    const nb = signTex(512, 384, (c, w, h) => { c.fillStyle = '#7a5634'; c.fillRect(0, 0, w, h); for (let k = 0; k < 9; k++) { c.fillStyle = ['#efe3c4', '#f4ead2', '#e8d8b0'][k % 3]; c.fillRect(20 + (k % 3) * 165, 20 + Math.floor(k / 3) * 120, 140, 100); c.fillStyle = 'rgba(60,40,20,.5)'; for (let l = 0; l < 5; l++) c.fillRect(32 + (k % 3) * 165, 40 + Math.floor(k / 3) * 120 + l * 14, 100, 3); } });
+    const bd = signBoard(2.2, 1.6, nb, -R.w / 2 + .14, 1.7, -.5, Math.PI / 2, g);
+    for (const z of [1.3]) for (const x of [-2.6, 2.6]) { furnTable(g, x, z, 1.4, .9); for (const s of [-1, 1]) mesh(rbox(1.4, .08, .3, .02), MAT.wood, x, .45, z + s * .75, g); addCol(WX + x, WZ + z, 1.4, 2, .8); }
+    const ban = mesh(new THREE.PlaneGeometry(1.2, 1.8), std({ color: 0x7a2a20, side: THREE.DoubleSide }), 0, 2.0, -R.d / 2 + .12, g, false);
+    hint(new THREE.Vector3(WX - R.w / 2 + .8, 0, WZ - .5), 1.6, () => 'E: Read the quest board', () => guildBoard());
+  }
+  if (K !== 'guild') { furnBed(g, R.w / 2 - .9, -R.d / 2 + 1.3); addCol(WX + R.w / 2 - .9, WZ - R.d / 2 + 1.3, 1.1, 2.1, .55); }
+  if (K === 'lodge') { furnBed(g, R.w / 2 - 2.3, -R.d / 2 + 1.3); addCol(WX + R.w / 2 - 2.3, WZ - R.d / 2 + 1.3, 1.1, 2.1, .55); furnBed(g, -R.w / 2 + .9, -R.d / 2 + 1.3); addCol(WX - R.w / 2 + .9, WZ - R.d / 2 + 1.3, 1.1, 2.1, .55); }
+  if (K === 'elder') { furnShelf(g, -R.w / 2 + .3, -1.8, Math.PI / 2); furnShelf(g, -R.w / 2 + .3, .2, Math.PI / 2); furnShelf(g, -1.5, -R.d / 2 + .3, 0); addCol(WX - R.w / 2 + .3, WZ - .8, .4, 3.6, 2); addCol(WX - 1.5, WZ - R.d / 2 + .3, 1.4, .4, 2); furnTable(g, 0, -.4, 1.8, 1); mesh(rbox(.5, .03, .35, .01), MAT.linen, 0, .83, -.4, g); addCol(WX, WZ - .4, 1.8, 1, .82); }
+  if (K === 'smith') { const rack = new THREE.Group(); rack.position.set(-R.w / 2 + .3, 0, -.5); rack.rotation.y = Math.PI / 2; g.add(rack); mesh(rbox(1.6, .1, .3, .02), MAT.darkwood, 0, 1.6, 0, rack); mesh(rbox(1.6, .1, .3, .02), MAT.darkwood, 0, .3, 0, rack);
+    ['iron_sword', 'practice_sword', 'iron_sword'].forEach((id, k) => { const w = makeWeapon(id); w.position.set(-.5 + k * .5, .4, .05); rack.add(w); }); mesh(new THREE.CylinderGeometry(.25, .3, .55, 10), MAT.bark, -1.5, .27, 1, g); mesh(rbox(.7, .2, .28, .04), MAT.iron, -1.5, .65, 1, g); addCol(WX - 1.5, WZ + 1, .7, .5, .75);
+    for (let k = 0; k < 3; k++) mesh(rbox(.6, .5, .6, .03), MAT.wood, 1 + k * .2, .25 + k * .5, -R.d / 2 + .5, g); }
+  if (K === 'herb') { furnShelf(g, -R.w / 2 + .3, -1, Math.PI / 2, true); addCol(WX - R.w / 2 + .3, WZ - 1, .4, 1.4, 2); furnTable(g, -1, .8); addCol(WX - 1, WZ + .8, 1.4, .9, .82);
+    for (let k = 0; k < 8; k++) { const h = mesh(new THREE.ConeGeometry(.08, .35, 7), std({ color: [0x6a9a4a, 0x8aa040, 0x5a7a3a][k % 3] }), -2.5 + k * .55, R.h - .35, -.6, g, false); h.rotation.x = Math.PI; }
+    mesh(new THREE.CylinderGeometry(.12, .09, .12, 14), std({ color: 0x9a9088 }), -1, .88, .8, g); }
+  if (K === 'tailor') { for (let k = 0; k < 7; k++) { const r = mesh(new THREE.CylinderGeometry(.11, .11, 1.1, 14), MAT.cloth([0xe0607a, 0x3a4c86, 0xe8d8b0, 0x2f5a44, 0x8a5e3a, 0xf0c040, 0x6a96e8][k]), -R.w / 2 + .5, .55 + (k % 2) * .05, -2.6 + k * .32, g); r.rotation.z = Math.PI / 2; } addCol(WX - R.w / 2 + .8, WZ - 1.6, 1.2, 2.4, 1.2);
+    const mq = new THREE.Group(); mq.position.set(-1.2, 0, -1.6); g.add(mq); mesh(new THREE.CylinderGeometry(.02, .02, 1.1, 6), MAT.darkwood, 0, .55, 0, mq); const tor = mesh(new THREE.CylinderGeometry(.16, .22, .7, 14), MAT.cloth(0xd8506e), 0, 1.4, 0, mq); tor.scale.z = .7; addCol(WX - 1.2, WZ - 1.6, .5, .5, 2);
+    furnTable(g, 1, .8); addCol(WX + 1, WZ + .8, 1.4, .9, .82); }
+  if (K === 'cottage') { const wd = new THREE.Group(); wd.position.set(-R.w / 2 + .45, 0, -1); wd.rotation.y = Math.PI / 2; g.add(wd); mesh(rbox(1.2, 2.1, .6, .03), MAT.darkwood, 0, 1.05, 0, wd); for (const s of [-1, 1]) mesh(rbox(.54, 1.8, .04, .02), MAT.wood, s * .29, 1.1, .31, wd); addCol(WX - R.w / 2 + .45, WZ - 1, .6, 1.2, 2.2);
+    mesh(rbox(1, .55, .6, .03), MAT.wood, 0, .28, -R.d / 2 + .5, g); addCol(WX, WZ - R.d / 2 + .5, 1, .6, .6); furnTable(g, -1.6, 1.2); addCol(WX - 1.6, WZ + 1.2, 1.4, .9, .82);
+    hint(new THREE.Vector3(WX + R.w / 2 - .9, 0, WZ - R.d / 2 + 2.6), 1.6, () => 'E: Sleep until morning', () => sleep());
+    hint(new THREE.Vector3(WX - R.w / 2 + 1.2, 0, WZ - 1), 1.5, () => 'E: Open your closet', () => openCloset());
+    hint(new THREE.Vector3(WX, 0, WZ - R.d / 2 + 1.2), 1.4, () => 'E: Open your storage chest', () => openCottage()); }
+  if (H.owner) { mesh(rbox(.9, .5, .55, .03), MAT.wood, -R.w / 2 + .7, .25, R.d / 2 - 1.2, g); for (const x of [-.3, .3]) mesh(boxG(.05, .52, .57), MAT.iron, -R.w / 2 + .7 + x, .25, R.d / 2 - 1.2, g); addCol(WX - R.w / 2 + .7, WZ + R.d / 2 - 1.2, .9, .55, .55);
+    hint(new THREE.Vector3(WX - R.w / 2 + .7, 0, WZ + R.d / 2 - 2), 1.3, () => `E: Search ${H.owner}'s chest (stealing)`, () => stealChest(H)); }
+  hint(new THREE.Vector3(WX, 0, WZ + R.d / 2 - .6), 1.4, () => 'E: Go outside', () => leaveRoom(H));
+}
+HOUSES.forEach((H, i) => { buildRoom(H, i);
+  hint(new THREE.Vector3(H.door[0], 0, H.door[1]), 1.7, () => { const o = H.owner && npcs.find(n => n.name === H.owner);
+    if (canEnter(H)) return `E: Enter ${H.label}`; if (H.kind === 'cottage') return 'Locked. For sale: 800 coins (ask Elder Varn).';
+    return o && o.dead <= 0 && asleep(o) ? `E: Sneak in and steal ${H.owner}'s key while they sleep (stealth ${skill('stealth')})` : `Locked. The key belongs to ${H.owner}.`; },
+    () => { const o = H.owner && npcs.find(n => n.name === H.owner); if (canEnter(H)) enterRoom(H); else if (o && o.dead <= 0 && asleep(o)) stealKey(H, o); else toast(H.kind === 'cottage' ? 'The door is locked. Elder Varn handles land in the village.' : `Locked. Ask ${H.owner} to lend you the key, buy one, or find another way.`); }); });
+const canEnter = H => H.pub || L.keys.includes(H.id) || (H.kind === 'cottage' && L.house);
+function enterRoom(H) { if (riding) dismount(); const R = H.room; fadeTo(() => { setPose('stand'); pos.set(R.x, 0, R.z + R.d / 2 - 1.3); vel.set(0, 0, 0); yaw = Math.PI; banner(H.label[0].toUpperCase() + H.label.slice(1)); }); }
+function leaveRoom(H) { fadeTo(() => { setPose('stand'); pos.set(H.out[0], groundY(H.out[0], H.out[1]), H.out[1]); vel.set(0, 0, 0); yaw = Math.atan2(H.out[0] - H.door[0], H.out[1] - H.door[1]); }); }
+function stealKey(H, o) { const ok = rnd() < .45 + skill('stealth') / 200; practice('stealth', 4);
+  if (ok) { L.keys.push(H.id); toast(`You slip ${o.name}'s key from beside their bed without a sound.`); }
+  else { addRel(o.name, -30); o.g.visible = true; toast(`${o.name} wakes up and screams "Thief!"`); crime('theft', o); } }
+function stealChest(H) { const k = 'chest_' + H.id; if (L.liked[k] === L.day) { toast('Empty. You already took everything today.'); return; }
+  const o = npcs.find(n => n.name === H.owner), home = o && o.dead <= 0 && o.g.position.distanceTo(new THREE.Vector3(H.room.x, 0, H.room.z)) < 80 && (L.hour < 6 || L.hour > 21.5);
+  L.liked[k] = L.day; const c = 8 + Math.floor(rnd() * 18); practice('stealth', 3);
+  if (rnd() < (home ? .45 : .12) - skill('stealth') / 300) { toast(`Someone saw you!`); addRel(H.owner, -30); crime('theft', o); } else { L.coins += c; toast(`You quietly take ${c} coins.`); } }
+
+// ---- law: crimes, guards, posters and bounty hunters ----
+let escapeT = 0;
+const inVillage = p => Math.abs(p.x) < 350 && Math.hypot(p.x, p.z) < 46;
+function crime(type, victim) {
+  const B = { assault: 40, murder: 250, theft: 60 }[type];
+  const wit = npcs.filter(n => n.dead <= 0 && n !== victim && !asleep(n) && n.g.position.distanceTo(pos) < 22 && Math.abs(n.g.position.x - pos.x) < 200);
+  if (victim && victim.dead <= 0) wit.push(victim);
+  if (!wit.length) { toast('No one saw it.'); return; }
+  L.bounty += B; L.wanted = true; wit.forEach(w => addRel(w.name, -20)); drawPoster(); banner('WANTED');
+  toast(`${wit[0].name} saw it and shouts for the guards! Bounty: ${L.bounty} coins. Leave the village to escape, or pay a guard.`);
+}
+function hitVillager(n, dmg) {
+  n.hp -= dmg; n.flash = .2; target = { e: n, t: 5 }; addRel(n.name, -20); n.fear = 6;
+  if (n.hp <= 0) { n.dead = 1; n.g.visible = false; L.dead.push(n.name); if (n.house && !L.keys.includes(n.house)) { L.keys.push(n.house); toast(`You take ${n.name}'s house key.`); } crime('murder', n); }
+  else if (!n.hitAt || performance.now() - n.hitAt > 8000) { n.hitAt = performance.now(); crime('assault', n); }
+}
+function clearBounty(msg) { L.bounty = 0; L.wanted = false; drawPoster(); toast(msg); }
+function payBounty() { if (L.coins < L.bounty) { toast(`You need ${L.bounty} coins.`); return; } L.coins -= L.bounty; clearBounty('You pay your bounty. Your name is cleared.'); }
+function arrest(by, byLv) {
+  if (panel && panel.title.startsWith('Arrested')) return; if (document.pointerLockElement) document.exitPointerLock();
+  openPanel(`Arrested by ${by}`, () => ({ head: `<div>Bounty <b>${L.bounty}</b> coins. You have ${L.coins}.</div>`, rows: [
+    { label: 'Pay the fine', sub: `${L.bounty} coins, and you walk free`, btn: 'Pay', off: L.coins < L.bounty, act: () => { L.coins -= L.bounty; closePanel(); clearBounty('You pay the fine. The guards let you go.'); } },
+    { label: 'Go to jail', sub: '3 days in a cell, and half your coins are taken', btn: 'Jail', act: () => { closePanel(); fadeTo(() => { L.coins = Math.floor(L.coins / 2); L.day += 3; L.age += 3 * SEC_PER_DAY / SEC_PER_YEAR; pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); clearBounty('Three days later the cell door opens. You are free, and poorer.'); }); } },
+    ...(L.level >= (byLv || 0) + 10 ? [{ label: 'Break free', sub: `You are far stronger than ${by} (level ${byLv}). You can throw them off and run.`, btn: 'Break free', act: () => { closePanel(); escapeT = 5; toast('You throw them off and run! Get out of the village.'); } }] : [{ label: 'Break free', sub: `${by} (level ${byLv}) is too strong for you.`, btn: 'Break free', off: true, act: () => { } }])] }));
+}
+let posterTex, posters = [];
+{ posterTex = signTex(256, 340, () => { });
+  for (const [x, y, z, ry] of [[-16.75, 1.1, 5.0, Math.PI / 2 - .35], [-19.45, 1.8, 3.2, Math.PI / 2], [1.2, 1.6, -3.0, Math.PI]]) { const p = mesh(new THREE.PlaneGeometry(.45, .6), std({ map: posterTex, roughness: .9, side: THREE.DoubleSide }), x, y, z, scene, false); p.rotation.y = ry; p.visible = false; posters.push(p); } }
+function drawPoster() { const { g } = posterTex.userData; g.fillStyle = '#efe3c4'; g.fillRect(0, 0, 256, 340); g.fillStyle = '#5a1a10'; g.font = '700 44px Georgia'; g.textAlign = 'center'; g.fillText('WANTED', 128, 56);
+  g.fillStyle = '#3a2a1a'; g.fillRect(58, 76, 140, 150); g.fillStyle = '#efe3c4'; g.beginPath(); g.arc(128, 140, 38, 0, 7); g.fill(); g.fillRect(84, 180, 88, 46);
+  g.fillStyle = '#3a2010'; g.font = '700 26px Georgia'; g.fillText(L ? (L.name || '').toUpperCase().slice(0, 14) : '', 128, 268); g.font = '700 22px Georgia'; g.fillText(`${L ? L.bounty : 0} COINS`, 128, 306);
+  posterTex.needsUpdate = true; posters.forEach(p => p.visible = !!(L && L.bounty > 0)); }
+const hunters = [];
+function spawnHunters() { const { holder, rig } = makeNPC(BASE[0], M0(0x1a1a1a, 0x3a3028), 1.85); holder.visible = false; const w = makeWeapon('iron_sword'); if (rig.b.rightHand) { rig.b.rightHand.add(w); w.position.set(-.06, -.01, .02); w.rotation.set(Math.PI / 2, 0, Math.PI / 2); }
+  hunters.push({ kind: 'hunter', name: 'Bounty hunter', grade: 'Hunter', g: holder, rig, lv: 5, hp: 0, max: 1, dead: 1, cd: 0, flash: 0, st: { phase: 0 } }); }
+let hunterT = 60;
+function hitHunter(e, dmg) { e.hp -= dmg; e.flash = .2; target = { e, t: 5 }; if (e.hp <= 0) { e.dead = 1; e.g.visible = false; const c = 10 + e.lv * 2; L.coins += c; gainXp(30 + e.lv * 10, 'defeating a bounty hunter'); hunterT = 180; toast(`The bounty hunter falls. You find ${c} coins. More will come while your bounty stands.`); } }
+function updateLaw(dt, t) {
+  escapeT = Math.max(0, escapeT - dt);
+  if (L.wanted && !inVillage(pos)) { L.wanted = false; toast('You escaped the village. The guards give up, but wanted posters with your face will go up, and bounty hunters will look for you.'); hunterT = 40; }
+  const h = hunters[0]; if (!h) return;
+  const wild = L.bounty > 0 && !inVillage(pos) && Math.abs(pos.x) < 300;
+  if (h.dead > 0) { if (wild && phase === 'play') { hunterT -= dt; if (hunterT <= 0) { const a = rnd() * 6.28, x = pos.x + Math.cos(a) * 28, z = pos.z + Math.sin(a) * 28;
+      h.lv = Math.min(45, 3 + Math.floor(L.bounty / 20)); h.max = h.hp = 60 + h.lv * 18; h.dead = 0; h.g.position.set(x, groundY(x, z), z); h.g.visible = true; h.name = `Bounty hunter (${L.bounty}-coin bounty)`;
+      toast(`A level ${h.lv} bounty hunter has tracked you down!`); target = { e: h, t: 6 }; } } return; }
+  if (!wild || h.g.position.distanceTo(pos) > 90) { h.dead = 1; h.g.visible = false; hunterT = 90; return; }
+  const to = pos.clone().sub(h.g.position); to.y = 0; const d = to.length();
+  if (d > 1.4) { to.normalize(); h.g.position.addScaledVector(to, 4.3 * dt); h.st.walk = 1; h.st.run = true; h.st.phase += dt * 10; } else h.st.walk = 0;
+  h.g.rotation.y = Math.atan2(to.x, to.z); h.g.position.y = groundY(h.g.position.x, h.g.position.z) + (h.flash > 0 ? .06 : 0); if (h.flash > 0) h.flash -= dt;
+  h.cd -= dt; h.st.swing = Math.max(0, (h.st.swing || 0) - dt);
+  if (d < 1.8 && h.cd <= 0 && !anyOverlay()) { h.cd = 1.4; h.st.swing = .3; if (L.hp < maxHp(L) * .3) { h.dead = 1; h.g.visible = false; hunterT = 120; fadeTo(() => { pos.set(-18, 0, 1); arrest('the bounty hunter, at the guild', h.lv); }); toast('The bounty hunter knocks you down and drags you to the guild.'); } else damage(Math.round(3 + h.lv * 1.3), 'a bounty hunter'); }
+  animate(h.rig, h.st, t);
+}
+
+// ---- horses and the stable ----
+let riding = false, horse = null, rideDist = 0, wobT = 0;
+const STABLE = { x: 21, z: -10 };
+{ const g = new THREE.Group(); g.position.set(STABLE.x, 0, STABLE.z); scene.add(g);
+  for (let i = 0; i <= 6; i++) for (const z of [-3, 3]) mesh(new THREE.CylinderGeometry(.06, .07, 1.2, 6), MAT.darkwood, -3 + i, .6, z, g);
+  for (let i = 0; i <= 6; i++) mesh(new THREE.CylinderGeometry(.06, .07, 1.2, 6), MAT.darkwood, 3, .6, -3 + i, g);
+  for (const y of [.5, 1.0]) { for (const z of [-3, 3]) mesh(boxG(6.1, .07, .05), MAT.wood, 0, y, z, g); mesh(boxG(.05, .07, 6.1), MAT.wood, 3, y, 0, g); }
+  mesh(rbox(1.6, .4, .5, .05), MAT.wood, 2.2, .3, 0, g); mesh(boxG(1.5, .05, .4), std({ color: 0x2a4a5a, roughness: .1 }), 2.2, .48, 0, g, false);
+  for (const [x, z] of [[-2, -2.2], [-1.2, -2.3]]) { const hb = mesh(new THREE.CylinderGeometry(.45, .45, .9, 14), std({ color: 0xd8b860, roughness: 1 }), x, .45, z, g); hb.rotation.x = Math.PI / 2; }
+  const st = signTex(384, 128, (c, w, h) => { woodBg(c, w, h); carved(c, 'STABLE', w / 2, 52, 44); carved(c, 'horses 150 coins · level 5+', w / 2, 100, 22, '#ffe7b0'); });
+  const sp = new THREE.Group(); sp.position.set(-3.4, 0, 3.4); sp.rotation.y = -Math.PI / 2; g.add(sp); mesh(new THREE.CylinderGeometry(.05, .06, 1.7, 8), MAT.darkwood, 0, .85, 0, sp); signBoard(1.1, .37, st, 0, 1.5, .06, 0, sp);
+  for (const [x, z, w, d] of [[STABLE.x, STABLE.z - 3, 6.2, .2], [STABLE.x, STABLE.z + 3, 6.2, .2], [STABLE.x + 3, STABLE.z, .2, 6.2]]) addCol(x, z, w, d, 1.2);
+  hint(new THREE.Vector3(STABLE.x - 3.6, 0, STABLE.z), 2.2, () => L.horse ? 'Stable: your horse is yours. Find it and press E to ride.' : L.level < 5 ? 'Stable: horses for sale (you need level 5 to ride)' : `E: Buy a horse (150 coins, you have ${L.coins})`,
+    () => { if (L.horse) return; if (L.level < 5) { toast('The stablemaster shakes his head. "Come back at level 5. You would fall off."'); return; } if (L.coins < 150) { toast('Not enough coins.'); return; } L.coins -= 150; L.horse = true; L.horsePos = [STABLE.x, STABLE.z]; placeHorse(); toast('You buy a bay horse. Walk up to it and press E to ride. Your first rides will be shaky.'); }); }
+async function loadHorse() {
+  try { const gltf = await loader.loadAsync((window.NINEFOLD_ASSETS || {}).horse || 'assets/horse.glb'); const m = gltf.scene; const box = new THREE.Box3().setFromObject(m); const k = 1.6 / (box.max.y - box.min.y); m.scale.setScalar(k); m.position.y = -box.min.y * k;
+    m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); const g = new THREE.Group(); g.add(m); scene.add(g); g.visible = false;
+    const mixer = new THREE.AnimationMixer(m); const act = mixer.clipAction(gltf.animations[0]); act.play(); mixer.update(.3);
+    horse = { g, m, mixer, act }; horse.it = { pos: g.position, range: 2.2, prompt: () => riding ? '' : 'E: Ride your horse', use: mount }; interactables.push(horse.it); placeHorse(); } catch (e) { console.warn('horse', e); }
+}
+const horseSeat = () => 1.32;
+const rideSpeed = () => 1.9 + Math.min(1, skill('riding') / 40) * 1.2;
+const RUSTY = new THREE.Vector3(-3.6, 0, 38.6); let rustyMesh;
+{ rustyMesh = makeWeapon('rusty_sword'); rustyMesh.position.set(RUSTY.x, groundY(RUSTY.x, RUSTY.z) + .62, RUSTY.z); rustyMesh.rotation.set(Math.PI + .15, .4, .1); scene.add(rustyMesh);
+  const it = { pos: RUSTY, range: 1.6, prompt: () => L.found.rusty ? '' : 'E: Pull the rusty sword out of the ground', use: () => { if (L.found.rusty) return; L.found.rusty = 1; L.weapons.push('rusty_sword'); rustyMesh.visible = false; if (!L.weapon) equipWeapon('rusty_sword'); toast('You pull an old, rusty sword out of the earth. Someone lost it long ago.'); } }; interactables.push(it); }
+function placeHorse() {
+  if (L) { rustyMesh.visible = !L.found.rusty; for (const n of npcs) { n.dead = L.dead.includes(n.name) ? 1 : 0; n.hp = n.max; n.g.visible = !n.dead; } drawPoster(); }
+  if (!horse || !L) return; horse.g.visible = !!L.horse; horse.it.range = L.horse ? 2.2 : 0;
+  const [x, z] = L.horsePos || [STABLE.x, STABLE.z]; horse.g.position.set(x, groundY(x, z), z);
+}
+function mount() { if (!L.horse || riding) return; if (L.level < 5) { toast('You need level 5 to ride.'); return; } setPose('stand'); riding = true; pos.copy(horse.g.position); yaw = horse.g.rotation.y;
+  toast(skill('riding') < 5 ? 'You climb on clumsily. Hold on tight: practice makes it steadier.' : 'You swing into the saddle.'); }
+function dismount() { if (!riding) return; riding = false; L.horsePos = [pos.x, pos.z]; const sx = Math.cos(player.rotation.y), sz = -Math.sin(player.rotation.y); if (!blocked(pos.x + sx, pos.z + sz, .22, pos.y)) { pos.x += sx; pos.z += sz; } if (pv) pv.holder.rotation.z = 0; }
+function updateRiding(dt, t) {
+  if (!horse) return;
+  if (!riding) { horse.mixer.update(0); return; }
+  if (pos.x > 350 || pos.x < -350) { dismount(); return; }
+  const moving = pv && pv.st.walk > .5, run = pv && pv.st.run;
+  horse.g.position.copy(pos); horse.g.rotation.y = player.rotation.y; horse.mixer.update(moving ? dt * (run ? 1.6 : 1) : 0);
+  if (moving) { rideDist += dt; if (rideDist > 2) { rideDist = 0; practice('riding', 1.5); } }
+  const shaky = Math.max(0, 1 - skill('riding') / 15); if (pv) pv.holder.rotation.z = Math.sin(t * 7) * .09 * shaky * (moving ? 1 : .3);
+  if (moving && run && rnd() < dt * .12 * shaky) { dismount(); damage(4, 'falling off a horse'); toast('You lose your balance and fall off the horse! (Riding gets steadier with practice.)'); }
+}
+
 // ================= PLAYER PHYSICS & POSE =================
 const pos = new THREE.Vector3(), vel = new THREE.Vector3();
 let yaw = Math.PI, pitch = .2, dist = 4.2, jumps = 0, pose = 'stand';
 function setPose(p, at) { pose = p; if (at) pos.copy(at); if (p !== 'sit') meditating = false; }
 function blocked(x, z, r, y) {
   if (x > 350) return inWarren(x, z) ? null : WALL;
+  if (x < -350) { const R = roomAt(x, z); if (!R || Math.abs(x - R.x) > R.w / 2 - .3 || Math.abs(z - R.z) > R.d / 2 - .3) return WALL; }
   for (const c of colliders) { if (c.off) continue; if (y >= c.y1 - .05) continue; if (x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1) return c; }
   return null;
 }
@@ -1373,9 +1741,10 @@ addEventListener('keydown', e => {
   if (k === 'escape') { e.preventDefault(); escapeKey(); return; }
   if (anyOverlay()) { if (k === 'l' && lightOpen) toggleLight(); if (k === 'i' && panel) closePanel(); return; }
   if (k === 'v') toggleCam(); if (k === 'i') openBag(); if (k === 'e') useNearest(); if (k === 't') toggleTorch(); if (k === 'l') toggleLight();
-  if (k === 'r' && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
+  if (k === 'r' && riding) dismount(); else if (k === 'r' && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   if (k === ' ') { e.preventDefault(); jump(); }
   if (k === 'q') familySkill();
+  if (k === 'm') meditateBtn();
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 const cv = renderer.domElement;
@@ -1403,8 +1772,8 @@ cv.addEventListener('wheel', e => { dist = Math.max(1.4, Math.min(12, dist + Mat
   cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; lid = e.pointerId; lx = e.clientX; ly = e.clientY; });
   cv.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; yaw -= (e.clientX - lx) * .007; pitch = Math.max(fp ? -1.3 : -.4, Math.min(1.3, pitch + (e.clientY - ly) * .007)); lx = e.clientX; ly = e.clientY; });
   cv.addEventListener('pointerup', e => { if (e.pointerId === lid) lid = null; });
-  $('touch').addEventListener('click', e => { const k = e.target.dataset.k; if (!k || phase !== 'play' || anyOverlay()) return;
-    if (k === 'e') useNearest(); if (k === 'bag') openBag(); if (k === 'jump') jump(); if (k === 'atk') attack(); if (k === 'v') toggleCam(); if (k === 'l') toggleLight();
+  $('touch').addEventListener('pointerdown', e => { e.preventDefault(); const k = e.target.dataset.k; if (!k || phase !== 'play' || anyOverlay()) return;
+    if (k === 'e') useNearest(); if (k === 'bag') openBag(); if (k === 'med') meditateBtn(); if (k === 'jump') jump(); if (k === 'atk') attack(); if (k === 'v') toggleCam(); if (k === 'l') toggleLight();
     if (k === 'run') { touchRun = !touchRun; e.target.classList.toggle('on', touchRun); } });
 }
 function jump() { if (pose !== 'stand') { setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null); return; } const maxJ = realmIdx(L.level) >= 2 ? 2 : 1; if (jumps < maxJ) { vel.y = Math.sqrt(2 * 9.81 * (1.0 + L.level * .02)); jumps++; } }
@@ -1412,20 +1781,23 @@ function toggleCam() { fp = !fp; if (!fp && document.pointerLockElement) documen
 function toggleTorch() { torchOn = !torchOn; $('lpTorch').classList.toggle('on', torchOn); }
 let lightOpen = false;
 function toggleLight() { lightOpen = !lightOpen; $('lightp').style.display = lightOpen ? 'block' : 'none'; if (lightOpen) syncLightPanel(); }
-function nearest() { let best = null, bd = 1e9; for (const it of interactables) { const d = Math.hypot(it.pos.x - pos.x, it.pos.z - pos.z); if (d < it.range && d < bd) { best = it; bd = d; } } return best; }
-function useNearest() { const it = nearest(); if (it) it.use(); }
+function nearest() { let best = null, bd = 1e9; for (const it of interactables) { if (it.range <= 0) continue; const d = Math.hypot(it.pos.x - pos.x, it.pos.z - pos.z); if (d < it.range && d < bd) { best = it; bd = d; } } return best; }
+function useNearest() { if (riding) { dismount(); return; } const it = nearest(); if (it) it.use(); }
 let atkCd = 0, swing = 0; const bolts = [];
 function attack() {
   if (!L) return;
   const near = nearest(); if (near && near.prompt().includes('dummy')) { near.use(); return; }
   if (L.energy < 2) { toast('Too tired to fight.'); return; }
   if (atkCd > 0) return; atkCd = .5; swing = .3; L.energy -= 1.5;
-  const R = RACES[L.race], C = CLASSES[L.cls];
+  const R = RACES[L.race], C = CLASSES[L.cls], W = WEAPONS[L.weapon];
   let power = C.magic ? R.mag : R.phy; if (C.name === 'Elementalist' && R.name === 'Spiritborn') power *= 1.5;
-  const dmg = (8 + L.level * 3) * power * (1 + (L.gear || 0) * .25), reach = C.magic ? 12 : 3;
+  const match = W && W.kind === CLASS_KIND[L.cls], wmul = W ? (match ? W.pow : W.pow * .6) : (C.name === 'Martial Artist' ? .8 : .45);
+  const skn = C.magic ? 'magic' : (W && W.kind === 'sword' ? 'sword' : 'fist'); practice(skn, 1);
+  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * .25 : 0)), reach = C.magic ? 12 : 3;
   const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
   let best = null, bd = reach;
   for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > .3) { best = f; bd = d; } }
+  if (!best) for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const to = n.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < Math.min(bd, C.magic ? 8 : 2.4) && to.normalize().dot(fwd) > .5) { best = n; bd = d; } }
   if (C.magic) castBolt(best, dmg); else if (best) hitEnemy(best, dmg);
 }
 function castBolt(target, dmg) {
@@ -1480,7 +1852,7 @@ async function begin(life, restore) {
   phase = 'play'; player.visible = true;
   if (restore && L.px !== undefined) { pos.set(L.px, L.py || 0, L.pz); yaw = L.yaw ?? Math.PI; }
   else { pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); yaw = 0; }
-  setPose('stand'); hideScreens(); drawCottageSign(); refreshNodes(); refreshForage(); if (pos.x > 350) syncWarren();
+  riding = false; setPose('stand'); hideScreens(); drawCottageSign(); placeHorse(); refreshNodes(); refreshForage(); if (pos.x > 350) syncWarren();
   ['hud', 'keys'].forEach(i => $(i).style.display = 'block');
   if (isTouch) { $('stick').style.display = 'block'; $('touch').style.display = 'grid'; $('keys').style.display = 'none'; }
   $('topbtn').style.display = 'flex'; currentZone = null;
@@ -1511,7 +1883,7 @@ pick('looks', i => cLook = i); pick('races', i => cRace = i); pick('classes', i 
 $('born').onclick = () => {
   const useEl = RACES[cRace].name === 'Spiritborn' || CLASSES[cCls].name === 'Elementalist';
   const life = { name: ($('cname').value.trim() || 'Wanderer').slice(0, 20), look: cLook, race: cRace, cls: cCls, elem: useEl ? cElem : -1, age: START_AGE, hour: 8, day: 1, level: 1, xp: 0, hp: 0, energy: 100, coins: 10, regions: [] };
-  const lines = rollFate(fixLife(life)); life.hp = maxHp(life); begin(life, false).then(() => showFate(lines));
+  life.weapon = null; life.weapons = []; const lines = rollFate(fixLife(life)); life.hp = maxHp(life); begin(life, false).then(() => showFate(lines));
 };
 $('reborn').onclick = () => { phase = 'create'; renderCreate(); show('create'); };
 function escapeKey() {
@@ -1534,11 +1906,11 @@ $('cYes').onclick = () => { if (endStep < 4) { endStep++; renderEnd(); } else { 
 let dialog = null;
 function openDialog(n) {
   const dq = L.quests.find(a => questDef(a.id).type === 'deliver' && a.to === n.name && !a.have);
-  if (dq) { dq.have = 1; take('parcel'); toast(`You hand the parcel to ${n.name}. Collect your reward at the guild board.`); }
+  if (dq) { dq.have = 1; take('parcel'); toast(`You hand the parcel to ${n.name}. Report it at the guild reception.`); }
   if (L.outfit === 'festival' && L.liked[n.name] !== L.day) { L.liked[n.name] = L.day; gainXp(4, `${n.name} likes your festival silks`); }
-  dialog = { n, nodes: n.talk(), i: 0 }; renderDialog(); $('dialog').style.display = 'block'; if (document.pointerLockElement) document.exitPointerLock(); }
+  dialog = { n, nodes: withSocial(n, n.talk()), i: 0 }; meetNPC(n); renderDialog(); $('dialog').style.display = 'block'; if (document.pointerLockElement) document.exitPointerLock(); }
 function closeDialog() { dialog = null; $('dialog').style.display = 'none'; }
-function renderDialog() { const node = dialog.nodes[dialog.i]; $('dWho').textContent = `${dialog.n.name}, ${dialog.n.role}`; $('dLine').textContent = node.line; $('dOpts').innerHTML = node.opts.map((o, i) => `<button data-i="${i}">${esc(o[0])}</button>`).join(''); }
+function renderDialog() { const node = dialog.nodes[dialog.i]; $('dWho').textContent = `${dialog.n.name}, ${dialog.n.role} · ${relName(dialog.n.name)}`; $('dLine').textContent = node.line; $('dOpts').innerHTML = node.opts.map((o, i) => `<button data-i="${i}">${esc(o[0])}</button>`).join(''); }
 $('dOpts').onclick = e => { const i = e.target.dataset.i; if (i === undefined) return; const o = dialog.nodes[dialog.i].opts[+i]; if (o[2]) o[2](); if (o[1] === undefined || o[1] < 0) closeDialog(); else { dialog.i = o[1]; renderDialog(); } };
 const STYLES = [['Natural', 0xffffff], ['Warm', 0xffdcb3], ['Cool', 0xc4e2ff], ['Mystic', 0xd0a8ff]];
 $('styles').innerHTML = STYLES.map((s, i) => `<button data-i="${i}">${s[0]}</button>`).join('');
@@ -1587,7 +1959,7 @@ function update(dt, t) {
   const mlen = Math.hypot(mx, mz);
   if (mlen > .1 && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   const running = (keys.shift || touchRun) && L.energy > 1;
-  const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (running ? 1.9 : 1) * (.7 + .3 * growth(L.age));
+  const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (riding ? rideSpeed() : 1) * (running ? 1.9 : 1) * (.7 + .3 * growth(L.age));
   let moving = false;
   if (mlen > .1) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
@@ -1609,12 +1981,13 @@ function update(dt, t) {
     const s = H / pv.modelHeight; pv.holder.scale.setScalar(s); if (Math.abs(s - (pv.lastScale || 0)) > .02) { pv.lastScale = s; pv.needReset = true; }
     const st = pv.st; st.walk = moving && pose === 'stand' ? 1 : Math.max(0, (st.walk || 0) - dt * 5); st.run = running && moving;
     st.phase += dt * (running ? 11 : 7.5) * (moving ? 1 : 0) / Math.max(.6, s);
-    st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = stoop(L.age) * Math.PI / 180; st.fist = CLASSES[L.cls].name === 'Martial Artist';
+    st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = stoop(L.age) * Math.PI / 180; st.fist = !L.weapon || WEAPONS[L.weapon].kind === 'fist'; st.pose = riding ? 'ride' : st.pose;
     animate(pv.rig, st, t);
     const headK = 1 + (1 - growth(L.age)) * .45; if (pv.rig.b.head) pv.rig.b.head.scale.setScalar(headK);
     pv.holder.position.set(0, st.walk > .1 ? Math.abs(Math.sin(st.phase)) * .03 : 0, 0); pv.holder.rotation.set(0, 0, 0);
     if (pose === 'lie') { pv.holder.rotation.x = -Math.PI / 2; pv.holder.position.set(0, .05, -H / 2 + .1); player.rotation.y = Math.PI; }
     if (pose === 'sit') pv.holder.position.y = meditating ? -.02 : -H * .26;
+    if (riding) pv.holder.position.y = horseSeat() - H * .44;
     // blinking and expressions
     pv.blinkT -= dt; const em = pv.vrm.expressionManager;
     if (em) { let b = 0; if (pv.blinkT < .15) b = 1 - Math.abs(pv.blinkT / .075 - 1); if (pv.blinkT < 0) pv.blinkT = 2 + Math.random() * 3; em.setValue('blink', pose === 'lie' && sleeping ? 1 : Math.max(0, b));
@@ -1633,25 +2006,13 @@ function update(dt, t) {
   torchFlame.visible = torchOn; if (torchOn) { torchFlame.getWorldPosition(tv); torch.position.copy(tv).add(new THREE.Vector3(0, .25, 0)); torch.intensity = 3 + Math.sin(t * 20) * .3; } else torch.intensity = 0;
   if (door) { const h = door.userData.hinge; h.rotation.y += ((doorOpen ? 1.7 : 0) - h.rotation.y) * Math.min(1, 8 * dt); }
   dummies.forEach(g => { g.rotation.x *= .9; g.rotation.z *= .9; g.userData.cd.t -= dt; });
-  if (meditating) { medTick += dt; if (medTick > 1 / ((OUTFITS[L.outfit].med || 1) * (L.manual ? 1.25 : 1))) { medTick = 0; gainXp(3, 'meditation'); } }
+  if (meditating) { medTick += dt; if (medTick > 1 / ((OUTFITS[L.outfit].med || 1) * (L.manual ? 1.25 : 1) * (medSpot ? medSpot.mult : 1))) { medTick = 0; gainXp(3, 'meditation'); } }
   runeRing.rotation.z += dt * .3;
   // villagers: work by day, home at night
-  const working = L.hour >= 7 && L.hour < 19;
-  for (const n of npcs) {
-    const goal = working ? n.work : n.home, g = n.g, to = goal.clone().sub(g.position); to.y = 0;
-    const talking = dialog && dialog.n === n, mv = to.length() > .3 && !talking;
-    if (mv) { to.normalize(); g.position.addScaledVector(to, 1.4 * dt); g.rotation.y = Math.atan2(to.x, to.z); }
-    else if (talking) { g.rotation.y = Math.atan2(pos.x - g.position.x, pos.z - g.position.z); }
-    else if (g.position.distanceTo(pos) < 4) { const want = Math.atan2(pos.x - g.position.x, pos.z - g.position.z); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, 3 * dt); }
-    g.position.y = groundY(g.position.x, g.position.z);
-    n.st.walk = mv ? 1 : 0; if (mv) n.st.phase += dt * 7; n.st.stoop = n.old ? .25 : 0;
-    animate(n.rig, n.st, t + n.st.phase * .1);
-    g.visible = !asleep(n);
-    if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); }
-  }
+  updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateGoblins(dt, t);
+  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
   if (target) { target.t -= dt; const e = target.e; if (target.t <= 0 || e.dead > 0) { target = null; $('target').style.display = 'none'; }
     else { $('target').style.display = 'block'; $('target').innerHTML = `<b>${esc(e.name)}</b> · ${e.grade} · Lv ${e.lv}<div class="bar"><i style="width:${Math.max(0, e.hp / e.max * 100).toFixed(1)}%;background:#d8473a"></i></div>`; } }
@@ -1675,9 +2036,9 @@ function update(dt, t) {
   regionT -= dt; if (regionT <= 0) { regionT = .5; const z = zones.find(z => z.test(pos)).name;
     refreshNodes(); refreshForage(); for (const n of NODES) if (n.g.userData.glow) n.g.userData.glow.emissiveIntensity = (L.hour < 5.5 || L.hour > 19) ? 1.4 : 0;
     if (L.fate && L.fate.secret === 1) for (const n of NODES) if (!n.rock && !n.ring) { n.ring = mesh(new THREE.TorusGeometry(.45, .02, 6, 24), new THREE.MeshBasicMaterial({ color: 0x9fffb0, transparent: true, opacity: .7 }), 0, .05, 0, n.g, false); n.ring.rotation.x = Math.PI / 2; }
-    if (z !== currentZone) { const isNew = !L.regions.includes(z); if (isNew) L.regions.push(z); if (currentZone !== null || isNew) banner((isNew ? 'Discovered: ' : '') + z); currentZone = z; } }
+    if (z !== currentZone && pos.x > -350) { const isNew = !L.regions.includes(z); if (isNew) L.regions.push(z); if (currentZone !== null || isNew) banner((isNew ? 'Discovered: ' : '') + z); currentZone = z; } }
   // camera
-  const eye = pose === 'lie' ? .9 : H * .92;
+  const eye = (pose === 'lie' ? .9 : H * .92) + (riding ? horseSeat() - H * .44 : 0);
   if (fp) {
     camera.position.set(pos.x + Math.sin(yaw) * .1, pos.y + eye, pos.z + Math.cos(yaw) * .1);
     camTarget.set(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + eye - Math.sin(pitch), pos.z + Math.cos(yaw) * Math.cos(pitch)); camera.lookAt(camTarget);
@@ -1686,11 +2047,12 @@ function update(dt, t) {
     const back = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const inside = pos.x > HOME.x - 4.6 && pos.x < HOME.x + 4.6 && pos.z > HOME.z - 4.1 && pos.z < HOME.z + 4.1;
     for (let s = .3; s < dd; s += .2) { const p = head.clone().addScaledVector(back, s);
-      if (blocked(p.x, p.z, .12, p.y) || treeCam.some(c => p.y > c.y0 && Math.hypot(p.x - c.x, p.z - c.z) < c.r) || (inside && p.y > 3.2) || (p.x > 350 && p.y > 3.9) || p.y < groundY(p.x, p.z) + .2) { dd = Math.max(.5, s - .25); break; } }
+      if (blocked(p.x, p.z, .12, p.y) || treeCam.some(c => p.y > c.y0 && Math.hypot(p.x - c.x, p.z - c.z) < c.r) || (inside && p.y > 3.2) || (p.x > 350 && p.y > 3.9) || (p.x < -350 && p.y > 3.0) || p.y < groundY(p.x, p.z) + .2) { dd = Math.max(.5, s - .25); break; } }
     camera.position.copy(head).addScaledVector(back, dd); camera.lookAt(head);
   }
   hudT -= dt; if (hudT <= 0) { hudT = .2; hud(); }
-  const it = !anyOverlay() && nearest(); $('prompt').style.display = it ? 'block' : 'none'; if (it) $('prompt').textContent = it.prompt();
+  const it = !anyOverlay() && !riding && nearest(), itp = it && it.prompt(); $('prompt').style.display = itp || riding ? 'block' : 'none'; if (itp) $('prompt').textContent = itp; else if (riding) $('prompt').textContent = 'E or R: Get off the horse';
+  updateMedBtn();
   if (lightOpen) { $('lpTime').value = L.hour; $('lpHour').textContent = fmtHour(L.hour); }
 }
 let sleeping = false;
@@ -1726,8 +2088,9 @@ function lighting(hour, t, dt) {
   const under = phase === 'play' && pos.x > 350;
   warrenLights.forEach((l, i) => { if (l.visible !== under) l.visible = under; if (under) l.intensity = (i === 0 ? 14 : 11) * (.9 + Math.sin(t * 9 + i) * .06 + Math.sin(t * 5.3) * .05) * brightness; });
   if (warrenLights[0].userData.fire) warrenLights[0].userData.fire.scale.y = 1 + Math.sin(t * 12) * .15;
-  if (under) { sun.intensity = 0; moon.intensity = 0; hemi.intensity = .95 * brightness; hemi.color.set(0xffd8b0).multiply(tint); hemi.groundColor.set(0x3a2a20);
-    renderer.toneMappingExposure = 1.15 * brightness; sky.visible = false; scene.background = tmpC.set(0x000000).clone(); scene.fog.color.set(0x0c0806); scene.fog.density = .02;
+  const indoor = phase === 'play' && pos.x < -350; roomLight.visible = indoor; if (indoor) { const R = roomAt(pos.x, pos.z); if (R) roomLight.position.set(R.x, 2.7, R.z); roomLight.intensity = 9 * brightness; }
+  if (under || indoor) { sun.intensity = 0; moon.intensity = 0; hemi.intensity = (indoor ? .7 : .95) * brightness; hemi.color.set(0xffd8b0).multiply(tint); hemi.groundColor.set(0x3a2a20);
+    renderer.toneMappingExposure = 1.15 * brightness; sky.visible = false; scene.background = tmpC.set(0x000000).clone(); scene.fog.color.set(0x0c0806); scene.fog.density = indoor ? .005 : .02;
     moonDisc.visible = false; stars.material.opacity = 0; scene.environmentIntensity = .12 * brightness; }
   const night = 1 - day;
   lights.lanterns.forEach(m => m.emissiveIntensity = night * 3);
@@ -1745,10 +2108,10 @@ async function start() {
   const track = k => e => { prog[k] = { l: e.loaded, t: e.total }; upd(); };
   try {
     await Promise.all([loadBase(0, track(0)), loadBase(1, track(1))]);
-    spawnNPCs(); spawnGoblins(); await spawnFoxes();
+    spawnNPCs(); spawnGoblins(); spawnHunters(); await spawnFoxes(); await loadHorse();
   } catch (err) { $('loadMsg').textContent = 'Could not load the characters: ' + err.message; console.error(err); return; }
   const saved = store.get();
   if (saved && saved.name) await begin(saved, true); else { phase = 'create'; show('create'); }
 }
 frame(); start();
-window.__game = { give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
