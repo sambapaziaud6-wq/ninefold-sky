@@ -3046,3 +3046,28 @@ window.__game = { GHOMES, enterHome, familyHome, get curHome() { return curHome;
     const h = $('fsHelp'); h.style.display = h.style.display === 'none' ? 'block' : 'none';
     h.innerHTML = '<b>iPhone full screen, once (about 20 seconds):</b><br>1. In Safari, tap the <b>Share</b> button (the square with an arrow).<br>2. Scroll and tap <b>Add to Home Screen</b>.<br>3. Keep <b>Open as Web App</b> switched on, then tap <b>Add</b>.<br>4. Close Safari and open <b>Ninefold Sky</b> from its new icon on your home screen.<br>It opens full screen with no bars or tabs. Note: the app keeps its own save, separate from Safari, so you begin a new life there the first time. To leave, swipe up to go home as with any app.'; };
   document.addEventListener('fullscreenchange', label); label(); }
+
+// ---- Move buttons and HUD: drag the joystick, the action buttons, the HUD, Bag/Menu and the tap-buttons anywhere; sizes too. Saved per orientation. ----
+{ const PARTS = [['stick', 'Joystick'], ['touch', 'Action buttons'], ['hud', 'HUD'], ['topbtn', 'Bag / Menu'], ['acts', 'Tap buttons (Talk, Open…)'], ['qtrack', 'Mission']];
+  const key = () => 'ninefold.layout.' + (innerWidth > innerHeight ? 'land' : 'port');
+  let lay = {}; const load = () => { try { lay = JSON.parse(localStorage.getItem(key()) || '{}'); } catch (e) { lay = {}; } };
+  const apply = (reload = true) => { if (reload) load(); for (const [id] of PARTS) { const el = $(id), o = lay[id]; for (const p of ['left', 'top', 'right', 'bottom', 'transform', 'transform-origin']) el.style.removeProperty(p);
+      if (!o) continue; el.style.setProperty('left', (o.x * innerWidth).toFixed(0) + 'px', 'important'); el.style.setProperty('top', (o.y * innerHeight).toFixed(0) + 'px', 'important');
+      el.style.setProperty('right', 'auto', 'important'); el.style.setProperty('bottom', 'auto', 'important'); el.style.setProperty('transform-origin', '0 0', 'important'); el.style.setProperty('transform', `scale(${o.s || 1})`, 'important'); } };
+  addEventListener('resize', () => setTimeout(apply, 200)); apply();
+  let boxes = [], sel = null, drag = null, shownActs = false;
+  const rectOf = id => { const el = $(id); return el.getBoundingClientRect(); };
+  const draw = () => { boxes.forEach(b => b.remove()); boxes = []; for (const [id, name] of PARTS) { const r = rectOf(id); if (!r.width || !r.height) continue; const b = document.createElement('div'); b.className = 'editBox' + (sel === id ? ' sel' : ''); Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); b.innerHTML = `<b>${name}</b>`; document.body.appendChild(b); boxes.push(b); } };
+  const save = () => localStorage.setItem(key(), JSON.stringify(lay));
+  const cur = id => { if (!lay[id]) { const r = rectOf(id); lay[id] = { x: r.left / innerWidth, y: r.top / innerHeight, s: 1 }; } return lay[id]; };
+  const open = () => { hideScreens(); $('editLayer').style.display = 'block'; ['stick', 'touch', 'hud', 'topbtn'].forEach(i => { if (getComputedStyle($(i)).display === 'none') $(i).style.display = i === 'touch' ? 'grid' : 'block'; });
+    if (!$('acts').children.length) { shownActs = true; $('acts').innerHTML = '<button>Talk to someone</button>'; } if (getComputedStyle($('qtrack')).display === 'none') $('qtrack').style.display = 'none'; draw(); };
+  const close = () => { $('editLayer').style.display = 'none'; boxes.forEach(b => b.remove()); boxes = []; if (shownActs) { $('acts').innerHTML = ''; shownActs = false; actsKey = ''; } sel = null; };
+  $('mLayout').onclick = open; $('eDone').onclick = close;
+  $('eReset').onclick = () => { localStorage.removeItem(key()); lay = {}; apply(); draw(); };
+  const size = k => { if (!sel) { $('editSel').textContent = 'Tap something first, then change its size.'; return; } const o = cur(sel); o.s = Math.max(.6, Math.min(1.8, (o.s || 1) + k)); save(); apply(); draw(); };
+  $('eSmall').onclick = () => size(-.1); $('eBig').onclick = () => size(.1);
+  $('editLayer').addEventListener('pointerdown', e => { if (e.target.closest('#editBar')) return; e.preventDefault();
+    for (const [id, name] of [...PARTS].reverse()) { const r = rectOf(id); if (r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { sel = id; $('editSel').textContent = name + ' selected: drag it, or make it bigger or smaller.'; const o = cur(id); drag = { id, dx: e.clientX - o.x * innerWidth, dy: e.clientY - o.y * innerHeight }; $('editLayer').setPointerCapture(e.pointerId); draw(); return; } } });
+  $('editLayer').addEventListener('pointermove', e => { if (!drag) return; const o = cur(drag.id), r = rectOf(drag.id); o.x = Math.max(0, Math.min(innerWidth - r.width, e.clientX - drag.dx)) / innerWidth; o.y = Math.max(0, Math.min(innerHeight - r.height, e.clientY - drag.dy)) / innerHeight; apply(false); draw(); });
+  const up = () => { if (drag) { drag = null; save(); } }; $('editLayer').addEventListener('pointerup', up); $('editLayer').addEventListener('pointercancel', up); }
