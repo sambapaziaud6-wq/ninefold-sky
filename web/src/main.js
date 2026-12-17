@@ -953,7 +953,7 @@ function smithShop() {
     buy('Pickaxe', 'breaks ore rocks', 40, L.tools.pickaxe, () => { L.tools.pickaxe = 1; toast('You buy a sturdy iron pickaxe.'); });
     buy('Sickle', 'cuts herbs without killing the plant', 25, L.tools.sickle, () => { L.tools.sickle = 1; toast('You buy a small curved sickle.'); });
     buy('Mining lesson', 'learn to find the seam in a rock', 30, L.skills.mining, () => { L.skills.mining = 1; gainXp(20, 'a mining lesson'); toast('Brakka shows you where to strike. You can now mine ore.'); });
-    if (g < 5) { const u = UPG[g + 1]; rows.push({ label: `Upgrade your ${w} to +${g + 1}`, sub: `${u.coins} coins + ${costText(u.ore)} · each step adds 25% damage`, btn: 'Forge', off: L.coins < u.coins || !canPay(u.ore),
+    if (g < 5) { const u0 = UPG[g + 1], half = L.fate && L.fate.secret === 3, u = half ? { coins: Math.ceil(u0.coins / 2), ore: Object.fromEntries(Object.entries(u0.ore).map(([k, n]) => [k, Math.ceil(n / 2)])) } : u0; rows.push({ label: `Upgrade your ${w} to +${g + 1}`, sub: `${u.coins} coins + ${costText(u.ore)} · each step adds 25% damage`, btn: 'Forge', off: L.coins < u.coins || !canPay(u.ore),
       act: () => { L.coins -= u.coins; for (const [k, n] of Object.entries(u.ore)) take(k, n); L.gear = g + 1; toast(`Brakka hammers your ${w} to +${g + 1}. It hits harder now.`); } }); }
     else rows.push({ label: `Your ${w} is +5`, sub: 'Brakka has nothing left to teach this steel.' });
     rows.push(...sellRows(k => ['copper', 'iron', 'starsilver', 'tusk'].includes(k)));
@@ -1268,7 +1268,7 @@ function updateGoblins(dt, t) {
   for (const e of goblins) {
     e.g.visible = inW && !(e.dead > 0); if (!inW || e.dead > 0) continue;
     const to = pos.clone().sub(e.g.position); to.y = 0; const d = to.length(); e.angry = Math.max(0, e.angry - dt);
-    const chase = (d < (e.boss ? 11 : 8.5) && pose === 'stand') || e.angry > 0;
+    e.fear = Math.max(0, (e.fear || 0) - dt); const chase = e.fear <= 0 && ((d < (e.boss ? 11 : 8.5) && pose === 'stand') || e.angry > 0);
     const goal = chase ? pos : e.home, dir = goal.clone().sub(e.g.position); dir.y = 0; const dl = dir.length(); let mv = false;
     if (dl > (chase ? (e.boss ? 1.6 : 1.15) : .4)) { dir.normalize(); const sp = chase ? (e.boss ? 2.4 : 3.1) : 1.2, nx = e.g.position.x + dir.x * sp * dt, nz = e.g.position.z + dir.z * sp * dt;
       if (inWarren(nx, nz)) { e.g.position.x = nx; e.g.position.z = nz; } e.g.rotation.y = Math.atan2(dir.x, dir.z); mv = true; }
@@ -1304,6 +1304,49 @@ function applyOutfit() {
   if (o.acc === 'sash') { belt(o.accCol, B.hips.y + .08); const s = add(new THREE.Mesh(new THREE.TorusGeometry(sw * 1.05, .02, 6, 36), std({ color: o.accCol, roughness: .4, metalness: .3 }))); s.position.set(B.chest.x, (B.chest.y + B.hips.y) / 2 + .04, B.chest.z); s.rotation.set(Math.PI / 2, .55, 0); s.scale.set(1, .8, 1); }
 }
 
+// ---- birth fate: village and family are rolled (see design doc: kingdoms, villages and your birth family) ----
+const LANDS = [
+  { realm: 'Kingdom of Varendell', villages: ['Willowmere', 'Saltreach', 'Greywall'], high: 'House Corvane', minor: 'House Tessmark', noble: 'noble' },
+  { realm: 'the Silverleaf Concord', villages: ['Silverbough', 'Mossveil Hollow', 'Lanternleaf'], high: 'the Silverbough elders', minor: 'a Lanternleaf elder family', noble: 'elder' },
+  { realm: 'the Ashmane clans', villages: ['Ashmane Camp', 'Redfern Steppe', 'Howling Crag'], high: "the Ashmane chieftain's line", minor: 'a Redfern war-family', noble: 'chieftain' },
+  { realm: 'Ironhold Deeps', villages: ['Deepforge', 'Copperhall'], high: 'the Deepforge forge-lords', minor: 'a Copperhall guild family', noble: 'forge-lord' },
+  { realm: 'the shrine villages', villages: ['Mistveil Shrine', 'Cloudstep Hermitage'], high: 'the Cloudstep shrine-keepers', minor: 'a Mistveil shrine family', noble: 'shrine-keeper' },
+];
+const SECRET = ['Ravenstep: press Q to dash through enemies', 'Rootspeech: useful herbs glow for you', 'Blood Howl: press Q to make nearby enemies flee', 'Anvil Heart: weapon upgrades cost half', 'Lakesong: +10% XP from everything'];
+const TRADES = [['farming', 'You start with a sickle and a basket of berries.'], ['smithing', 'You start with a pickaxe and already know how to mine.'], ['hunting', 'Your weapon starts at +1.'], ['herbalism', 'You start with a sickle and know alchemy.']];
+const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
+function rollFate(life) {
+  const land = LANDS[life.race], r = Math.random() * 100;
+  const cls = r < 5 ? 'orphan' : r < 65 ? 'commoner' : r < 83 ? 'merchant' : r < 97 ? 'minor' : 'high';
+  const f = { village: land.villages[Math.floor(Math.random() * land.villages.length)], realm: land.realm, cls };
+  const lines = [];
+  if (cls === 'orphan') { life.coins = 0; f.family = 'no family'; f.blood = Math.random() < .2; lines.push('No coins and no family name. Some orphans carry a bloodline no one knows about.'); }
+  if (cls === 'commoner') { const [t, note] = TRADES[Math.floor(Math.random() * 4)]; f.family = `a ${t} family`; f.trade = t; life.coins = 10; lines.push(note);
+    life.tools = {}; life.skills = {}; life.inv = {};
+    if (t === 'farming') { life.tools.sickle = 1; life.inv.berries = 6; } if (t === 'smithing') { life.tools.pickaxe = 1; life.skills.mining = 1; } if (t === 'hunting') life.gear = 1; if (t === 'herbalism') { life.tools.sickle = 1; life.skills.alchemy = 1; } }
+  if (cls === 'merchant') { f.family = 'a merchant family'; life.coins = 80; lines.push('80 coins to start, saved by your parents.'); }
+  if (cls === 'minor') { f.family = land.minor; life.coins = 150; life.manual = true; lines.push(`${an(land.noble).replace(/^a/, 'A')} family. 150 coins, a tutor, and the family library: meditation gives 25% more XP.`); }
+  if (cls === 'high') { f.family = land.high; life.coins = 300; life.manual = true; f.secret = life.race; lines.push(`A great ${land.noble} house. 300 coins, a large library, and a secret technique only your family knows.`, SECRET[life.race]); }
+  f.ward = f.village !== 'Willowmere';
+  life.fate = f; return lines;
+}
+function showFate(lines) {
+  const f = L.fate, R = RACES[L.race];
+  $('fateText').innerHTML = `<p style="font-size:17px;margin:0 0 10px">You are born ${an(R.name.toLowerCase())} in <b>${esc(f.village)}</b>, in ${esc(f.realm)}, into <b>${esc(f.family)}</b>.</p>`
+    + lines.map(l => `<p class="small" style="margin:4px 0">${esc(l)}</p>`).join('')
+    + (f.ward ? `<p class="small" style="margin-top:10px">At age 3 you are sent to Willowmere, a quiet human village, to be raised by Granny Lio. ${esc(f.village)} will remember you.</p>` : '<p class="small" style="margin-top:10px">You grow up in your guardian Granny Lio\'s house.</p>')
+    + '<p class="small" style="opacity:.7;margin-top:10px">Your family never limits your power: only your level does. A new life rolls a new fate.</p>';
+  show('fate');
+}
+$('fateGo').onclick = () => { hideScreens(); };
+let dashCd = 0;
+function familySkill() {
+  if (!L.fate || L.fate.secret === undefined) return;
+  if (dashCd > 0) { toast('Your technique needs a moment to recover.'); return; }
+  if (L.fate.secret === 0) { dashCd = 3; const fx = Math.sin(yaw), fz = Math.cos(yaw); for (let i = 0; i < 25; i++) { const nx = pos.x + fx * .2, nz = pos.z + fz * .2; if (blocked(nx, nz, .22, pos.y)) break; pos.x = nx; pos.z = nz; } swing = .3; toast('Ravenstep!'); }
+  if (L.fate.secret === 2) { dashCd = 12; let n = 0; for (const e of enemies()) { if (e.dead > 0 || e.g.position.distanceTo(pos) > 12) continue; e.angry = 0; e.fear = 5; n++; } pulse = 1; toast(n ? `Your Blood Howl sends ${n} ${n > 1 ? 'enemies' : 'enemy'} running.` : 'Your Blood Howl echoes. Nothing is near.'); }
+}
+
 // ================= PLAYER PHYSICS & POSE =================
 const pos = new THREE.Vector3(), vel = new THREE.Vector3();
 let yaw = Math.PI, pitch = .2, dist = 4.2, jumps = 0, pose = 'stand';
@@ -1332,6 +1375,7 @@ addEventListener('keydown', e => {
   if (k === 'v') toggleCam(); if (k === 'i') openBag(); if (k === 'e') useNearest(); if (k === 't') toggleTorch(); if (k === 'l') toggleLight();
   if (k === 'r' && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   if (k === ' ') { e.preventDefault(); jump(); }
+  if (k === 'q') familySkill();
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 const cv = renderer.domElement;
@@ -1396,7 +1440,7 @@ function castBolt(target, dmg) {
 let pulse = 0, hurt = 0;
 function gainXp(n, why) {
   if (L.level >= MAX_LEVEL) return;
-  L.xp += Math.round(n * RACES[L.race].xp);
+  L.xp += Math.round(n * RACES[L.race].xp * (L.fate && L.fate.secret === 4 ? 1.1 : 1));
   const before = L.level;
   while (L.xp >= xpToNext(L.level) && L.level < MAX_LEVEL) {
     const R = REALMS[realmIdx(L.level)];
@@ -1440,7 +1484,7 @@ async function begin(life, restore) {
   ['hud', 'keys'].forEach(i => $(i).style.display = 'block');
   if (isTouch) { $('stick').style.display = 'block'; $('touch').style.display = 'grid'; $('keys').style.display = 'none'; }
   $('topbtn').style.display = 'flex'; currentZone = null;
-  toast(restore ? `Welcome back, ${L.name}. Time has waited for you.` : `You are born in Willowmere Village as a ${RACES[L.race].name} ${CLASSES[L.cls].name}.`);
+  toast(restore ? `Welcome back, ${L.name}. Time has waited for you.` : `You are born as a ${RACES[L.race].name} ${CLASSES[L.cls].name}.`);
   save();
 }
 
@@ -1467,7 +1511,7 @@ pick('looks', i => cLook = i); pick('races', i => cRace = i); pick('classes', i 
 $('born').onclick = () => {
   const useEl = RACES[cRace].name === 'Spiritborn' || CLASSES[cCls].name === 'Elementalist';
   const life = { name: ($('cname').value.trim() || 'Wanderer').slice(0, 20), look: cLook, race: cRace, cls: cCls, elem: useEl ? cElem : -1, age: START_AGE, hour: 8, day: 1, level: 1, xp: 0, hp: 0, energy: 100, coins: 10, regions: [] };
-  life.hp = maxHp(life); begin(life, false);
+  const lines = rollFate(fixLife(life)); life.hp = maxHp(life); begin(life, false).then(() => showFate(lines));
 };
 $('reborn').onclick = () => { phase = 'create'; renderCreate(); show('create'); };
 function escapeKey() {
@@ -1507,7 +1551,7 @@ const fmtHour = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.fl
 function hud() {
   const R = RACES[L.race], C = CLASSES[L.cls], ri = realmIdx(L.level), need = xpToNext(L.level);
   const bar = (v, c) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%;background:${c}"></i></div>`;
-  $('hud').innerHTML = `<b>${esc(L.name)}</b> · ${R.name} ${C.name}${L.elem >= 0 ? ` (${ELEMENTS[L.elem][0]})` : ''}
+  $('hud').innerHTML = `<b>${esc(L.name)}</b> · ${R.name} ${C.name}${L.elem >= 0 ? ` (${ELEMENTS[L.elem][0]})` : ''}${L.fate ? `<div class="bl" style="opacity:.8"><span>From ${esc(L.fate.village)}, ${esc(L.fate.family)}</span></div>` : ''}
    <div class="bl" style="margin-top:4px"><span>Age <b>${L.age.toFixed(1)}</b> / ${lifespan(L)}</span><span>Height ${heightOf(L).toFixed(2)} m</span></div>
    <div class="bl" style="margin-top:4px;color:var(--gold)"><span><b>Level ${L.level}</b> · ${REALMS[ri].name}</span><span>${L.xp}/${need} XP</span></div>${bar(L.xp / need, '#f1c86a')}
    <div class="bl"><span>Health</span><span>${Math.ceil(L.hp)}/${Math.round(maxHp(L))}</span></div>${bar(L.hp / maxHp(L), '#d8473a')}
@@ -1585,7 +1629,7 @@ function update(dt, t) {
   if (pv && pv.lastPos && pv.lastPos.distanceTo(pos) > .8) pv.vrm.springBoneManager?.reset();
   if (pv) (pv.lastPos ||= new THREE.Vector3()).copy(pos);
   player.position.copy(pos);
-  pulse = Math.max(0, pulse - dt); swing = Math.max(0, swing - dt); atkCd -= dt; hurt = Math.max(0, hurt - dt);
+  dashCd -= dt; pulse = Math.max(0, pulse - dt); swing = Math.max(0, swing - dt); atkCd -= dt; hurt = Math.max(0, hurt - dt);
   torchFlame.visible = torchOn; if (torchOn) { torchFlame.getWorldPosition(tv); torch.position.copy(tv).add(new THREE.Vector3(0, .25, 0)); torch.intensity = 3 + Math.sin(t * 20) * .3; } else torch.intensity = 0;
   if (door) { const h = door.userData.hinge; h.rotation.y += ((doorOpen ? 1.7 : 0) - h.rotation.y) * Math.min(1, 8 * dt); }
   dummies.forEach(g => { g.rotation.x *= .9; g.rotation.z *= .9; g.userData.cd.t -= dt; });
@@ -1617,12 +1661,12 @@ function update(dt, t) {
     if (f.dead > 0) { f.dead -= dt; if (f.dead <= 0) { f.hp = f.max; f.g.position.copy(f.home); f.g.visible = true; } continue; }
     const to = pos.clone().sub(f.g.position); to.y = 0; const d = to.length();
     const night = L.hour < 5 || L.hour > 20, aggro = night ? 16 : 11;
-    const goal = d < aggro && pose === 'stand' ? pos : f.home;
+    f.fear = Math.max(0, (f.fear || 0) - dt); const goal = d < aggro && pose === 'stand' && f.fear <= 0 ? pos : f.home;
     const dir = goal.clone().sub(f.g.position); dir.y = 0; const dl = dir.length();
     if (dl > 1.3) { dir.normalize(); const sp = d < aggro ? 3.6 : 1.6; f.g.position.addScaledVector(dir, sp * dt); f.g.rotation.y = Math.atan2(dir.x, dir.z); foxAct(f, d < aggro ? 'run' : 'walk'); }
     else { foxAct(f, 'idle'); if (d < aggro) f.g.rotation.y = Math.atan2(to.x, to.z); }
     f.g.position.y = groundY(f.g.position.x, f.g.position.z) + (f.flash > 0 ? .1 : 0); if (f.flash > 0) f.flash -= dt;
-    f.cd -= dt; if (d < 1.6 && f.cd <= 0 && !anyOverlay()) { f.cd = 1.4; damage(6 + f.lv * 2, 'a spirit fox'); }
+    f.cd -= dt; if (d < 1.6 && f.cd <= 0 && f.fear <= 0 && !anyOverlay()) { f.cd = 1.4; damage(6 + f.lv * 2, 'a spirit fox'); }
   }
   if (phase !== 'play') return;
   for (let i = bolts.length - 1; i >= 0; i--) { const b = bolts[i]; b.t += dt; const step = 20 * dt;
@@ -1630,6 +1674,7 @@ function update(dt, t) {
     b.m.position.addScaledVector(b.dir, step); if (b.t > 1.3) { scene.remove(b.m); bolts.splice(i, 1); } }
   regionT -= dt; if (regionT <= 0) { regionT = .5; const z = zones.find(z => z.test(pos)).name;
     refreshNodes(); refreshForage(); for (const n of NODES) if (n.g.userData.glow) n.g.userData.glow.emissiveIntensity = (L.hour < 5.5 || L.hour > 19) ? 1.4 : 0;
+    if (L.fate && L.fate.secret === 1) for (const n of NODES) if (!n.rock && !n.ring) { n.ring = mesh(new THREE.TorusGeometry(.45, .02, 6, 24), new THREE.MeshBasicMaterial({ color: 0x9fffb0, transparent: true, opacity: .7 }), 0, .05, 0, n.g, false); n.ring.rotation.x = Math.PI / 2; }
     if (z !== currentZone) { const isNew = !L.regions.includes(z); if (isNew) L.regions.push(z); if (currentZone !== null || isNew) banner((isNew ? 'Discovered: ' : '') + z); currentZone = z; } }
   // camera
   const eye = pose === 'lie' ? .9 : H * .92;
