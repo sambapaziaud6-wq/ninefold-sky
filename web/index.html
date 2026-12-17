@@ -53,6 +53,12 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 #touch button{min-height:58px;padding:0;font-size:13px;border-radius:50%;background:rgba(29,37,64,.8)}
 #stick{position:fixed;left:24px;bottom:50px;width:120px;height:120px;border-radius:50%;border:2px solid var(--line);background:rgba(20,25,45,.45);display:none;z-index:7;touch-action:none}
 #stick i{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:var(--gold);opacity:.8}
+#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(580px,94vw);max-height:84vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;z-index:11;display:none;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#panel .ph{display:flex;justify-content:space-between;align-items:center;gap:10px}#panel .ph button{min-height:38px;padding:6px 12px}
+#pHead{margin:8px 0 10px;display:grid;gap:3px}
+.prow{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid rgba(241,200,106,.15)}.prow .pt{flex:1}.prow button{flex:0 0 auto;min-height:40px;padding:8px 12px;font-size:14px}
+#target{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;z-index:5;display:none;width:min(300px,60vw);text-align:center;font-size:13px}
+@media(max-width:640px){#target{top:auto;bottom:200px}}
 #topbtn{position:fixed;right:12px;top:12px;z-index:8;display:none;gap:6px}
 @media(max-width:640px){#keys{display:none!important}#hud{font-size:12px;padding:9px 11px;width:250px}}
 @media(prefers-reduced-motion:reduce){#banner,#fade{transition:none}}
@@ -66,7 +72,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <p class="sub">Chapter One · The Azure Cradle. Choose who you will be born as. This choice lasts your whole life.</p>
   <div class="label">Name</div>
   <input type="text" id="cname" maxlength="20" placeholder="Wanderer" autocomplete="off">
-  <div class="label">Look</div><div class="row" id="looks"></div>
+  <div class="label">Gender</div><div class="row" id="looks"></div>
   <div class="label">Being</div><div class="row" id="races"></div><div class="note" id="raceNote"></div>
   <div class="label">Path</div><div class="row" id="classes"></div><div class="note" id="classNote"></div>
   <div id="elemWrap"><div class="label">Element</div><div class="row" id="elems"></div></div>
@@ -101,9 +107,9 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 </div></div>
 
 <div id="hud"></div>
-<div id="topbtn"><button id="tMenu">Menu</button></div>
+<div id="topbtn"><button id="tBag">Bag</button><button id="tMenu">Menu</button></div>
 <div id="prompt"></div><div id="banner"></div><div id="toasts"></div><div id="cross"></div>
-<div id="keys">WASD move · Shift run · Space jump · Drag mouse to look · V camera · E use / talk · Click attack · T torch · L lighting · Esc menu</div>
+<div id="keys">WASD move · Shift run · Space jump · Drag mouse to look · V camera · E use / talk · I bag · Click attack · T torch · L lighting · Esc menu</div>
 <div id="dialog"><div class="who" id="dWho"></div><div class="line" id="dLine"></div><div class="opts" id="dOpts"></div></div>
 <div id="lightp">
   <h3 style="font-size:18px;margin-bottom:8px">Lighting</h3>
@@ -113,7 +119,9 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <div class="row"><button id="lpTorch">Torch (T)</button><button id="lpClose">Close (L)</button></div>
 </div>
 <div id="stick"><i></i></div>
-<div id="touch"><button data-k="e">Use</button><button data-k="jump">Jump</button><button data-k="atk">Attack</button><button data-k="v">View</button><button data-k="run">Run</button><button data-k="l">Light</button></div>
+<div id="touch"><button data-k="e">Use</button><button data-k="jump">Jump</button><button data-k="atk">Attack</button><button data-k="v">View</button><button data-k="run">Run</button><button data-k="bag">Bag</button><button data-k="l">Light</button></div>
+<div id="panel"><div class="ph"><h3 id="pTitle" style="font-size:20px"></h3><button id="pClose">Close</button></div><div id="pHead" class="small"></div><div id="pRows"></div></div>
+<div id="target"></div>
 <div id="fade"></div>
 
 <script src="game.js"></script>
