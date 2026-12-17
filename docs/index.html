@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ascension of the Ninefold Sky</title>
+<meta name="claude:search" content="A playable 3D fantasy cultivation RPG prototype in the browser. You are born as a child in Willowmere Village, grow up as time passes, train to level up through realms, talk to villagers, sleep in your bed and fight wolves in the forest, with first and third person cameras and lighting controls. Similar to open-world adventure and isekai RPGs with permadeath.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--gold:#f1c86a;--ink:#f3ecdc;--panel:rgba(14,18,30,.86);--line:rgba(241,200,106,.35);--red:#c8402f;--blue:#4aa8e8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0f1a;color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
+canvas{display:block}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;margin:0;color:var(--gold);line-height:1.1}
+button{font:600 15px Inter,system-ui,sans-serif;color:var(--ink);background:#1d2540;border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:hover{background:#28335a}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.on{background:var(--gold);color:#1a1405;border-color:var(--gold)}
+button.danger{background:#5a1c16;border-color:#c8402f}button.danger:hover{background:#7a251c}
+button:disabled{opacity:.4;cursor:not-allowed}
+input[type=text]{font:16px Inter,sans-serif;background:#0e1424;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+input[type=range]{width:100%;accent-color:var(--gold)}
+.screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at 50% 30%,rgba(40,50,90,.55),rgba(5,7,14,.92));z-index:20;overflow:auto}
+.screen.show{display:flex}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(760px,100%);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.card h1{font-size:clamp(28px,5vw,44px);text-align:center}
+.sub{text-align:center;opacity:.85;margin:6px 0 16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.row button{flex:1 1 120px}
+.label{font-weight:600;margin-top:14px;color:var(--gold)}
+.note{font-size:13px;opacity:.8;margin-top:4px;min-height:2.6em}
+#hud{position:fixed;left:12px;top:12px;width:min(330px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;z-index:5;display:none;font-size:13px}
+#hud b{font-size:15px}
+.bar{height:9px;background:rgba(255,255,255,.12);border-radius:5px;margin:3px 0 6px;overflow:hidden}.bar i{display:block;height:100%;border-radius:5px}
+.bl{display:flex;justify-content:space-between;font-size:12px;opacity:.9}
+#prompt{position:fixed;left:50%;top:64%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:8px 16px;border-radius:999px;z-index:5;display:none;font-weight:600;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#banner{position:fixed;left:0;right:0;top:70px;text-align:center;font:700 clamp(22px,4vw,38px) Cinzel,serif;color:var(--gold);text-shadow:0 2px 12px #000;pointer-events:none;opacity:0;transition:opacity .6s;z-index:6}
+#toasts{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);width:min(680px,94vw);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:6}
+#toasts div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;text-align:center}
+#keys{position:fixed;left:12px;right:12px;bottom:10px;font-size:12px;opacity:.75;z-index:4;display:none;text-shadow:0 1px 3px #000}
+#cross{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;z-index:4;display:none;pointer-events:none}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;opacity:.8}#cross:before{left:6px;top:0;width:2px;height:14px}#cross:after{top:6px;left:0;height:2px;width:14px}
+#dialog{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(720px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;z-index:10;display:none}
+#dialog .who{color:var(--gold);font-weight:600}#dialog .line{font-size:17px;margin:6px 0 12px}
+#dialog .opts{display:grid;gap:6px}
+#lightp{position:fixed;right:12px;top:12px;width:min(320px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;z-index:9;display:none}
+#lightp .row button{flex:1 1 60px;padding:8px 6px;font-size:13px}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .8s;z-index:30}
+.small{font-size:13px;opacity:.85}
+.confirm h2{font-size:24px;text-align:center;margin:10px 0 18px}
+.step{text-align:center;font-size:13px;opacity:.8}
+#touch{position:fixed;right:12px;bottom:40px;display:none;grid-template-columns:repeat(3,58px);gap:8px;z-index:7}
+#touch button{min-height:58px;padding:0;font-size:13px;border-radius:50%;background:rgba(29,37,64,.8)}
+#stick{position:fixed;left:24px;bottom:50px;width:120px;height:120px;border-radius:50%;border:2px solid var(--line);background:rgba(20,25,45,.45);display:none;z-index:7;touch-action:none}
+#stick i{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:var(--gold);opacity:.8}
+#panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(580px,94vw);max-height:84vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;z-index:11;display:none;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#panel .ph{display:flex;justify-content:space-between;align-items:center;gap:10px}#panel .ph button{min-height:38px;padding:6px 12px}
+#pHead{margin:8px 0 10px;display:grid;gap:3px}
+.prow{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid rgba(241,200,106,.15)}.prow .pt{flex:1}.prow button{flex:0 0 auto;min-height:40px;padding:8px 12px;font-size:14px}
+#target{position:fixed;left:50%;top:12px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;z-index:5;display:none;width:min(300px,60vw);text-align:center;font-size:13px}
+@media(max-width:640px){#target{top:auto;bottom:200px}}
+#topbtn{position:fixed;right:12px;top:12px;z-index:8;display:none;gap:6px}
+@media(max-width:640px){#keys{display:none!important}#hud{font-size:12px;padding:9px 11px;width:250px}}
+@media(max-width:640px){
+ #hud{width:min(210px,55vw);font-size:10.5px;padding:7px 9px;top:8px;left:8px;border-radius:10px}#hud b{font-size:12px}
+ #touch{grid-template-columns:repeat(3,54px);gap:7px;bottom:22px;right:10px}#touch button{min-height:54px;font-size:12px}
+ #stick{bottom:30px;left:14px;width:112px;height:112px}#stick i{left:36px;top:36px}
+ #prompt{top:auto;bottom:162px;font-size:13px;padding:7px 13px;max-width:92vw}
+ #toasts{bottom:206px;font-size:13px}#toasts div{padding:6px 10px}
+ #target{left:auto;right:8px;top:58px;bottom:auto;transform:none;width:40vw;font-size:11px;padding:5px 8px}
+ #medBtn{left:14px!important;bottom:156px!important;transform:none!important;padding:9px 14px!important;font-size:13px!important}
+ #dialog{bottom:8px;max-height:62vh;overflow:auto;padding:12px 14px}#dialog .line{font-size:15px}
+ #panel{max-height:78vh;padding:12px 13px}
+ #banner{top:34%;font-size:22px}
+}
+@media(prefers-reduced-motion:reduce){#banner,#fade{transition:none}}
+</style>
+</head>
+<body>
+<div id="loading" class="screen show"><div class="card" style="text-align:center"><h1>Ascension of the Ninefold Sky</h1><p class="sub" id="loadMsg">Loading the Azure Cradle…</p></div></div>
+
+<div id="create" class="screen"><div class="card">
+  <h1>Ascension of the Ninefold Sky</h1>
+  <p class="sub">Chapter One · The Azure Cradle. Choose who you will be born as. This choice lasts your whole life.</p>
+  <div class="label">Name</div>
+  <input type="text" id="cname" maxlength="20" placeholder="Wanderer" autocomplete="off">
+  <div class="label">Gender</div><div class="row" id="looks"></div>
+  <div class="label">Being</div><div class="row" id="races"></div><div class="note" id="raceNote"></div>
+  <div class="label">Path</div><div class="row" id="classes"></div><div class="note" id="classNote"></div>
+  <div id="elemWrap"><div class="label">Element</div><div class="row" id="elems"></div></div>
+  <p class="small">You are born at age 3 in Willowmere Village. Time never stops: one year of life passes every 10 minutes. Your power comes only from your level, never from your age.</p>
+  <button id="born" class="on" style="width:100%;font-size:17px">Be born</button>
+  <p class="small" style="margin-top:10px;opacity:.6">Characters: "Seed-san" © VirtualCast, Inc. and VRM sample © pixiv Inc. (VRM Public License 1.0). Fox: PixelMannen (CC0) and tomkranis (CC BY 4.0). Horse, stork, flamingo and parrot: three.js examples, from the ro.me project by Mirada (CC BY-NC-SA 3.0).</p>
+</div></div>
+
+<div id="fate" class="screen"><div class="card" style="width:min(560px,100%);text-align:center"><h1 style="font-size:34px">Your fate</h1><div id="fateText" style="margin:14px 0"></div><button id="fateGo" class="on" style="width:100%">Begin this life</button></div></div>
+
+<div id="rebirth" class="screen"><div class="card" style="text-align:center">
+  <h1>This life has ended</h1><div id="summary" style="margin:16px 0;font-size:16px"></div>
+  <p class="small">There is no way to revive. A new life begins from childhood.</p>
+  <button id="reborn" class="on" style="width:100%">Be reborn</button>
+</div></div>
+
+<div id="menu" class="screen"><div class="card" style="width:min(420px,100%)">
+  <h1 style="font-size:32px">Menu</h1>
+  <p class="sub small">Time never stops, even here. Your life is saved automatically.</p>
+  <div style="display:grid;gap:8px">
+    <button id="mResume" class="on">Resume</button>
+    <button id="mCam">Switch camera (V)</button>
+    <button id="mLight">Lighting (L)</button>
+    <div class="label" style="margin-top:6px">Preview speed <span class="small">(for trying the prototype; the real game runs at normal speed)</span></div>
+    <div class="row" id="speeds"></div>
+    <button id="mEnd" class="danger" style="margin-top:10px">End this life</button>
+  </div>
+</div></div>
+
+<div id="confirm" class="screen"><div class="card confirm" style="width:min(520px,100%)">
+  <div class="step" id="cStep"></div><h2 id="cText"></h2>
+  <input type="text" id="cType" placeholder="Type END" autocomplete="off" style="display:none;margin-bottom:12px">
+  <div class="row"><button id="cNo" class="on">No, keep living</button><button id="cYes" class="danger">Yes</button></div>
+</div></div>
+
+<div id="hud"></div>
+<div id="topbtn"><button id="tBag">Bag</button><button id="tMenu">Menu</button></div>
+<div id="prompt"></div><div id="banner"></div><div id="toasts"></div><div id="cross"></div>
+<div id="keys">WASD move · Shift run · Space jump · Drag mouse to look · V camera · E use / talk · I bag · Click attack · T torch · L lighting · Q family technique · Esc menu · Controller: stick move, A jump, X attack, B use, Y bag</div>
+<div id="dialog"><div class="who" id="dWho"></div><div class="line" id="dLine"></div><div class="opts" id="dOpts"></div></div>
+<div id="lightp">
+  <h3 style="font-size:18px;margin-bottom:8px">Lighting</h3>
+  <div class="bl"><span>Time of day</span><span id="lpHour"></span></div><input type="range" id="lpTime" min="0" max="23.9" step="0.1">
+  <div class="bl" style="margin-top:8px"><span>Brightness</span><span id="lpBV"></span></div><input type="range" id="lpBright" min="0.3" max="2" step="0.05" value="1">
+  <div class="bl" style="margin-top:8px"><span>Light style</span></div><div class="row" id="styles"></div>
+  <div class="row"><button id="lpTorch">Torch (T)</button><button id="lpClose">Close (L)</button></div>
+</div>
+<div id="stick"><i></i></div>
+<div id="touch"><button data-k="e">Use</button><button data-k="jump">Jump</button><button data-k="atk">Attack</button><button data-k="v">View</button><button data-k="run">Run</button><button data-k="l">Light</button></div>
+<div id="panel"><div class="ph"><h3 id="pTitle" style="font-size:20px"></h3><button id="pClose">Close</button></div><div id="pHead" class="small"></div><div id="pRows"></div></div>
+<div id="target"></div>
+<button id="medBtn" style="display:none;position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;border:1px solid rgba(160,200,255,.6);background:rgba(20,30,60,.78);color:#dfeeff;font:600 15px system-ui;box-shadow:0 0 18px rgba(110,170,255,.45)">Meditate</button>
+<div id="fade"></div>
+
+<script src="game.js"></script>
+</body>
+</html>
