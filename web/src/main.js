@@ -2829,7 +2829,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateSkyMarks(); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
+  updateSkyMarks(); SFX.tick(dt); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
   for (const v of VGROUPS) v.g.visible = Math.abs(pos.x) < 350 && Math.hypot(pos.x - v.x, pos.z - v.z) < v.r + 260;
   for (const o of SAILS) { if (o.userData.float !== undefined) o.position.y += Math.sin(t * 1.3 + o.userData.float) * .004; else o.rotation.z -= dt * .6; } updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
@@ -2847,7 +2847,7 @@ function update(dt, t) {
     else { foxAct(f, 'idle'); if (d < aggro) f.g.rotation.y = Math.atan2(to.x, to.z); }
     f.g.position.y = groundY(f.g.position.x, f.g.position.z) + (f.flash > 0 ? .1 : 0); if (f.flash > 0) f.flash -= dt;
     // a fox attack you can see: it crouches, then springs at you with its claws out; you can step away before it lands
-    f.cd -= dt; if (d < 1.9 && f.cd <= 0 && f.fear <= 0 && !f.pounce && !anyOverlay()) { f.cd = 1.6; f.pounce = .7; f.bit = false; }
+    f.cd -= dt; if (d < 1.9 && f.cd <= 0 && f.fear <= 0 && !f.pounce && !anyOverlay()) { f.cd = 1.6; f.pounce = .7; f.bit = false; SFX.growl(f.g.position); }
     if (f.pounce > 0) { f.pounce = Math.max(0, f.pounce - dt); const p = 1 - f.pounce / .7; f.g.rotation.y = Math.atan2(to.x, to.z);
       if (p < .4) { const c = Math.sin(p / .4 * Math.PI / 2); f.m.position.set(0, -.08 * c, -.12 * c); f.m.rotation.x = -.18 * c; }
       else { const q = (p - .4) / .6, arc = Math.sin(q * Math.PI); f.m.position.set(0, .45 * arc, Math.min(d - .5, 1.1) * arc); f.m.rotation.x = .35 * arc - .18 * (1 - q) * (q < .2 ? 1 : 0);
@@ -3008,7 +3008,7 @@ DOORS.forEach((D, i) => { if (interactables.some(it => Math.hypot(it.pos.x - D.x
   H.room = HOME_ROOMS[Math.min(4, H.style)]; GHOMES.push(H);
   hint(new THREE.Vector3(D.x, 0, D.z), 1.7, () => H.mine() ? (L.home === id ? 'Open the door: go into your family\'s house' : `Unlock the door (you have the key)`) : 'Knock on the door', () => {
     if (H.mine()) { swingDoor(D, 2); enterHome(H, false); return; }
-    const night = L.hour >= 22 || L.hour < 6;
+    SFX.knock(); const night = L.hour >= 22 || L.hour < 6;
     if (night || rnd() < .3) { toast(night ? 'You knock. No answer: everyone inside is asleep. The door is locked.' : 'You knock. Nobody answers. The door is locked.'); return; }
     swingDoor(D, 2.5); if (rnd() < .45) { toast(KNOCK_IN[Math.floor(rnd() * KNOCK_IN.length)]); setTimeout(() => enterHome(H, true), 900); } else toast(KNOCK_NO[Math.floor(rnd() * KNOCK_NO.length)]); }); });
 function enterHome(H, guest) { if (riding) dismount(); H.guest = guest; curHome = H; L.inside = H.id; const R = H.room; fadeTo(() => { setPose('stand'); pos.set(R.x + 3.5, 0, R.z + R.d / 2 - 1.3); vel.set(0, 0, 0); yaw = Math.PI; banner(H.mine() && L.home === H.id ? 'Your family\'s house' : H.label[0].toUpperCase() + H.label.slice(1)); }); }
@@ -3071,3 +3071,84 @@ window.__game = { GHOMES, enterHome, familyHome, get curHome() { return curHome;
     for (const [id, name] of [...PARTS].reverse()) { const r = rectOf(id); if (r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { sel = id; $('editSel').textContent = name + ' selected: drag it, or make it bigger or smaller.'; const o = cur(id); drag = { id, dx: e.clientX - o.x * innerWidth, dy: e.clientY - o.y * innerHeight }; $('editLayer').setPointerCapture(e.pointerId); draw(); return; } } });
   $('editLayer').addEventListener('pointermove', e => { if (!drag) return; const o = cur(drag.id), r = rectOf(drag.id); o.x = Math.max(0, Math.min(innerWidth - r.width, e.clientX - drag.dx)) / innerWidth; o.y = Math.max(0, Math.min(innerHeight - r.height, e.clientY - drag.dy)) / innerHeight; apply(false); draw(); });
   const up = () => { if (drag) { drag = null; save(); } }; $('editLayer').addEventListener('pointerup', up); $('editLayer').addEventListener('pointercancel', up); }
+
+// ================= SOUND =================
+// Every sound is made live by the Web Audio API (synthesised, no recordings), so there is nothing to download or license.
+// Music: a calm generative tune on a plucked zither-like voice over a soft drone (pentatonic, like cultivation dramas). Ambience: wind, birds by day, crickets by night.
+const SFX = (() => {
+  let ac = null, master, mus, fx, amb, noiseBuf, windG, cricketT = 0, birdT = 2, noteT = 1, stepAcc = 0, last = null, droneOn = false;
+  const vol = { music: +(localStorage.getItem('ninefold.vMusic') ?? .5), fx: +(localStorage.getItem('ninefold.vFx') ?? .8) };
+  function init() { if (ac) { if (ac.state !== 'running') ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = new AC();
+    master = ac.createGain(); master.gain.value = .9; master.connect(ac.destination);
+    mus = ac.createGain(); mus.gain.value = vol.music * .55; mus.connect(master); fx = ac.createGain(); fx.gain.value = vol.fx; fx.connect(master); amb = ac.createGain(); amb.gain.value = vol.fx * .6; amb.connect(master);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // a soft echo for the music
+    const dl = ac.createDelay(1), fb = ac.createGain(); dl.delayTime.value = .42; fb.gain.value = .32; mus.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(master); mus.echo = dl;
+    // wind bed
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; windG = ac.createGain(); windG.gain.value = .05; n.connect(lp); lp.connect(windG); windG.connect(amb); n.start(); }
+  ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, init, { capture: true, passive: true }));
+  const now = () => ac.currentTime;
+  function env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
+  function tone(type, f0, f1, dur, peak, out = fx, t = now(), a = .005) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur); env(g, t, a, peak, dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + a + dur + .05); return o; }
+  function noise(dur, peak, ftype, f0, f1, q = 1, out = fx, t = now(), a = .004) { if (!ac) return; const n = ac.createBufferSource(); n.buffer = noiseBuf; n.playbackRate.value = .8 + Math.random() * .4; const f = ac.createBiquadFilter(); f.type = ftype; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ac.createGain(); env(g, t, a, peak, dur); n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random()); n.stop(t + a + dur + .05); }
+  const near = p => !p ? 1 : Math.max(0, 1 - Math.hypot(p.x - pos.x, p.z - pos.z) / 25);
+  // plucked string (Karplus-like: short bright attack, fast decay) for the music
+  function pluck(f, t, v = .12) { tone('triangle', f, 0, 1.6, v, mus, t, .004); tone('sine', f * 2, 0, .6, v * .35, mus, t, .003); }
+  const SCALE = [146.8, 174.6, 196, 220, 261.6, 293.7, 349.2, 392, 440, 523.3]; // D minor pentatonic
+  let phrase = [], pi = 0;
+  function music(dt) { if (!droneOn) { droneOn = true; for (const f of [73.4, 110]) { const o = ac.createOscillator(), g = ac.createGain(), lf = ac.createOscillator(), lg = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.value = .035; lf.frequency.value = .07 + Math.random() * .05; lg.gain.value = .02; lf.connect(lg); lg.connect(g.gain); o.connect(g); g.connect(mus); o.start(); lf.start(); } }
+    noteT -= dt; if (noteT > 0) return;
+    if (pi >= phrase.length) { let k = 3 + Math.floor(Math.random() * 4); phrase = Array.from({ length: 4 + Math.floor(Math.random() * 4) }, () => { k = Math.max(0, Math.min(SCALE.length - 1, k + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)])); return SCALE[k]; }); pi = 0; noteT = 2.5 + Math.random() * 3; return; }
+    pluck(phrase[pi++], now()); noteT = [.45, .45, .9, .3][Math.floor(Math.random() * 4)]; }
+  function ambience(dt) { const inside = Math.abs(pos.x) > 350, night = L && (L.hour < 5.5 || L.hour > 20.5);
+    windG.gain.setTargetAtTime(inside ? .008 : .05, now(), .5);
+    if (inside) return;
+    if (!night) { birdT -= dt; if (birdT <= 0) { birdT = 1.5 + Math.random() * 5; const t = now(), f = 2200 + Math.random() * 1800, n = 2 + Math.floor(Math.random() * 4);
+        for (let i = 0; i < n; i++) tone('sine', f * (1 + Math.random() * .2), f * (1.25 + Math.random() * .3), .09, .03, amb, t + i * .13); } }
+    else { cricketT -= dt; if (cricketT <= 0) { cricketT = .6 + Math.random() * .9; const t = now(); for (let i = 0; i < 3; i++) tone('sine', 4300 + Math.random() * 200, 0, .03, .012, amb, t + i * .05); } } }
+  function steps(dt) { if (!last) { last = pos.clone(); return; } const d = Math.hypot(pos.x - last.x, pos.z - last.z); last.copy(pos); if (d > 2 || phase !== 'play') return;
+    const ground = Math.abs(pos.y - groundY(pos.x, pos.z)) < .25 || pos.x < -350 || pos.x > 350; if (!ground && !riding) return;
+    stepAcc += d; const stride = riding ? 1.1 : .62 * Math.max(.6, heightOf(L) / 1.75); if (stepAcc < stride) return; stepAcc = 0;
+    if (riding) { noise(.06, .25, 'bandpass', 600, 300, 2); tone('sine', 140, 80, .08, .15); return; }
+    const indoor = Math.abs(pos.x) > 350, town = VILLAGES.some(V => Math.hypot(pos.x - V.x, pos.z - V.z) < V.r * .7);
+    if (indoor) { tone('sine', 180, 120, .06, .1); noise(.04, .06, 'bandpass', 900, 0, 3); }
+    else if (town) { noise(.05, .12, 'bandpass', 1500 + Math.random() * 400, 700, 2.5); }
+    else noise(.09, .09, 'lowpass', 2400, 600, .7); }
+  return {
+    get on() { return !!ac; }, vol,
+    setVol(k, v) { vol[k] = v; localStorage.setItem(k === 'music' ? 'ninefold.vMusic' : 'ninefold.vFx', v); if (!ac) return; if (k === 'music') mus.gain.value = v * .55; else { fx.gain.value = v; amb.gain.value = v * .6; } },
+    tick(dt) { if (!ac || ac.state !== 'running') return; music(dt); ambience(dt); steps(dt); },
+    swing(kind) { if (!ac) return; if (kind === 'sword') { noise(.22, .35, 'bandpass', 900, 3200, 4); tone('sine', 1800, 900, .15, .02); } else if (kind === 'spear') noise(.18, .3, 'bandpass', 600, 1800, 3); else noise(.12, .22, 'bandpass', 500, 1200, 1.5); },
+    spell(el, size = 1) { if (!ac) return; const f = 300 + (el % 7) * 40; tone('sawtooth', f, f * 2.5, .35, .05 * size); tone('sine', f * 2, f * 4, .5, .07); noise(.4, .12 * size, 'bandpass', 800, 4000, 5); },
+    arrow() { if (!ac) return; tone('triangle', 220, 110, .12, .2); noise(.25, .12, 'highpass', 3000, 6000, 1); },
+    hit(big) { if (!ac) return; tone('sine', 160, 50, .18, .5); noise(.1, .35, 'lowpass', 1800, 300, 1); if (big) tone('square', 90, 40, .25, .08); },
+    hurt() { if (!ac) return; tone('sine', 220, 90, .2, .3); noise(.15, .25, 'bandpass', 1200, 400, 2); },
+    claw() { if (!ac) return; const t = now(); for (let i = 0; i < 3; i++) noise(.07, .3, 'highpass', 2500, 5000, 1, fx, t + i * .06); },
+    growl(p) { if (!ac) return; const v = near(p); if (v <= 0) return; const t = now(), o = ac.createOscillator(), g = ac.createGain(), lf = ac.createOscillator(), lg = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = 85; lf.frequency.value = 28; lg.gain.value = 18; lf.connect(lg); lg.connect(o.frequency);
+      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; env(g, t, .05, .18 * v, .5); o.connect(f); f.connect(g); g.connect(fx); o.start(t); lf.start(t); o.stop(t + .6); lf.stop(t + .6); },
+    chop() { if (!ac) return; tone('sine', 260, 120, .1, .35); noise(.08, .3, 'bandpass', 1400, 600, 2); },
+    fall() { if (!ac) return; const t = now(); noise(1.4, .25, 'lowpass', 900, 120, 1, fx, t, .4); for (let i = 0; i < 6; i++) tone('triangle', 300 + Math.random() * 300, 120, .08, .12, fx, t + .1 + i * .12); tone('sine', 70, 30, .6, .5, fx, t + 1.2); },
+    door(p) { if (!ac) return; const v = near(p); if (v <= .05) return; tone('sawtooth', 180, 120, .5, .03 * v, fx, now(), .05); noise(.4, .05 * v, 'bandpass', 700, 500, 8); },
+    knock() { if (!ac) return; const t = now(); for (let i = 0; i < 3; i++) { tone('sine', 140, 90, .07, .35, fx, t + i * .22); noise(.04, .2, 'bandpass', 900, 0, 3, fx, t + i * .22); } },
+    level() { if (!ac) return; const t = now(); [523.3, 659.3, 784, 1046.5].forEach((f, i) => { tone('triangle', f, 0, .8, .14, fx, t + i * .1); tone('sine', f * 2, 0, .5, .05, fx, t + i * .1); }); },
+    sleep() { if (!ac) return; const t = now(); [392, 329.6, 261.6].forEach((f, i) => tone('sine', f, 0, 1.2, .1, fx, t + i * .35, .1)); },
+    jump() { if (!ac) return; noise(.08, .1, 'lowpass', 1200, 400, 1); },
+    click() { if (!ac) return; tone('sine', 900, 600, .04, .08); },
+  };
+})();
+// hook the sounds onto what already happens in the game
+{ const _attack = attack; attack = function () { const before = atkCd; _attack(); if (atkCd > before && swing >= .29 && L) { const W = WEAPONS[L.weapon], C = CLASSES[L.cls]; if (!C.magic && !(W && W.kind === 'bow')) SFX.swing(W ? W.kind : 'fist'); } };
+  const _cast = castBolt; castBolt = function (t, d, a, arrow) { if (arrow) SFX.arrow(); else SFX.spell(L.elem >= 0 ? L.elem : 3, Math.min(2, .7 + L.level * .04)); return _cast(t, d, a, arrow); };
+  const _hit = hitEnemy; hitEnemy = function (e, d) { SFX.hit(d > 40); return _hit(e, d); };
+  const _dmg = damage; damage = function (n, src) { if (phase === 'play') SFX.hurt(); return _dmg(n, src); };
+  const _claws = claws; claws = function () { SFX.claw(); return _claws(); };
+  const _tree = damageTree; damageTree = function (c, d, dir, at) { const r = _tree(c, d, dir, at); if (c.off) SFX.fall(); else SFX.chop(); return r; };
+  const _door = swingDoor; swingDoor = function (D, secs) { if (D && D.t <= 0) SFX.door(D); return _door(D, secs); };
+  const _sleep = sleep; sleep = function () { SFX.sleep(); return _sleep(); };
+  const _jump = jump; jump = function () { if (pose === 'stand') SFX.jump(); return _jump(); };
+  const _xp = gainXp; gainXp = function (n, why) { const lv = L && L.level; const r = _xp(n, why); if (L && L.level > lv) SFX.level(); return r; };
+  const _toast = toast; toast = function (m) { return _toast(m); };
+  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.screen button, #panel button, #dialog button, #topbtn button')) SFX.click(); }, true);
+  const mv = $('vMusic'), fv = $('vFx'); mv.value = SFX.vol.music; fv.value = SFX.vol.fx; mv.oninput = () => SFX.setVol('music', +mv.value); fv.oninput = () => SFX.setVol('fx', +fv.value); }
