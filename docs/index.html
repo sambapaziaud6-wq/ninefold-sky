@@ -96,7 +96,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
  #hud{width:190px!important;font-size:10px!important;padding:6px 8px!important;top:6px!important;left:6px!important;max-height:calc(100vh - 150px)}#hud b{font-size:11px}
  #stick{bottom:14px!important;left:14px!important;width:104px!important;height:104px!important}#stick i{left:32px!important;top:32px!important}
  #touch{bottom:12px!important;right:10px!important}
- #acts{right:205px!important;bottom:14px!important;flex-direction:column-reverse;max-height:60vh}
+ #acts{right:calc(max(10px,env(safe-area-inset-right)) + 210px)!important;bottom:14px!important;flex-direction:column-reverse;max-height:60vh}
  #qtrack{left:50%;right:auto;top:6px;transform:translateX(-50%);width:min(300px,40vw)}
  #toasts{bottom:auto!important;top:70px}
  #target{top:6px;bottom:auto;left:auto;right:150px;transform:none;width:24vw}
@@ -190,6 +190,6 @@ canvas{touch-action:none}
 <button id="medBtn" style="display:none;position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;border:1px solid rgba(160,200,255,.6);background:rgba(20,30,60,.78);color:#dfeeff;font:600 15px system-ui;box-shadow:0 0 18px rgba(110,170,255,.45)">Meditate</button>
 <div id="fade"></div>
 
-<script src="game.js?v=e712b54a"></script>
+<script src="game.js?v=f76232ff"></script>
 </body>
 </html>

@@ -567,7 +567,11 @@ let door, doorOpen = false, doorCol, bedSpot, chairSpot;
 // ================= OTHER BUILDINGS =================
 // ---- doors: every front door is on a hinge and swings open when someone (you or a villager) goes through it ----
 let HP = null; // when set, new houses go into this group (so far-away towns can be hidden)
-const DOORS = [], DOORWAY_MAT = new THREE.MeshBasicMaterial({ color: 0x0a0604 });
+const DOORS = [], DOORWAY_MAT = new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#3a2414'); gr.addColorStop(.62, '#6a4424'); gr.addColorStop(.63, '#4a2e18'); gr.addColorStop(1, '#2a180c'); g.fillStyle = gr; g.fillRect(0, 0, 128, 256);
+  const lg = g.createRadialGradient(64, 90, 4, 64, 90, 90); lg.addColorStop(0, 'rgba(255,200,120,.55)'); lg.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = lg; g.fillRect(0, 0, 128, 256);
+  g.fillStyle = '#2a1a0e'; g.fillRect(18, 150, 70, 8); g.fillRect(24, 158, 6, 40); g.fillRect(76, 158, 6, 40); g.fillStyle = '#7a5a3a'; g.fillRect(90, 60, 26, 90); g.fillStyle = '#c8a070'; for (let i = 0; i < 4; i++) g.fillRect(92, 66 + i * 21, 22, 3);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() });
 function addDoor(hinge, x, z, front, ry) { const o = front + 1.1; const D = { hinge, x: x + Math.sin(ry) * o, z: z + Math.cos(ry) * o, t: 0 }; DOORS.push(D); return D; }
 const doorNear = (x, z, r = 2.5) => { let b = null, bd = r; for (const D of DOORS) { const d = Math.hypot(D.x - x, D.z - z); if (d < bd) { b = D; bd = d; } } return b; };
 function swingDoor(D, secs = 2.2) { if (D) D.t = Math.max(D.t, secs); }
@@ -2242,7 +2246,7 @@ rulesBoard(VILLAGES[3], VILLAGES[3].x - 3, VILLAGES[3].z + VILLAGES[3].r - 2, 0)
 for (const [id, dx, dz, ry] of [['redbarrow', 14, 22, Math.PI * .75], ['thornfield', -19.5, -3, -Math.PI / 2], ['ferncross', -3, 19, 0], ['stonebridge', -4, 25, 0], ['varenhold', -11, 76, 0], ['silverbough', 44, 49, Math.PI * .25], ['cloudstep', 4, -23, Math.PI]]) { const V = vById(id); rulesBoard(V, V.x + dx, V.z + dz, ry); }
 // family homes for those born outside Willowmere: sleep there, and that is where a new life begins
 const BIRTH = { lanternleaf: [-12, 3.4, 'your bed in your family\'s lodge'], ashmane: [12, 2, 'your family\'s tent'], deepforge: [4, -12, 'your family\'s stone house'], brookhollow: [-8, 7.5, 'your family\'s farmhouse'], ...NEW_BIRTH };
-for (const V of VILLAGES) { const b = BIRTH[V.id]; hint(new THREE.Vector3(V.x + b[0], 0, V.z + b[1]), 1.8, () => L && L.fate && L.fate.village === V.name ? `E: Sleep in ${b[2]}` : '', () => { if (L.fate && L.fate.village === V.name) sleep(); }); }
+for (const V of VILLAGES) { const b = BIRTH[V.id]; if (/house$/.test(b[2]) && NEW_BIRTH[V.id]) continue; hint(new THREE.Vector3(V.x + b[0], 0, V.z + b[1]), 1.8, () => L && L.fate && L.fate.village === V.name ? `E: Sleep in ${b[2]}` : '', () => { if (L.fate && L.fate.village === V.name) sleep(); }); }
 // your family home: a bed inside the elf lodge, and a glowing "Home" mark over the door of the house you were born in
 { const V = VILLAGES[0], bx = V.x - 12.9, bz = V.z + 3.3, by = groundY(V.x - 12, V.z + 4) + .35;
   mesh(rbox(.95, .3, 1.9, .05), MAT.darkwood, bx, by + .2, bz); mesh(rbox(.85, .16, 1.75, .06), MAT.cloth(0xe8e0d0), bx, by + .42, bz); mesh(rbox(.6, .12, .32, .05), MAT.cloth(0xf4f0e8), bx, by + .55, bz - .65); mesh(rbox(.87, .06, 1.1, .03), MAT.cloth(0x4a7a5a), bx, by + .52, bz + .3);
@@ -2655,8 +2659,8 @@ async function begin(life, restore) {
   show('loading'); $('loadMsg').textContent = 'Preparing your body…';
   await buildPlayerBody();
   phase = 'play'; player.visible = true;
-  if (restore && L.px !== undefined) { pos.set(L.px, L.py || 0, L.pz); yaw = L.yaw ?? Math.PI; }
-  else { const b = birthSpot(L); if (b) { pos.copy(b); yaw = 0; } else { pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); yaw = 0; } }
+  if (restore && L.px !== undefined) { pos.set(L.px, L.py || 0, L.pz); yaw = L.yaw ?? Math.PI; restoreHome(); }
+  else { const F = familyHome(L); if (F) { L.home = F.id; curHome = F; L.inside = F.id; const R = F.room; pos.set(R.x - R.w / 2 + 1.7, 0, R.z - R.d / 2 + 2.8); yaw = Math.PI / 2; } const b = F ? null : birthSpot(L); if (b) { pos.copy(b); yaw = 0; } else if (!F) { pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); yaw = 0; } }
   riding = false; setPose('stand'); hideScreens(); drawCottageSign(); placeHorse(); refreshNodes(); refreshForage(); if (pos.x > 350) syncWarren();
   ['hud', 'keys'].forEach(i => $(i).style.display = 'block');
   if (isTouch) { $('stick').style.display = 'block'; $('touch').style.display = 'grid'; $('keys').style.display = 'none'; }
@@ -2948,11 +2952,71 @@ async function start() {
   if (saved) await begin(saved, true); else { phase = 'create'; show('create'); }
 }
 frame(); start();
-// every front door in every village has a button: knock, and the family inside answers (their homes are private; only Willowmere's houses can be entered with a key for now)
-const KNOCK = ["A voice calls: 'Who is it? This is a family home. Come back when you are invited.'", "The door opens a crack. 'Good day, traveller. Nothing to see here.' It closes again.", "Footsteps, then: 'We are not buying anything!'", "A child peeks out, giggles, and shuts the door.", "An old voice: 'If you seek the chief, try the big house in the middle of the village.'"];
-for (const D of DOORS) { if (interactables.some(it => Math.hypot(it.pos.x - D.x, it.pos.z - D.z) < 1.6)) continue;
-  hint(new THREE.Vector3(D.x, 0, D.z), 1.7, () => 'Knock on the door', () => { if (L.hour >= 22 || L.hour < 6) { toast('No answer. Everyone inside is asleep.'); return; } swingDoor(D, 3); toast(KNOCK[Math.floor(Math.random() * KNOCK.length)]); }); }
-window.__game = { updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+// ---- every house in every village is a real home: a kitchen and living room, a bedroom with beds, a wardrobe and a chest ----
+// Five styles, one per people (human, elf, beastkin, dwarf, spiritborn); each house uses the style of its village.
+const KNOCK_IN = ["'Oh, a visitor! Come in, come in, mind the step.'", "'Come in out of the wind. Sit, warm yourself by the fire.'", "'You look tired, traveller. Come in for a moment.'"];
+const KNOCK_NO = ["The door opens a crack. 'Good day. We are busy, sorry.' It closes again.", "A voice: 'Who is it? We do not let strangers in.'", "A child peeks out, giggles, and shuts the door.", "'If you seek the chief, try the big house in the middle of the village.' The door closes."];
+const FAMILY = ['Ashford', 'Brightwater', 'Fenn', 'Holt', 'Marsh', 'Reed', 'Stone', 'Thatcher', 'Miller', 'Cooper', 'Weaver', 'Hale'];
+const HOME_STYLE = [
+  { wall: () => MAT.plaster, floor: MAT.floor, beam: MAT.darkwood, quilt: 0x8a3a3a },
+  { wall: () => std({ map: repTex(TEX.wood, 3, 1), color: 0xc8d8b0 }), floor: MAT.floor, beam: std({ color: 0x5a7a4a }), quilt: 0x4a7a5a },
+  { wall: () => std({ map: TEX.linen, color: 0xa07850, roughness: 1 }), floor: std({ map: repTex(TEX.wood, 2, 2), color: 0x8a6a4a }), beam: MAT.darkwood, quilt: 0x8a5a2a },
+  { wall: () => std({ map: repTex(TEX.stone, 4, 1), color: 0xb0a898 }), floor: std({ map: repTex(TEX.stone, 4, 4), color: 0x9a9088 }), beam: MAT.iron, quilt: 0x6a4a8a },
+  { wall: () => std({ color: 0xf2ecdc, roughness: .9 }), floor: std({ map: repTex(TEX.wood, 3, 3), color: 0xd8c8a0 }), beam: MAT.darkwood, quilt: 0x3a6a8a }];
+let curHome = null;
+const HOME_ROOMS = HOME_STYLE.map((S, k) => {
+  const R = { x: -400, z: 320 + k * 40, w: 12, d: 9, h: 3, house: null, style: k }; ROOMS.push(R); const WX = R.x, WZ = R.z;
+  const g = new THREE.Group(); g.position.set(R.x, 0, R.z); scene.add(g); const wallM = S.wall();
+  mesh(boxG(R.w, .1, R.d), S.floor, 0, -.05, 0, g, false); mesh(boxG(R.w, .1, R.d), MAT.wood, 0, R.h + .05, 0, g, false);
+  for (const [w, x, z, ry] of [[R.w, 0, -R.d / 2, 0], [R.w, 0, R.d / 2, 0], [R.d, -R.w / 2, 0, Math.PI / 2], [R.d, R.w / 2, 0, Math.PI / 2]]) mesh(worldUV(boxG(w, R.h, .2), .5), wallM, x, R.h / 2, z, g).rotation.y = ry;
+  for (let q = -5; q <= 5; q += 1.25) mesh(boxG(.14, .14, R.d - .2), S.beam, q, R.h - .08, 0, g, false);
+  // the wall between the living room (front) and the bedroom (back), with an open doorway on the right
+  const pz = -.8; mesh(worldUV(boxG(8.4, R.h, .16), .5), wallM, -1.8, R.h / 2, pz, g); mesh(worldUV(boxG(1.8, R.h, .16), .5), wallM, 5.1, R.h / 2, pz, g); mesh(boxG(1.4, .6, .16), wallM, 3.5, R.h - .3, pz, g);
+  addCol(WX - 1.8, WZ + pz, 8.4, .2, 3); addCol(WX + 5.1, WZ + pz, 1.8, .2, 3);
+  // windows that glow with daylight
+  for (const [x, z, ry] of [[-R.w / 2 + .11, 1.8, Math.PI / 2], [R.w / 2 - .11, 1.8, Math.PI / 2], [-2, -R.d / 2 + .11, 0], [3, -R.d / 2 + .11, 0]]) { const p = mesh(boxG(1.1, 1, .06), std({ color: 0xbfd8ff, emissive: 0xfff0c8, emissiveIntensity: .9 }), x, 1.7, z, g, false); p.rotation.y = ry; }
+  // living room: the hearth with a fire, a cooking pot, the family table and stools, a shelf of dishes, barrels, a rug
+  mesh(worldUV(boxG(2.2, 1.6, .9), .6), std({ map: repTex(TEX.stone, 1, 1), color: 0x8a8078 }), -R.w / 2 + 1.2, .8, 2.2, g).rotation.y = Math.PI / 2; mesh(boxG(.3, 1.4, .5), std({ map: repTex(TEX.stone, 1, 1), color: 0x7a7068 }), -R.w / 2 + .3, 2.3, 2.2, g);
+  const fire = mesh(new THREE.ConeGeometry(.28, .55, 8), new THREE.MeshBasicMaterial({ color: 0xff8a2a }), -R.w / 2 + 1.25, .5, 2.2, g, false); fire.userData.fire = true; SAILS.push(fire); fire.userData.float = 0;
+  mesh(new THREE.SphereGeometry(.26, 12, 8, 0, 6.3, 0, 1.9), MAT.iron, -R.w / 2 + 1.25, 1.0, 2.2, g); addCol(WX - R.w / 2 + 1.2, WZ + 2.2, 1.2, 2.4, 1.6);
+  furnTable(g, -1.2, 2, 1.8, 1); addCol(WX - 1.2, WZ + 2, 1.8, 1, .8); for (const [x, z] of [[-2.4, 2], [0, 2], [-1.6, 3], [-.8, 3], [-1.6, 1], [-.8, 1]]) mesh(new THREE.CylinderGeometry(.18, .2, .45, 10), MAT.wood, x, .22, z, g);
+  for (const [x, z] of [[-1.6, 2.1], [-.8, 1.9]]) { mesh(new THREE.CylinderGeometry(.13, .1, .04, 14), std({ color: 0xe8e0d0 }), x, .83, z, g); mesh(new THREE.SphereGeometry(.05, 8, 6), std({ color: 0xc08040 }), x, .86, z, g); }
+  furnShelf(g, 1.5, R.d / 2 - .3, Math.PI, true); addCol(WX + 1.5, WZ + R.d / 2 - .3, 1.4, .4, 2);
+  for (const [x, z] of [[R.w / 2 - .6, 3.6], [R.w / 2 - .6, 2.9]]) { mesh(new THREE.CylinderGeometry(.32, .3, .8, 14), MAT.wood, x, .4, z, g); addCol(WX + x, WZ + z, .6, .6, .8); }
+  const rug = mesh(new THREE.CircleGeometry(1.4, 28), MAT.cloth(S.quilt), -1.2, .01, 2, g, false); rug.rotation.x = -Math.PI / 2; rug.scale.y = .7;
+  // bedroom: the parents' bed, a child's bed, a wardrobe, a chest, a little table with a candle
+  furnBed(g, -R.w / 2 + 1, -R.d / 2 + 1.25); addCol(WX - R.w / 2 + 1, WZ - R.d / 2 + 1.25, 1.1, 2.1, .55);
+  furnBed(g, -R.w / 2 + 2.4, -R.d / 2 + 1.25); addCol(WX - R.w / 2 + 2.4, WZ - R.d / 2 + 1.25, 1.1, 2.1, .55);
+  const kid = furnBed(g, 1.2, -R.d / 2 + 1.1); kid.scale.set(.8, .9, .75); addCol(WX + 1.2, WZ - R.d / 2 + 1.1, .9, 1.6, .5);
+  const wd = new THREE.Group(); wd.position.set(R.w / 2 - .4, 0, -2.6); wd.rotation.y = -Math.PI / 2; g.add(wd); mesh(rbox(1.2, 2.1, .6, .03), MAT.darkwood, 0, 1.05, 0, wd); for (const sx of [-1, 1]) mesh(rbox(.54, 1.8, .04, .02), MAT.wood, sx * .29, 1.1, .31, wd); addCol(WX + R.w / 2 - .4, WZ - 2.6, .6, 1.2, 2.2);
+  mesh(rbox(1, .55, .6, .03), MAT.wood, 3.2, .28, -R.d / 2 + .45, g); for (const x of [-.3, .3]) mesh(boxG(.05, .57, .62), MAT.iron, 3.2 + x, .28, -R.d / 2 + .45, g); addCol(WX + 3.2, WZ - R.d / 2 + .45, 1, .6, .6);
+  mesh(rbox(.5, .6, .4, .02), MAT.wood, -R.w / 2 + 1.7, .3, -R.d / 2 + .3, g); mesh(new THREE.CylinderGeometry(.03, .03, .14, 8), std({ color: 0xf4ecd8, emissive: 0xffc060, emissiveIntensity: .8 }), -R.w / 2 + 1.7, .67, -R.d / 2 + .3, g, false);
+  // what you can do here
+  hint(new THREE.Vector3(WX - R.w / 2 + 1.7, 0, WZ - R.d / 2 + 2.6), 1.5, () => curHome && curHome.mine() ? 'Sleep in your bed' : 'Lie down on the bed (not yours)', () => { if (curHome && curHome.mine()) sleep(); else toast('This family would not like a stranger sleeping in their bed.'); });
+  hint(new THREE.Vector3(WX + R.w / 2 - 1.2, 0, WZ - 2.6), 1.4, () => curHome && curHome.mine() ? 'Open your wardrobe' : '', () => openCloset());
+  hint(new THREE.Vector3(WX + 3.2, 0, WZ - R.d / 2 + 1.3), 1.3, () => curHome && curHome.mine() ? 'Open the family chest' : 'Open the chest (stealing)', () => { if (curHome && curHome.mine()) { toast('Spare clothes, a few coins your parents saved, and old toys.'); } else { const n = 3 + Math.floor(rnd() * 12); L.coins += n; toast(`You take ${n} coins from the chest.`); practice('stealth', 2); } });
+  hint(new THREE.Vector3(WX - 1.2, 0, WZ + 3.1), 1.4, () => 'Sit at the table and eat', () => { if (!curHome || (!curHome.mine() && !curHome.guest)) { toast('Nobody offered you food here.'); return; } L.hp = Math.min(maxHp(L), L.hp + 25); L.energy = Math.min(100, L.energy + 30); toast(curHome.mine() ? 'You eat a warm bowl of stew from the pot. (+health, +energy)' : 'Your hosts share their bread and stew with you. (+health, +energy)'); });
+  hint(new THREE.Vector3(WX - R.w / 2 + 2.2, 0, WZ + 2.2), 1.3, () => 'Warm your hands at the fire', () => { L.energy = Math.min(100, L.energy + 10); toast('The fire crackles. You feel warm and rested.'); });
+  hint(new THREE.Vector3(WX, 0, WZ + R.d / 2 - .6), 1.4, () => 'Go outside', () => { const H = curHome; if (!H) { fadeTo(() => { pos.set(VILLAGES[0].x, 0, VILLAGES[0].z); }); return; } leaveRoom(H); curHome = null; L.inside = null; });
+  return R; });
+// every door that has no other use becomes a home
+const GHOMES = [];
+DOORS.forEach((D, i) => { if (interactables.some(it => Math.hypot(it.pos.x - D.x, it.pos.z - D.z) < 1.6)) return;
+  let V = null, bd = 1e9; for (const v of VILLAGES) { const d = Math.hypot(v.x - D.x, v.z - D.z); if (d < bd) { bd = d; V = v; } }
+  const id = 'g' + i, H = { id, gen: true, V, door: [D.x, D.z], out: [D.x, D.z], D, label: `the ${FAMILY[i % FAMILY.length]} family's house`, style: V ? V.race : 0, guest: false,
+    mine() { return L && (L.home === id || L.keys.includes(id)); } };
+  H.room = HOME_ROOMS[Math.min(4, H.style)]; GHOMES.push(H);
+  hint(new THREE.Vector3(D.x, 0, D.z), 1.7, () => H.mine() ? (L.home === id ? 'Open the door: go into your family\'s house' : `Unlock the door (you have the key)`) : 'Knock on the door', () => {
+    if (H.mine()) { swingDoor(D, 2); enterHome(H, false); return; }
+    const night = L.hour >= 22 || L.hour < 6;
+    if (night || rnd() < .3) { toast(night ? 'You knock. No answer: everyone inside is asleep. The door is locked.' : 'You knock. Nobody answers. The door is locked.'); return; }
+    swingDoor(D, 2.5); if (rnd() < .45) { toast(KNOCK_IN[Math.floor(rnd() * KNOCK_IN.length)]); setTimeout(() => enterHome(H, true), 900); } else toast(KNOCK_NO[Math.floor(rnd() * KNOCK_NO.length)]); }); });
+function enterHome(H, guest) { if (riding) dismount(); H.guest = guest; curHome = H; L.inside = H.id; const R = H.room; fadeTo(() => { setPose('stand'); pos.set(R.x + 3.5, 0, R.z + R.d / 2 - 1.3); vel.set(0, 0, 0); yaw = Math.PI; banner(H.mine() && L.home === H.id ? 'Your family\'s house' : H.label[0].toUpperCase() + H.label.slice(1)); }); }
+// your family's home: the house nearest where you were born; you begin your life inside it
+function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name === life.fate.village); if (!V || !NEW_BIRTH[V.id]) return null; const b = BIRTH[V.id], x = V.x + b[0], z = V.z + b[1];
+  let best = null, bd = 6; for (const H of GHOMES) { const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } return best; }
+function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
+window.__game = { GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
