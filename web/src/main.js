@@ -97,7 +97,7 @@ const NODE_SPOTS = [
   ['silverfern', -15, 58], ['silverfern', 20, 66], ['silverfern', -30, 78],
 ];
 const PLANT_LOOK = { dewleaf: { leaf: 0x6fbf5a }, moonpetal: { leaf: 0x4f8f6a }, emberroot: { leaf: 0x8a4a2a }, silverfern: { leaf: 0x7aa898 } };
-function fixLife(l) { if (l.look === undefined) l.look = 0; l.outfit ||= 'village'; l.wardrobe ||= ['village']; l.inv ||= {}; l.tools ||= {}; l.skills ||= {}; l.quests ||= []; l.merit ||= 0; l.nodes ||= {}; l.chest ||= {}; l.gear ||= 0; l.liked ||= {}; l.sk ||= {}; l.rel ||= {}; l.keys ||= []; l.held ||= []; l.dead ||= []; l.found ||= {}; l.bounty ||= 0; if (l.weapon === undefined) { l.weapon = STARTER[l.cls]; } l.weapons ||= (l.weapon ? [l.weapon] : []); return l; }
+function fixLife(l) { if (l.look === undefined) l.look = 0; l.outfit ||= 'village'; l.wardrobe ||= ['village']; l.inv ||= {}; l.tools ||= {}; l.skills ||= {}; l.quests ||= []; l.merit ||= 0; l.nodes ||= {}; l.chest ||= {}; l.gear ||= 0; l.liked ||= {}; l.sk ||= {}; l.rel ||= {}; l.keys ||= []; l.held ||= []; l.dead ||= []; l.found ||= {}; l.bounty ||= 0; l.charges ||= []; l.herd ||= [{ name: 'Bramble', sex: 'mare', born: l.age - 8 }, { name: 'Ash', sex: 'stallion', born: l.age - 6 }, { name: 'Pip', sex: 'foal', born: l.age - .4 }, { name: 'Clover', sex: 'mare', born: l.age - 5 }]; if (l.horse === true) l.horse = 'Clover'; if (l.weapon === undefined) { l.weapon = STARTER[l.cls]; } l.weapons ||= (l.weapon ? [l.weapon] : []); return l; }
 const REALMS = [
   { name: 'Mortal Shell', min: 1, max: 9, bonus: 0 },
   { name: 'Awakened Vein', min: 10, max: 19, bonus: 20 },
@@ -452,7 +452,11 @@ let door, doorOpen = false, doorCol, bedSpot, chairSpot;
   const fire = new THREE.PointLight(0xff7a30, 1.5, 7, 2); fire.position.set(H.x - 1, .9, H.z - d / 2 + 1.2); scene.add(fire); lights.candles.push({ l: fire, base: 1.5 });
   const embers = mesh(new THREE.SphereGeometry(.18, 10, 6), new THREE.MeshBasicMaterial({ color: 0xff6a20 }), 0, .3, .25, hearth, false); embers.scale.y = .4;
   const lamp = new THREE.PointLight(0xffc98a, 0, 10, 2); lamp.position.set(H.x, h - .3, H.z); scene.add(lamp); lights.lamp = lamp;
-  addCol(H.x + bx, H.z + bz, 1.6, 2.4, .62);   // bed: you can stand on it
+  addCol(H.x + bx, H.z + bz, 1.6, 2.4, .78);   // bed: jump to climb on
+  addCol(H.x + bx - 1.2, H.z + bz - .9, .55, .55, 9);  // bedside table
+  addCol(H.x + w / 2 - .45, H.z - .2, .7, 1.25, 9);      // wardrobe
+  addCol(H.x - w / 2 + .3, H.z - 2.6, .45, 1.45, 9);     // bookshelf
+  addCol(H.x - 2.4, H.z + .45, .5, .5, .8); addCol(H.x - 3.55, H.z + 1.2, .5, .5, .8); // chairs
   addCol(H.x - 2.4, H.z + 1.2, 1.7, 1.0, .85); addCol(H.x - 1, H.z - d / 2 + .5, 1.8, .8, 1.5);
   addCol(H.x + w / 2 - .45, H.z - .2, .6, 1.2, 2.2); addCol(H.x - w / 2 + .3, H.z - 2.6, .35, 1.4, 2);
   bedSpot = new THREE.Vector3(H.x + bx, .86, H.z + bz + .15);
@@ -574,11 +578,11 @@ const villageLights = [new THREE.PointLight(0xffb060, 0, 26, 1.6), new THREE.Poi
 villageLights[0].position.set(-6, 5, -2); villageLights[1].position.set(8, 5, 6); villageLights.forEach(l => scene.add(l));
 
 // ================= NATURE: pines, grass, flowers, rocks =================
-const treeCam = [];
+const treeCam = []; let LEAF_MAT;
 {
-  const spots = [];
+  const spots = [], broad = [];
   for (let i = 0; i < 520; i++) { const x = rnd() * 240 - 120, z = rnd() * 100 + 34; if (Math.abs(x) < 4.5) continue; if (Math.hypot(x - 70, z - 60) < 25 || Math.hypot(x - WARREN.x, z - WARREN.z) < 8 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.2) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4)) continue; spots.push([x, z, .8 + rnd() * 1.0]); }
-  for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4) || (x > 14 && x < 28 && z > -16 && z < -4)) continue; spots.push([x, z, .7 + rnd() * .7]); }
+  for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4) || (x > 14 && x < 28 && z > -16 && z < -4)) continue; broad.push([x, z, .7 + rnd() * .6]); }
   // canopy: stacked, jagged, drooping cones merged into one pine geometry
   const parts = [];
   for (let j = 0; j < 5; j++) {
@@ -599,6 +603,50 @@ const treeCam = [];
     colliders.push({ x0: x - .35 * k, x1: x + .35 * k, z0: z - .35 * k, z1: z + .35 * k, y1: 20 }); treeCam.push({ x, z, r: 2.6 * k, y0: y + 1.6 * k });
   });
   scene.add(trunks, cones);
+  // Broadleaf trees grown from botany rules (Prusinkiewicz's positional models): a tapering trunk that bends back
+  // toward the light, side branches placed around the axis at the golden angle (137.5°), branch length following
+  // the crown outline (longest in the lower-middle crown), thinner and shorter at each order, leaf sprigs only on the outer twigs.
+  const TPL = [{ h: 5.2, crown: .55, spread: 1.0, leaf: [0x5c8a36, .26], tilt: .9 }, { h: 6.4, crown: .45, spread: .75, leaf: [0x7a9a3a, .22], tilt: .7 }, { h: 4.6, crown: .6, spread: 1.25, leaf: [0x4a7a30, .3], tilt: 1.05 }];
+  const leafTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    const leafAt = (x, y, a, L, W) => { g.save(); g.translate(x, y); g.rotate(a); const gr = g.createLinearGradient(0, -W, 0, W); gr.addColorStop(0, '#d8f0b0'); gr.addColorStop(.5, '#ffffff'); gr.addColorStop(1, '#b8d890'); g.fillStyle = gr;
+      g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(L * .3, -W, L * .75, -W * .8, L, 0); g.bezierCurveTo(L * .75, W * .8, L * .3, W, 0, 0); g.fill();
+      g.strokeStyle = 'rgba(120,150,80,.8)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(L * .97, 0); g.stroke(); // midrib
+      g.lineWidth = .8; for (let k = 1; k < 6; k++) { const u = k / 6 * L; for (const sgn of [-1, 1]) { g.beginPath(); g.moveTo(u, 0); g.quadraticCurveTo(u + L * .08, sgn * W * .35, u + L * .14, sgn * W * .6 * Math.sin(Math.PI * k / 6)); g.stroke(); } } g.restore(); };
+    g.strokeStyle = '#6a5a3a'; g.lineWidth = 3; g.beginPath(); g.moveTo(128, 250); g.quadraticCurveTo(120, 140, 132, 20); g.stroke();
+    for (let i = 0; i < 9; i++) { const y = 230 - i * 23, sd = i % 2 ? 1 : -1; leafAt(126 + sd * 2, y, -Math.PI / 2 + sd * (.75 - i * .04), 70 - i * 3, 22 - i); } // alternate leaves along the twig
+    leafAt(132, 26, -Math.PI / 2, 52, 18); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+  const leafMat = std({ map: leafTex, alphaTest: .45, side: THREE.DoubleSide, roughness: .8 }); LEAF_MAT = leafMat;
+  const up = new THREE.Vector3(0, 1, 0);
+  const buildBroad = (T, seed) => {
+    let sd = seed; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    const wood = [], leaves = [];
+    const seg = (a, b, r0, r1) => { const d = b.clone().sub(a), L = d.length(); const g = new THREE.CylinderGeometry(r1, r0, L, 7, 1, true); g.translate(0, L / 2, 0);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize())); g.translate(a.x, a.y, a.z); wood.push(g); };
+    const sprig = (p, dir) => { for (let k = 0; k < 6; k++) { const sz = (1.0 + r() * .5) * T.spread; const g = new THREE.PlaneGeometry(sz, sz); g.translate(0, sz / 2, 0);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6.3, r() * 6.3, r() * 6.3)); g.applyQuaternion(q); g.translate(p.x + (r() - .5) * .9, p.y + (r() - .5) * .7, p.z + (r() - .5) * .9); leaves.push(g); } };
+    const grow = (p, dir, len, rad, order) => {
+      const n = 4, pts = [p.clone()]; let d = dir.clone();
+      for (let i = 1; i <= n; i++) { d.lerp(up, order === 0 ? .25 : .12).add(new THREE.Vector3(r() - .5, 0, r() - .5).multiplyScalar(.25)).normalize(); pts.push(pts[i - 1].clone().addScaledVector(d, len / n)); }
+      for (let i = 0; i < n; i++) seg(pts[i], pts[i + 1], rad * (1 - i / n * .7), rad * (1 - (i + 1) / n * .7));
+      if (order >= 2) { sprig(pts[n], d); sprig(pts[n - 1], d); return; }
+      const kids = order === 0 ? 9 : 5; let az = r() * 6.3;
+      for (let k = 0; k < kids; k++) { const u = order === 0 ? 1 - T.crown + T.crown * (k + .5) / kids : .25 + .7 * (k + .5) / kids; az += 2.39996; // golden angle
+        const at = Math.min(n - 1, Math.floor(u * n)), f = u * n - at, base = pts[at].clone().lerp(pts[at + 1], f);
+        const ax = pts[at + 1].clone().sub(pts[at]).normalize(), side = new THREE.Vector3(Math.cos(az), 0, Math.sin(az)), ins = order === 0 ? T.tilt * (1.1 - u * .5) : .7;
+        const cd = ax.clone().multiplyScalar(Math.cos(ins)).addScaledVector(side, Math.sin(ins)).normalize();
+        const shape = order === 0 ? Math.sin(Math.PI * Math.min(1, (1 - u) / T.crown * .9 + .1)) : 1 - u * .6; // crown outline: longest low in the crown
+        grow(base, cd, len * (order === 0 ? .62 : .55) * (.55 + .45 * shape) * T.spread * (.85 + r() * .3), rad * (1 - u * .6) * .55, order + 1); }
+      sprig(pts[n], d); };
+    grow(new THREE.Vector3(0, -.2, 0), new THREE.Vector3((r() - .5) * .15, 1, (r() - .5) * .15).normalize(), T.h, .26, 0);
+    // root flare where the trunk meets the ground
+    for (let k = 0; k < 5; k++) { const a = k * 1.256 + r() * .4; seg(new THREE.Vector3(0, .5, 0), new THREE.Vector3(Math.cos(a) * .55, -.15, Math.sin(a) * .55), .16, .05); }
+    return { wood: mergeGeometries(wood), leaves: mergeGeometries(leaves) };
+  };
+  TPL.forEach((T, ti) => { const mine = broad.filter((_, i) => i % TPL.length === ti); if (!mine.length) return; const G = buildBroad(T, 1234 + ti * 777);
+    const W = new THREE.InstancedMesh(G.wood, MAT.bark, mine.length), Lf = new THREE.InstancedMesh(G.leaves, leafMat, mine.length); W.castShadow = Lf.castShadow = true; Lf.receiveShadow = true;
+    mine.forEach(([x, z, k], i) => { const y = groundY(x, z) - .05; q.setFromEuler(e.set(0, rnd() * 6.3, 0)); m4.compose(v.set(x, y, z), q, s.set(k, k * (.9 + rnd() * .2), k)); W.setMatrixAt(i, m4); Lf.setMatrixAt(i, m4);
+      Lf.setColorAt(i, cc.setHex(T.leaf[0]).offsetHSL(rnd() * .03, 0, (rnd() - .5) * .08)); colliders.push({ x0: x - .3 * k, x1: x + .3 * k, z0: z - .3 * k, z1: z + .3 * k, y1: 20 }); treeCam.push({ x, z, r: 2.8 * k, y0: y + 1.8 * k }); });
+    scene.add(W, Lf); });
   // grass tufts (instanced crossed blades) around the village, flowers and rocks
   const blade = new THREE.PlaneGeometry(.08, .45, 1, 3); blade.translate(0, .22, 0); const bp = blade.attributes.position;
   for (let i = 0; i < bp.count; i++) { const y = bp.getY(i); bp.setX(i, bp.getX(i) * (1 - y / .5)); bp.setZ(i, y * y * .4); }
@@ -700,25 +748,29 @@ function humanBoneNames(vrm) {
   return out;
 }
 // Procedural animation: idle breathing, walk/run cycle, sit, lie, attack swing, meditation.
+const HEADS = [[0, 4], [1, 4.3], [3, 5], [6, 5.7], [10, 6.3], [15, 7], [18, 7.5]];
+function headsTall(age) { for (let i = 1; i < HEADS.length; i++) if (age < HEADS[i][0]) { const [a0, h0] = HEADS[i - 1], [a1, h1] = HEADS[i]; return h0 + (h1 - h0) * (age - a0) / (a1 - a0); } return 7.5; }
 function animate(rig, st, t) {
   const w = st.walk || 0, run = st.run ? 1 : 0, ph = st.phase || 0;
   const sw = Math.sin(ph), sw2 = Math.sin(ph * 2);
   const breathe = Math.sin(t * 1.6) * .02;
   const amp = (run ? .75 : .5) * w;
-  rig.set('hips', 0, 0, 0);
-  rig.set('spine', (run ? .12 : .03) * w + breathe + (st.stoop || 0), sw * .05 * w, 0);
-  rig.set('chest', breathe, -sw * .08 * w, 0);
+  // gait from human biomechanics: the pelvis turns with the swinging leg and drops on the unsupported side,
+  // the shoulders counter-rotate, the trunk leans forward more when running
+  rig.set('hips', 0, sw * (run ? .12 : .08) * w, Math.cos(ph) * .035 * w);
+  rig.set('spine', (run ? .14 : .03) * w + breathe + (st.stoop || 0), -sw * .06 * w, -Math.cos(ph) * .02 * w);
+  rig.set('chest', breathe, -sw * (run ? .14 : .09) * w, 0);
   rig.set('neck', -(st.stoop || 0) * .6, 0, 0);
   rig.set('head', st.lookDown || 0, st.headYaw || 0, Math.sin(t * .7) * .02);
-  let lul = -sw * amp, rul = sw * amp, lll = Math.max(0, -Math.cos(ph)) * amp * 1.2 + .02, rll = Math.max(0, Math.cos(ph)) * amp * 1.2 + .02;
-  let la = -1.2, ra = 1.2, lax = sw * amp * .8, rax = -sw * amp * .8, lle = -.15 - w * .2, rle = .15 + w * .2;
+  let lul = -sw * amp, rul = sw * amp, lll = Math.max(0, -Math.cos(ph)) * amp * (run ? 2.2 : 1.8) + .02 + .1 * w, rll = Math.max(0, Math.cos(ph)) * amp * (run ? 2.2 : 1.8) + .02 + .1 * w;
+  let la = -1.2, ra = 1.2, lax = sw * amp * .8, rax = -sw * amp * .8, lle = -.15 - w * .2 - run * .9, rle = .15 + w * .2 + run * .9;
   if (st.pose === 'sit') { lul = rul = -1.45; lll = rll = 1.45; lax = rax = -.35; lle = -.5; rle = .5; }
   if (st.pose === 'meditate') { lul = rul = -1.4; lll = rll = 2.3; la = -1.15; ra = 1.15; lax = rax = -.5; lle = -1; rle = 1; }
   if (st.pose === 'ride') { lul = rul = -1.2; lll = rll = 1.4; lax = rax = -.5; lle = -.6; rle = .6; }
   if (st.pose === 'lie') { lul = rul = .02; lll = rll = .05; la = -1.3; ra = 1.3; lax = rax = 0; }
   rig.set('leftUpperLeg', lul, 0, st.pose === 'meditate' ? .5 : st.pose === 'ride' ? .55 : 0); rig.set('rightUpperLeg', rul, 0, st.pose === 'meditate' ? -.5 : st.pose === 'ride' ? -.55 : 0);
   rig.set('leftLowerLeg', lll, 0, 0); rig.set('rightLowerLeg', rll, 0, 0);
-  rig.set('leftFoot', -lll * .3, 0, 0); rig.set('rightFoot', -rll * .3, 0, 0);
+  rig.set('leftFoot', -lll * .3 - lul * .3 * w, 0, 0); rig.set('rightFoot', -rll * .3 - rul * .3 * w, 0, 0); // heel strike, then toe-off
   const atk = st.swing > 0 ? Math.sin((1 - st.swing / .3) * Math.PI) : 0;
   rig.set('leftUpperArm', lax, 0, la + breathe); rig.set('rightUpperArm', rax - atk * 1.6, atk * .4, ra - breathe - atk * .6);
   rig.set('leftLowerArm', 0, lle, 0); rig.set('rightLowerArm', 0, rle + atk * .4, 0);
@@ -1173,7 +1225,12 @@ function refreshForage() { if (!L) return; for (const f of FORAGE) { const fresh
   const spp = [];
   const fern = (() => { const parts = []; for (let i = 0; i < 9; i++) { const f = new THREE.PlaneGeometry(.16, .7, 1, 4); const p = f.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k) + .35; p.setX(k, p.getX(k) * (1 - y / .8)); p.setZ(k, y * y * .5); p.setY(k, y); } f.rotateX(-.5); f.rotateY(i / 9 * Math.PI * 2); parts.push(f); } return mergeGeometries(parts); })();
   const stalk = (h, r, petals, pr) => { const parts = [new THREE.CylinderGeometry(.01, .014, h, 5).translate(0, h / 2, 0)]; for (let i = 0; i < petals; i++) { const b = new THREE.SphereGeometry(pr, 8, 6); b.scale(1, 1.4, 1); const a = i * 2.4, y = h * (.55 + .45 * i / petals); b.translate(Math.cos(a) * r, y, Math.sin(a) * r); parts.push(b); } return mergeGeometries(parts.map(g => g.toNonIndexed())); };
-  const sapling = (() => { const t = new THREE.CylinderGeometry(.03, .05, 1.4, 6).translate(0, .7, 0); const c = new THREE.IcosahedronGeometry(.55, 1).translate(0, 1.5, 0); return mergeGeometries([t.toNonIndexed(), c.toNonIndexed()]); })();
+  const sapling = (() => { // a young tree: thin whip with alternate leafy sprigs up the stem (golden-angle spacing)
+    const parts = [new THREE.CylinderGeometry(.02, .045, 1.5, 6, 1, true).translate(0, .75, 0).toNonIndexed()];
+    for (let i = 0; i < 9; i++) { const y = .55 + i * .11, a = i * 2.39996, sz = .5 - i * .025; const g = new THREE.PlaneGeometry(sz, sz).translate(0, sz / 2, 0);
+      g.rotateZ(-.9 + i * .05).rotateY(a).translate(Math.cos(a) * .03, y, Math.sin(a) * .03); parts.push(g.toNonIndexed()); }
+    const top = new THREE.PlaneGeometry(.45, .45).translate(0, 1.5 + .22, 0); parts.push(top.toNonIndexed(), top.clone().rotateY(Math.PI / 2).toNonIndexed());
+    return mergeGeometries([parts[0], mergeGeometries(parts.slice(1))], true); })();
   const thistle = (() => { const parts = [new THREE.CylinderGeometry(.012, .016, .8, 5).translate(0, .4, 0)]; for (let i = 0; i < 3; i++) parts.push(new THREE.SphereGeometry(.06, 8, 6).translate((i - 1) * .08, .78 + (i % 2) * .08, 0)); return mergeGeometries(parts.map(g => g.toNonIndexed())); })();
   const clover = (() => { const parts = []; for (let i = 0; i < 12; i++) { const l = new THREE.CircleGeometry(.05, 8); l.rotateX(-Math.PI / 2); l.translate(Math.cos(i * 2.4) * .14 * Math.sqrt(i / 12), .03 + rnd() * .02, Math.sin(i * 2.4) * .14 * Math.sqrt(i / 12)); parts.push(l); } return mergeGeometries(parts); })();
   const log = new THREE.CylinderGeometry(.28, .32, 4, 10).rotateZ(Math.PI / 2).translate(0, .25, 0);
@@ -1184,7 +1241,7 @@ function refreshForage() { if (!L) return; for (const f of FORAGE) { const fresh
     { name: 'thistle', geo: thistle, mat: std({ color: 0x9a5ab0, roughness: .8 }), n: 160, where: 'meadow', s: [.7, 1.2], hue: [.76, .82] },
     { name: 'clover', geo: clover, mat: std({ color: 0x4a8a3a, roughness: .9, side: THREE.DoubleSide }), n: 600, where: 'meadow', s: [.8, 1.6], hue: [.27, .32] },
     { name: 'buttercup', geo: stalk(.25, .03, 4, .03), mat: std({ color: 0xf0d040, roughness: .5 }), n: 500, where: 'meadow', s: [.8, 1.2], hue: [.13, .15] },
-    { name: 'sapling', geo: sapling, mat: std({ color: 0x5a8a3a, roughness: .9 }), n: 110, where: 'edge', s: [.6, 1.3], hue: [.22, .3] },
+    { name: 'sapling', geo: sapling, mat: [MAT.bark, (() => { const m = LEAF_MAT.clone(); m.color.setHex(0x6a9a42); return m; })()], n: 110, where: 'edge', s: [.6, 1.3], hue: [.22, .3] },
     { name: 'log', geo: log, mat: std({ map: repTex(TEX.bark, 3, 1), color: 0x8a7a6a }), n: 40, where: 'forest', s: [.6, 1.1], hue: [.08, .1] },
   ];
   const where = { forest: () => [(rnd() - .5) * 230, 38 + rnd() * 95], edge: () => { const a = rnd() * Math.PI * 2, r = 22 + rnd() * 25; return [Math.cos(a) * r, Math.sin(a) * r]; }, meadow: () => { const a = rnd() * Math.PI * 2, r = 20 + rnd() * 40; return [Math.cos(a) * r, Math.sin(a) * r * .8]; } };
@@ -1498,7 +1555,7 @@ function updateNPCs(dt, t) {
     const far = g.position.distanceTo(pos) > 75;
     if (!far) animate(n.rig, n.st, t + n.st.phase * .1);
     g.visible = !asleep(n) && !far;
-    if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); }
+    if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(L.age + 1)); }
   }
 }
 
@@ -1623,22 +1680,30 @@ function crime(type, victim) {
   const B = { assault: 40, murder: 250, theft: 60 }[type];
   const wit = npcs.filter(n => n.dead <= 0 && n !== victim && !asleep(n) && n.g.position.distanceTo(pos) < 22 && Math.abs(n.g.position.x - pos.x) < 200);
   if (victim && victim.dead <= 0) wit.push(victim);
-  if (!wit.length) { toast('No one saw it.'); return; }
-  L.bounty += B; L.wanted = true; wit.forEach(w => addRel(w.name, -20)); drawPoster(); banner('WANTED');
-  toast(`${wit[0].name} saw it and shouts for the guards! Bounty: ${L.bounty} coins. Leave the village to escape, or pay a guard.`);
+  if (!wit.length) { toast('No one saw it. Without a witness, the guards have no grounds to arrest you.'); return; }
+  wit.forEach(w => addRel(w.name, -20));
+  // age of criminal responsibility: young children are scolded by their family, not charged
+  if (L.age < 12) { toast(`${wit[0].name} saw it. You are too young to be charged with a crime (under 12), but your family will hear about this.`); addRel('Granny Lio', -10); return; }
+  const what = { assault: 'assault on', murder: 'the killing of', theft: 'theft from' }[type];
+  L.charges.push({ type, what: `${what} ${victim ? victim.name : 'a villager'}`, witness: wit[0].name, fine: B });
+  L.bounty += B; L.wanted = true; drawPoster(); banner('WANTED');
+  toast(`${wit[0].name} saw it and reports you to the guards: ${what} ${victim ? victim.name : 'a villager'}. Bounty: ${L.bounty} coins.`);
 }
 function hitVillager(n, dmg) {
   n.hp -= dmg; n.flash = .2; target = { e: n, t: 5 }; addRel(n.name, -20); n.fear = 6;
   if (n.hp <= 0) { n.dead = 1; n.g.visible = false; L.dead.push(n.name); if (n.house && !L.keys.includes(n.house)) { L.keys.push(n.house); toast(`You take ${n.name}'s house key.`); } crime('murder', n); }
   else if (!n.hitAt || performance.now() - n.hitAt > 8000) { n.hitAt = performance.now(); crime('assault', n); }
 }
-function clearBounty(msg) { L.bounty = 0; L.wanted = false; drawPoster(); toast(msg); }
+function clearBounty(msg) { L.bounty = 0; L.wanted = false; L.charges = []; drawPoster(); toast(msg); }
 function payBounty() { if (L.coins < L.bounty) { toast(`You need ${L.bounty} coins.`); return; } L.coins -= L.bounty; clearBounty('You pay your bounty. Your name is cleared.'); }
 function arrest(by, byLv) {
   if (panel && panel.title.startsWith('Arrested')) return; if (document.pointerLockElement) document.exitPointerLock();
-  openPanel(`Arrested by ${by}`, () => ({ head: `<div>Bounty <b>${L.bounty}</b> coins. You have ${L.coins}.</div>`, rows: [
-    { label: 'Pay the fine', sub: `${L.bounty} coins, and you walk free`, btn: 'Pay', off: L.coins < L.bounty, act: () => { L.coins -= L.bounty; closePanel(); clearBounty('You pay the fine. The guards let you go.'); } },
-    { label: 'Go to jail', sub: '3 days in a cell, and half your coins are taken', btn: 'Jail', act: () => { closePanel(); fadeTo(() => { L.coins = Math.floor(L.coins / 2); L.day += 3; L.age += 3 * SEC_PER_DAY / SEC_PER_YEAR; pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); clearBounty('Three days later the cell door opens. You are free, and poorer.'); }); } },
+  if (!L.charges.length) { L.wanted = false; return; } // no charge, no arrest
+  const murder = L.charges.some(c => c.type === 'murder'), days = Math.min(30, L.charges.reduce((a, c) => a + ({ assault: 2, theft: 3, murder: 15 }[c.type]), 0));
+  toast(`${by}: "Halt! You are under arrest for ${L.charges[0].what}, seen by ${L.charges[0].witness}."`);
+  openPanel(`Arrested by ${by}`, () => ({ head: `<div>Charges: ${L.charges.map(c => `<b>${esc(c.what)}</b> (witness: ${esc(c.witness)})`).join(', ')}.</div><div>Fine ${L.bounty} coins. You have ${L.coins}.${murder ? ' A killing cannot be settled with a fine: it goes to trial.' : ''}</div>`, rows: [
+    { label: 'Pay the fine', sub: murder ? 'Not possible for a killing' : `${L.bounty} coins, and you walk free`, btn: 'Pay', off: murder || L.coins < L.bounty, act: () => { L.coins -= L.bounty; closePanel(); clearBounty('You pay the fine. The guards let you go.'); } },
+    { label: 'Stand trial before Elder Varn', sub: `The witness testifies. If found guilty: ${days} days in a cell and the fine is taken from your savings`, btn: 'Go to trial', act: () => { closePanel(); fadeTo(() => { L.coins = Math.max(0, L.coins - L.bounty); L.day += days; L.age += days * SEC_PER_DAY / SEC_PER_YEAR; toast(`Elder Varn hears ${L.charges[0].witness}'s testimony. Verdict: guilty. Sentence: ${days} days.`); pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); clearBounty(`After ${days} days the cell door opens. You have served your sentence.`); }); } },
     ...(L.level >= (byLv || 0) + 10 ? [{ label: 'Break free', sub: `You are far stronger than ${by} (level ${byLv}). You can throw them off and run.`, btn: 'Break free', act: () => { closePanel(); escapeT = 5; toast('You throw them off and run! Get out of the village.'); } }] : [{ label: 'Break free', sub: `${by} (level ${byLv}) is too strong for you.`, btn: 'Break free', off: true, act: () => { } }])] }));
 }
 let posterTex, posters = [];
@@ -1682,15 +1747,37 @@ const STABLE = { x: 21, z: -10 };
   const st = signTex(384, 128, (c, w, h) => { woodBg(c, w, h); carved(c, 'STABLE', w / 2, 52, 44); carved(c, 'horses 150 coins · level 5+', w / 2, 100, 22, '#ffe7b0'); });
   const sp = new THREE.Group(); sp.position.set(-3.4, 0, 3.4); sp.rotation.y = -Math.PI / 2; g.add(sp); mesh(new THREE.CylinderGeometry(.05, .06, 1.7, 8), MAT.darkwood, 0, .85, 0, sp); signBoard(1.1, .37, st, 0, 1.5, .06, 0, sp);
   for (const [x, z, w, d] of [[STABLE.x, STABLE.z - 3, 6.2, .2], [STABLE.x, STABLE.z + 3, 6.2, .2], [STABLE.x + 3, STABLE.z, .2, 6.2]]) addCol(x, z, w, d, 1.2);
-  hint(new THREE.Vector3(STABLE.x - 3.6, 0, STABLE.z), 2.2, () => L.horse ? 'Stable: your horse is yours. Find it and press E to ride.' : L.level < 5 ? 'Stable: horses for sale (you need level 5 to ride)' : `E: Buy a horse (150 coins, you have ${L.coins})`,
-    () => { if (L.horse) return; if (L.level < 5) { toast('The stablemaster shakes his head. "Come back at level 5. You would fall off."'); return; } if (L.coins < 150) { toast('Not enough coins.'); return; } L.coins -= 150; L.horse = true; L.horsePos = [STABLE.x, STABLE.z]; placeHorse(); toast('You buy a bay horse. Walk up to it and press E to ride. Your first rides will be shaky.'); }); }
+  hint(new THREE.Vector3(STABLE.x - 3.6, 0, STABLE.z), 2.2, () => L.horse ? `Stable: ${L.horse} is yours. ${L.herd.length} horses here; foals are born about once a year.` : L.level < 5 ? 'Stable: horses for sale (you need level 5 to ride)' : `E: Buy a grown horse (150 coins, you have ${L.coins})`,
+    () => { if (L.horse) return; if (L.level < 5) { toast('The stablemaster shakes his head. "Come back at level 5. You would fall off."'); return; } if (L.coins < 150) { toast('Not enough coins.'); return; } const h = L.herd.find(h => horseAge(h) >= 3 && h.sex !== 'stallion') || L.herd.find(h => horseAge(h) >= 3); if (!h) { toast('No grown horse is for sale right now.'); return; }
+      L.coins -= 150; L.horse = h.name; L.horsePos = [STABLE.x - 4.5, STABLE.z + 1]; placeHorse(); syncHerd(); toast(`You buy ${h.name}, a ${Math.floor(horseAge(h))}-year-old ${h.sex}. Press E beside them to ride. Your first rides will be shaky.`); }); }
+// horses age like real ones: a foal stands about 60% of adult height and is fully grown at about 4 years; a mare carries a foal for about 11 months
+const horseAge = h => L.age - h.born, horseSize = h => .6 + .4 * Math.min(1, Math.max(0, horseAge(h)) / 4);
+const HORSE_H = 2.0; // nose-to-hoof height of a grown riding horse; withers about 1.55 m
+let herdVis = [], horseGLTF = null, breedT = 0;
+function syncHerd() { if (!horseGLTF || !L) return;
+  for (const v of herdVis) scene.remove(v.g); herdVis = [];
+  L.herd.forEach((h, i) => { if (h.name === L.horse) return; const m = horseGLTF.scene.clone(); const g = new THREE.Group(); g.add(m); scene.add(g);
+    const mixer = new THREE.AnimationMixer(m); const act = mixer.clipAction(horseGLTF.animations[0]); act.play(); mixer.update(i * .17);
+    const a = i * 2.1; g.position.set(STABLE.x + Math.cos(a) * 1.6 - .3, 0, STABLE.z + Math.sin(a) * 1.8); g.rotation.y = a * 1.7; g.scale.setScalar(horseSize(h));
+    herdVis.push({ g, mixer, h, goal: g.position.clone(), wait: rnd() * 6 }); }); }
+function updateHerd(dt) {
+  for (const v of herdVis) { v.g.scale.setScalar(horseSize(v.h)); v.wait -= dt;
+    if (v.wait <= 0) { v.goal.set(STABLE.x - 2.4 + rnd() * 4.8, 0, STABLE.z - 2.3 + rnd() * 4.6); v.wait = 6 + rnd() * 10; }
+    const to = v.goal.clone().sub(v.g.position); to.y = 0; const d = to.length();
+    if (d > .2) { to.normalize(); v.g.position.addScaledVector(to, .7 * dt); v.g.rotation.y = Math.atan2(to.x, to.z); v.mixer.update(dt * .45); } }
+  // breeding: with a grown mare and stallion in the herd, a foal is born about once a game year
+  breedT += dt; if (breedT > 5) { breedT = 0; const mare = L.herd.find(h => h.sex === 'mare' && horseAge(h) >= 4), stal = L.herd.find(h => h.sex === 'stallion' && horseAge(h) >= 4);
+    const last = Math.max(...L.herd.map(h => h.born)); if (mare && stal && L.herd.length < 7 && L.age - last > 1) { const names = ['Sorrel', 'Dapple', 'Wren', 'Thistle', 'Ember', 'Moss', 'Rook', 'Fennel'];
+      L.herd.push({ name: names[L.herd.length % names.length], sex: 'foal', born: L.age }); syncHerd(); toast(`A foal was born at the stable to ${mare.name} and ${stal.name}.`); } }
+  for (const h of L.herd) if (h.sex === 'foal' && horseAge(h) >= 3) h.sex = rnd() < .5 ? 'mare' : 'stallion';
+}
 async function loadHorse() {
-  try { const gltf = await loader.loadAsync((window.NINEFOLD_ASSETS || {}).horse || 'assets/horse.glb'); const m = gltf.scene; const box = new THREE.Box3().setFromObject(m); const k = 1.6 / (box.max.y - box.min.y); m.scale.setScalar(k); m.position.y = -box.min.y * k;
+  try { const gltf = await loader.loadAsync((window.NINEFOLD_ASSETS || {}).horse || 'assets/horse.glb'); const m = gltf.scene; const box = new THREE.Box3().setFromObject(m); const k = HORSE_H / (box.max.y - box.min.y); m.scale.setScalar(k); m.position.y = -box.min.y * k;
     m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); const g = new THREE.Group(); g.add(m); scene.add(g); g.visible = false;
     const mixer = new THREE.AnimationMixer(m); const act = mixer.clipAction(gltf.animations[0]); act.play(); mixer.update(.3);
-    horse = { g, m, mixer, act }; horse.it = { pos: g.position, range: 2.2, prompt: () => riding ? '' : 'E: Ride your horse', use: mount }; interactables.push(horse.it); placeHorse(); } catch (e) { console.warn('horse', e); }
+    horseGLTF = gltf; horse = { g, m, mixer, act }; syncHerd(); horse.it = { pos: g.position, range: 2.2, prompt: () => riding ? '' : 'E: Ride your horse', use: mount }; interactables.push(horse.it); placeHorse(); } catch (e) { console.warn('horse', e); }
 }
-const horseSeat = () => 1.32;
+const horseSeat = () => 1.62 * (L && L.horse ? horseSize(L.herd.find(h => h.name === L.horse) || { born: -99 }) : 1);
 const rideSpeed = () => 1.9 + Math.min(1, skill('riding') / 40) * 1.2;
 const RUSTY = new THREE.Vector3(-3.6, 0, 38.6); let rustyMesh;
 { rustyMesh = makeWeapon('rusty_sword'); rustyMesh.position.set(RUSTY.x, groundY(RUSTY.x, RUSTY.z) + .62, RUSTY.z); rustyMesh.rotation.set(Math.PI + .15, .4, .1); scene.add(rustyMesh);
@@ -1698,9 +1785,9 @@ const RUSTY = new THREE.Vector3(-3.6, 0, 38.6); let rustyMesh;
 function placeHorse() {
   if (L) { rustyMesh.visible = !L.found.rusty; for (const n of npcs) { n.dead = L.dead.includes(n.name) ? 1 : 0; n.hp = n.max; n.g.visible = !n.dead; } drawPoster(); }
   if (!horse || !L) return; horse.g.visible = !!L.horse; horse.it.range = L.horse ? 2.2 : 0;
-  const [x, z] = L.horsePos || [STABLE.x, STABLE.z]; horse.g.position.set(x, groundY(x, z), z);
+  const [x, z] = L.horsePos || [STABLE.x, STABLE.z]; horse.g.position.set(x, groundY(x, z), z); const mh = L.herd.find(h => h.name === L.horse); horse.g.scale.setScalar(mh ? horseSize(mh) : 1); syncHerd();
 }
-function mount() { if (!L.horse || riding) return; if (L.level < 5) { toast('You need level 5 to ride.'); return; } setPose('stand'); riding = true; pos.copy(horse.g.position); yaw = horse.g.rotation.y;
+function mount() { if (!L.horse || riding) return; if (L.level < 5) { toast('You need level 5 to ride.'); return; } const mh = L.herd.find(h => h.name === L.horse); if (mh && horseAge(mh) < 3) { toast(`${mh.name} is too young to carry a rider.`); return; } setPose('stand'); riding = true; pos.copy(horse.g.position); yaw = horse.g.rotation.y;
   toast(skill('riding') < 5 ? 'You climb on clumsily. Hold on tight: practice makes it steadier.' : 'You swing into the saddle.'); }
 function dismount() { if (!riding) return; riding = false; L.horsePos = [pos.x, pos.z]; const sx = Math.cos(player.rotation.y), sz = -Math.sin(player.rotation.y); if (!blocked(pos.x + sx, pos.z + sz, .22, pos.y)) { pos.x += sx; pos.z += sz; } if (pv) pv.holder.rotation.z = 0; }
 function updateRiding(dt, t) {
@@ -1718,6 +1805,8 @@ function updateRiding(dt, t) {
 const pos = new THREE.Vector3(), vel = new THREE.Vector3();
 let yaw = Math.PI, pitch = .2, dist = 4.2, jumps = 0, pose = 'stand';
 function setPose(p, at) { pose = p; if (at) pos.copy(at); if (p !== 'sit') meditating = false; }
+// people are solid too: you can't walk through a villager, you have to go around them
+function bumpsPerson(x, z) { if (riding) return false; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const p = n.g.position, d = Math.hypot(x - p.x, z - p.z); if (d < .55 && d < Math.hypot(pos.x - p.x, pos.z - p.z)) return true; } return false; }
 function blocked(x, z, r, y) {
   if (x > 350) return inWarren(x, z) ? null : WALL;
   if (x < -350) { const R = roomAt(x, z); if (!R || Math.abs(x - R.x) > R.w / 2 - .3 || Math.abs(z - R.z) > R.d / 2 - .3) return WALL; }
@@ -1784,6 +1873,7 @@ function toggleLight() { lightOpen = !lightOpen; $('lightp').style.display = lig
 function nearest() { let best = null, bd = 1e9; for (const it of interactables) { if (it.range <= 0) continue; const d = Math.hypot(it.pos.x - pos.x, it.pos.z - pos.z); if (d < it.range && d < bd) { best = it; bd = d; } } return best; }
 function useNearest() { if (riding) { dismount(); return; } const it = nearest(); if (it) it.use(); }
 let atkCd = 0, swing = 0; const bolts = [];
+let aimVillager = null;
 function attack() {
   if (!L) return;
   const near = nearest(); if (near && near.prompt().includes('dummy')) { near.use(); return; }
@@ -1797,7 +1887,9 @@ function attack() {
   const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
   let best = null, bd = reach;
   for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > .3) { best = f; bd = d; } }
-  if (!best) for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const to = n.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < Math.min(bd, C.magic ? 8 : 2.4) && to.normalize().dot(fwd) > .5) { best = n; bd = d; } }
+  if (!best) { let vn = null, vd = C.magic ? 8 : 2.4; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const to = n.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < vd && to.normalize().dot(fwd) > .5) { vn = n; vd = d; } }
+    // a crime needs intent: the first press only warns you; attacking a person takes a second, deliberate press
+    if (vn) { const now = performance.now(); if (!(aimVillager && aimVillager.n === vn && now - aimVillager.t < 6000)) { aimVillager = { n: vn, t: now }; swing = 0; atkCd = .2; L.energy += 1.5; toast(`${vn.name} is a person, not an enemy. Attacking them is assault, a crime. Press Attack again to really do it.`); return; } best = vn; aimVillager = null; } }
   if (C.magic) castBolt(best, dmg); else if (best) hitEnemy(best, dmg);
 }
 function castBolt(target, dmg) {
@@ -1856,7 +1948,7 @@ async function begin(life, restore) {
   ['hud', 'keys'].forEach(i => $(i).style.display = 'block');
   if (isTouch) { $('stick').style.display = 'block'; $('touch').style.display = 'grid'; $('keys').style.display = 'none'; }
   $('topbtn').style.display = 'flex'; currentZone = null;
-  toast(restore ? `Welcome back, ${L.name}. Time has waited for you.` : `You are born as a ${RACES[L.race].name} ${CLASSES[L.cls].name}.`);
+  toast(restore ? `Welcome back, ${L.name}. Time has waited for you.` : `You are born as ${an(RACES[L.race].name)} ${CLASSES[L.cls].name}.`);
   save();
 }
 
@@ -1965,7 +2057,7 @@ function update(dt, t) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const k = Math.min(1, mlen) / mlen, dx = (fx * mz + rx * mx) * k * speed * dt, dz = (fz * mz + rz * mx) * k * speed * dt;
     const r = .22;
-    if (!blocked(pos.x + dx, pos.z, r, pos.y)) pos.x += dx; if (!blocked(pos.x, pos.z + dz, r, pos.y)) pos.z += dz;
+    if (!blocked(pos.x + dx, pos.z, r, pos.y) && !bumpsPerson(pos.x + dx, pos.z)) pos.x += dx; if (!blocked(pos.x, pos.z + dz, r, pos.y) && !bumpsPerson(pos.x, pos.z + dz)) pos.z += dz;
     const face = Math.atan2(dx, dz); let df = face - player.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
     if (!fp) player.rotation.y += df * Math.min(1, 10 * dt);
     if (running) L.energy = Math.max(0, L.energy - dt * 1.5); moving = true;
@@ -1983,8 +2075,8 @@ function update(dt, t) {
     st.phase += dt * (running ? 11 : 7.5) * (moving ? 1 : 0) / Math.max(.6, s);
     st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = stoop(L.age) * Math.PI / 180; st.fist = !L.weapon || WEAPONS[L.weapon].kind === 'fist'; st.pose = riding ? 'ride' : st.pose;
     animate(pv.rig, st, t);
-    const headK = 1 + (1 - growth(L.age)) * .45; if (pv.rig.b.head) pv.rig.b.head.scale.setScalar(headK);
-    pv.holder.position.set(0, st.walk > .1 ? Math.abs(Math.sin(st.phase)) * .03 : 0, 0); pv.holder.rotation.set(0, 0, 0);
+    const headK = 7.5 / headsTall(L.age); if (pv.rig.b.head) pv.rig.b.head.scale.setScalar(headK);
+    pv.holder.position.set(0, st.walk > .1 ? (Math.abs(Math.cos(st.phase)) - .5) * (st.run ? .07 : .04) * st.walk : 0, 0); pv.holder.rotation.set(0, 0, 0);
     if (pose === 'lie') { pv.holder.rotation.x = -Math.PI / 2; pv.holder.position.set(0, .05, -H / 2 + .1); player.rotation.y = Math.PI; }
     if (pose === 'sit') pv.holder.position.y = meditating ? -.02 : -H * .26;
     if (riding) pv.holder.position.y = horseSeat() - H * .44;
@@ -2012,7 +2104,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t);
+  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); if (L) updateHerd(dt);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
   if (target) { target.t -= dt; const e = target.e; if (target.t <= 0 || e.dead > 0) { target = null; $('target').style.display = 'none'; }
     else { $('target').style.display = 'block'; $('target').innerHTML = `<b>${esc(e.name)}</b> · ${e.grade} · Lv ${e.lv}<div class="bar"><i style="width:${Math.max(0, e.hp / e.max * 100).toFixed(1)}%;background:#d8473a"></i></div>`; } }
@@ -2114,4 +2206,4 @@ async function start() {
   if (saved && saved.name) await begin(saved, true); else { phase = 'create'; show('create'); }
 }
 frame(); start();
-window.__game = { guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };

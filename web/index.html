@@ -61,6 +61,18 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 @media(max-width:640px){#target{top:auto;bottom:200px}}
 #topbtn{position:fixed;right:12px;top:12px;z-index:8;display:none;gap:6px}
 @media(max-width:640px){#keys{display:none!important}#hud{font-size:12px;padding:9px 11px;width:250px}}
+@media(max-width:640px){
+ #hud{width:min(210px,55vw);font-size:10.5px;padding:7px 9px;top:8px;left:8px;border-radius:10px}#hud b{font-size:12px}
+ #touch{grid-template-columns:repeat(3,54px);gap:7px;bottom:22px;right:10px}#touch button{min-height:54px;font-size:12px}
+ #stick{bottom:30px;left:14px;width:112px;height:112px}#stick i{left:36px;top:36px}
+ #prompt{top:auto;bottom:162px;font-size:13px;padding:7px 13px;max-width:92vw}
+ #toasts{bottom:206px;font-size:13px}#toasts div{padding:6px 10px}
+ #target{left:auto;right:8px;top:58px;bottom:auto;transform:none;width:40vw;font-size:11px;padding:5px 8px}
+ #medBtn{left:14px!important;bottom:156px!important;transform:none!important;padding:9px 14px!important;font-size:13px!important}
+ #dialog{bottom:8px;max-height:62vh;overflow:auto;padding:12px 14px}#dialog .line{font-size:15px}
+ #panel{max-height:78vh;padding:12px 13px}
+ #banner{top:34%;font-size:22px}
+}
 @media(prefers-reduced-motion:reduce){#banner,#fade{transition:none}}
 </style>
 </head>
@@ -121,7 +133,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <div class="row"><button id="lpTorch">Torch (T)</button><button id="lpClose">Close (L)</button></div>
 </div>
 <div id="stick"><i></i></div>
-<div id="touch"><button data-k="e">Use</button><button data-k="jump">Jump</button><button data-k="atk">Attack</button><button data-k="v">View</button><button data-k="run">Run</button><button data-k="bag">Bag</button><button data-k="l">Light</button></div>
+<div id="touch"><button data-k="e">Use</button><button data-k="jump">Jump</button><button data-k="atk">Attack</button><button data-k="v">View</button><button data-k="run">Run</button><button data-k="l">Light</button></div>
 <div id="panel"><div class="ph"><h3 id="pTitle" style="font-size:20px"></h3><button id="pClose">Close</button></div><div id="pHead" class="small"></div><div id="pRows"></div></div>
 <div id="target"></div>
 <button id="medBtn" style="display:none;position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;border:1px solid rgba(160,200,255,.6);background:rgba(20,30,60,.78);color:#dfeeff;font:600 15px system-ui;box-shadow:0 0 18px rgba(110,170,255,.45)">Meditate</button>
