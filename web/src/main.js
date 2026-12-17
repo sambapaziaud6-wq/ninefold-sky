@@ -596,6 +596,9 @@ function house(x, z, w, d, h, ry = 0, wallMat = MAT.plaster) {
     const pane = mesh(boxG(.9, .85, .05), MAT.glass.clone(), 0, 0, 0, wg, false); lights.windows.push(pane.material);
     mesh(boxG(1.05, .09, .12), MAT.darkwood, 0, .47, 0, wg); mesh(boxG(1.1, .09, .2), MAT.darkwood, 0, -.47, .03, wg); mesh(boxG(.06, .9, .08), MAT.darkwood, 0, 0, .02, wg);
     mesh(boxG(.9, .2, .25), MAT.wood, 0, -.6, .1, wg); for (let k = 0; k < 5; k++) mesh(new THREE.SphereGeometry(.07, 8, 6), MAT.cloth([0xd84a4a, 0xf0c040, 0xe070b0][k % 3]), -.32 + k * .16, -.45, .12, wg); }
+  if (h > 5) { mesh(boxG(w + .3, .22, .3), MAT.beam, 0, 3.1, d / 2 + .04, g); for (const s of [-1, 0, 1]) { const wg = new THREE.Group(); wg.position.set(s * w * .3, 4.3, d / 2 + .04); g.add(wg);
+    const pane = mesh(boxG(.8, .95, .05), MAT.glass.clone(), 0, 0, 0, wg, false); lights.windows.push(pane.material); mesh(boxG(.95, .09, .12), MAT.darkwood, 0, .52, 0, wg); mesh(boxG(1, .09, .2), MAT.darkwood, 0, -.52, .03, wg); mesh(boxG(.06, .95, .08), MAT.darkwood, 0, 0, .02, wg); }
+    for (const s of [-1, 1]) { const wg = new THREE.Group(); wg.position.set(s * (w / 2 + .03), 4.3, 0); wg.rotation.y = s * Math.PI / 2; g.add(wg); const pane = mesh(boxG(.8, .95, .05), MAT.glass.clone(), 0, 0, 0, wg, false); lights.windows.push(pane.material); } }
   const c = addCol(x, z, w + .4, d + .4, 9, ry); return g;
 }
 house(10, -11, 8, 7, 4, 0);      // Elder's Hall
@@ -1809,13 +1812,14 @@ function reception() {
 
 // ---- meditation spots: the button only appears where you can meditate ----
 let medSpot = null;
-for (const m of MED_SPOTS.slice(1)) {
+function buildMed(m) {
   const y = groundY(m.x, m.z), g = new THREE.Group(); g.position.set(m.x, y, m.z); scene.add(g);
   if (m.mult < 2) { mesh(new THREE.CylinderGeometry(1.0, 1.15, .3, 28), std({ map: repTex(TEX.stone, 2, .3), color: 0xc8d0d8 }), 0, .15, 0, g); const r = mesh(new THREE.TorusGeometry(.8, .025, 6, 40), std({ color: 0xbfe4ff, emissive: 0x6fb0ff, emissiveIntensity: 1.5 }), 0, .31, 0, g, false); r.rotation.x = Math.PI / 2;
     for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; mesh(new THREE.CylinderGeometry(.08, .1, 1.1, 6), rockMat, Math.cos(a) * 1.5, .5, Math.sin(a) * 1.5, g); } }
   else { for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; mesh(rockGeo(.45, i + 40), std({ color: 0x4a2a20, roughness: .9 }), Math.cos(a) * 1.4, .1, Math.sin(a) * 1.4, g); }
     const c = mesh(new THREE.CircleGeometry(.9, 24), std({ color: 0xff6a20, emissive: 0xff4a10, emissiveIntensity: 1.8 }), 0, .05, 0, g, false); c.rotation.x = -Math.PI / 2; mesh(new THREE.CylinderGeometry(.9, .9, .3, 24), std({ color: 0x2a1a14 }), 0, .15, 0, g); c.position.y = .31; }
 }
+MED_SPOTS.slice(1).forEach(buildMed);
 for (const m of MED_SPOTS) { const c = addPlat(m.x, m.z, m.mult < 2 ? 1.9 : 1.6, m.mult < 2 ? 1.9 : 1.6, -1, groundY(m.x, m.z) + Math.min(.45, m.y)); }
 const nearMed = () => MED_SPOTS.find(m => Math.hypot(pos.x - m.x, pos.z - m.z) < 2.4);
 function updateMedBtn() { const m = nearMed(), b = $('medBtn'); if (!m || (anyOverlay() && !meditating) || phase !== 'play') { b.style.display = 'none'; return; } b.style.display = 'block'; b.disabled = L.level < m.lv;
@@ -2187,9 +2191,16 @@ function pagoda(x, z, P, tiers = 3) { const g = new THREE.Group(); g.position.se
   { const kx = V.x, kz = V.z - 30, g = new THREE.Group(); g.position.set(kx, groundY(kx, kz), kz); P.add(g); mesh(boxG(22, 14, 18), stoneW, 0, 7, 0, g); mesh(boxG(10, 8, 10), stoneW, 0, 18, 0, g); mesh(new THREE.ConeGeometry(7.5, 6, 4), std({ color: 0x3a4a8a }), 0, 25, 0, g).rotation.y = Math.PI / 4;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { mesh(new THREE.CylinderGeometry(2.2, 2.4, 18, 12), stoneW, sx * 11, 9, sz * 9, g); mesh(new THREE.ConeGeometry(2.8, 5, 12), std({ color: 0x3a4a8a }), sx * 11, 20.5, sz * 9, g); }
     mesh(boxG(4, 6, .4), std({ color: 0x3a2a1a }), 0, 3, 9.1, g); const ban = signTex(128, 256, (c, w, h) => { c.fillStyle = '#2a3a8a'; c.fillRect(0, 0, w, h); c.fillStyle = '#f1c86a'; c.beginPath(); c.moveTo(64, 40); c.lineTo(100, 120); c.lineTo(64, 200); c.lineTo(28, 120); c.fill(); });
-    for (const sx of [-1, 1]) signBoard(1.6, 3.6, ban, sx * 5, 9, 9.15, 0, g); addCol(kx, kz, 26, 22, 99); }
+    for (const sx of [-1, 1]) signBoard(1.6, 3.6, ban, sx * 5, 9, 9.15, 0, g); addCol(kx, kz, 26, 22, 99);
+    // battlements: a walkway rim and merlons all round the keep and its tower, like a real castle
+    for (let i = -10; i <= 10; i += 2) for (const sz of [-1, 1]) mesh(boxG(1, 1.2, .8), stoneW, i, 14.6, sz * 8.6, g);
+    for (let i = -8; i <= 8; i += 2) for (const sx of [-1, 1]) mesh(boxG(.8, 1.2, 1), stoneW, sx * 10.6, 14.6, i, g);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; mesh(boxG(.8, 1, .8), stoneW, Math.sin(a) * 4.6, 22.5, Math.cos(a) * 4.6, g); }
+    const flag = signTex(128, 80, (c, w, h) => { c.fillStyle = '#2a3a8a'; c.fillRect(0, 0, w, h); c.fillStyle = '#f1c86a'; c.beginPath(); c.arc(64, 40, 18, 0, 7); c.fill(); });
+    mesh(new THREE.CylinderGeometry(.08, .08, 8, 6), MAT.darkwood, 0, 29, 0, g); signBoard(2.6, 1.6, flag, 1.4, 31.5, 0, 0, g);
+    for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) mesh(boxG(1.2, 2, .1), std({ color: 0x1a1a2a }), sx * (3 + k * 2.5), 10, 9.05, g); }
   // streets of houses and the market square
-  const inner = houseRing(V, 26, 14, 0, 6, 5, 3.8, MAT.plaster), outer = houseRing(V, 50, 22, 0, 6.5, 5, 4.2, MAT.stone); homeAt(V, ...outer[4].slice(0, 2), outer[4][2], outer[4][3], outer[4][4]);
+  const inner = houseRing(V, 26, 14, 0, 6.5, 5.5, 6.2, MAT.plaster), outer = houseRing(V, 50, 22, 0, 7, 5.5, 5.8, MAT.stone); homeAt(V, ...outer[4].slice(0, 2), outer[4][2], outer[4][3], outer[4][4]);
   for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, x = V.x + Math.sin(a) * 10, z = V.z + 6 + Math.cos(a) * 10, g = new THREE.Group(); g.position.set(x, groundY(x, z), z); g.rotation.y = a; P.add(g);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) mesh(new THREE.CylinderGeometry(.06, .06, 2.4, 6), MAT.darkwood, sx * 1.2, 1.2, sz * .8, g); mesh(boxG(2.6, .1, 1.8), MAT.cloth([0xc04a3a, 0x3a6aa0, 0xd8b040][i % 3]), 0, 2.45, 0, g).rotation.x = .12; mesh(boxG(2.2, .8, 1), MAT.wood, 0, .4, 0, g); addCol(x, z, 2.4, 1.8, 1); }
   const fountain = mesh(new THREE.CylinderGeometry(3, 3.2, .8, 24), stoneW, V.x, groundY(V.x, V.z + 6) + .4, V.z + 6, P); mesh(new THREE.CylinderGeometry(2.7, 2.7, .1, 24), std({ color: 0x3a7a9a, roughness: .2 }), V.x, groundY(V.x, V.z + 6) + .75, V.z + 6, P); mesh(new THREE.CylinderGeometry(.35, .5, 2.4, 10), stoneW, V.x, groundY(V.x, V.z + 6) + 1.2, V.z + 6, P); addCol(V.x, V.z + 6, 6, 6, 1);
@@ -2241,6 +2252,19 @@ const HOME_MARKS = VILLAGES.map(V => { const b = BIRTH[V.id], t = signTex(256, 9
 function showHomeMark() { for (const m of HOME_MARKS) m.sp.visible = !!(L && L.fate && L.fate.village === m.V.name); }
 function birthSpot(life) { const V = VILLAGES.find(v => life.fate && v.name === life.fate.village); if (!V) return null; const b = BIRTH[V.id]; return new THREE.Vector3(V.x + b[0], groundY(V.x + b[0], V.z + b[1] + 1), V.z + b[1] + 1); }
 
+// ---- a meditation stone in every village, and markers in the sky you can see from the wild ----
+const SKY_MARKS = [];
+function skyLabel(text, col, w = 512) { const t = signTex(w, 128, (c, W, H) => { c.font = 'bold 64px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 10; c.strokeStyle = 'rgba(10,12,24,.85)'; c.strokeText(text, W / 2, H / 2); c.fillStyle = col; c.fillText(text, W / 2, H / 2); });
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false, sizeAttenuation: false })); sp.scale.set(.2 * w / 512, .05, 1); sp.renderOrder = 5; scene.add(sp); return sp; }
+function skyBeam(x, z, r, h, col, op) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.3, h, 12, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); m.position.set(x, groundY(x, z) + h / 2, z); scene.add(m); return m; }
+for (const V of VILLAGES) { if (V.id === 'willowmere' || MED_SPOTS.some(m => Math.hypot(m.x - V.x, m.z - V.z) < V.r)) continue;
+  let spot = null; for (let k = 0; k < 60 && !spot; k++) { const a = k * 2.399, r = V.r * (.3 + (k % 5) * .1), x = V.x + Math.sin(a) * r, z = V.z + Math.cos(a) * r;
+    if (!blocked(x, z, 2.4, 0) && !DOORS.some(D => Math.hypot(D.x - x, D.z - z) < 4) && Math.abs(groundY(x, z) - groundY(V.x, V.z)) < 2) spot = { x, z }; }
+  if (!spot) continue; const m = { name: `the ${V.name} meditation stone`, x: spot.x, z: spot.z, lv: 1, mult: 1.25, y: .45 }; MED_SPOTS.push(m); buildMed(m); addPlat(m.x, m.z, 1.9, 1.9, -1, groundY(m.x, m.z) + .3); }
+for (const m of MED_SPOTS) SKY_MARKS.push({ x: m.x, z: m.z, beam: skyBeam(m.x, m.z, .3, 60, 0x7fd8ff, .22), sp: skyLabel('✦ Meditation', '#bfe8ff', 420), y: 34, near: 6, far: 260 });
+for (const V of VILLAGES) SKY_MARKS.push({ x: V.x, z: V.z, beam: skyBeam(V.x, V.z, .7, 110, 0xffd27a, .16), sp: skyLabel(V.name, '#ffe7a8'), y: 62, near: V.r * .8, far: 1e9 });
+function updateSkyMarks() { const inside = Math.abs(pos.x) > 350; for (const k of SKY_MARKS) { const d = Math.hypot(pos.x - k.x, pos.z - k.z), on = !inside && d > k.near && d < k.far; k.sp.visible = on; k.beam.visible = !inside && d > k.near; if (on) k.sp.position.set(k.x, groundY(k.x, k.z) + k.y, k.z); } }
+
 // ---- ordinary people, so every village is busy: farmers, children, traders, crafters, elders ----
 const CROWD = {
   willowmere: { n: 10, race: 0, names: ['Hal', 'Mara', 'Jory', 'Ellen', 'Piet', 'Rosa', 'Cobb', 'Lina', 'Dov', 'Agnes', 'Teo', 'Bess'], h: [1.62, 1.85], jobs: ['baker', 'farmer', 'carpenter', 'washerwoman', 'cooper', 'shepherd', 'potter', 'fisher'],
@@ -2258,6 +2282,8 @@ const CROWD = {
   cloudstep: { n: 6, race: 4, lazy: true, names: ['Kiran', 'Lumi', 'Soren', 'Asha', 'Tenzin', 'Mei'], h: [1.62, 1.84], jobs: ['hermit', 'novice', 'incense-maker', 'gardener'] },
   brookhollow: { n: 7, race: 0, names: ['Hanne', 'Willem', 'Greta', 'Otto', 'Lise', 'Bram', 'Nell'], h: [1.6, 1.85], jobs: ['farmer', 'shepherd', 'miller', 'beekeeper'] },
 };
+for (const [vid, C] of Object.entries(CROWD)) { C.n = Math.round(C.n * 1.9); if (vid !== 'willowmere') C.lazy = true; }
+const SURN = ['the Younger', 'Ashford', 'Brightwater', 'Fenn', 'Holt', 'Marsh', 'Reed', 'Stone'];
 const CROWD_COL = [0x8a5a3a, 0x3a5a8a, 0x6a7a3a, 0xa07040, 0x7a3a3a, 0x5a4a6a, 0xb09a70, 0x3a6a6a], HAIR = [0x1a1a1a, 0x4a3020, 0x8a5a2a, 0xd8c070, 0xb04020, 0xe8e8e0];
 const crowdLines = (V, job) => [`Busy day. The ${job}'s work never ends.`, V.rules ? `Have you read the laws at the gate? ${V.rules[0]}` : 'Keep the peace and you will be fine here.', `They say ${KINGDOMS[V.kingdom].ruler} is raising taxes again.`, 'Good weather for once.'];
 function spawnCrowds() { for (const [vid, C] of Object.entries(CROWD)) if (!C.lazy) spawnCrowd(vid, C); }
@@ -2268,7 +2294,7 @@ function spawnCrowd(vid, C) {
     for (let i = 0; i < C.n; i++) { const look = i % 2, child = i % 5 === 4, hh = child ? 1.1 + rnd() * .25 : C.h[0] + rnd() * (C.h[1] - C.h[0]), cloth = CROWD_COL[Math.floor(rnd() * CROWD_COL.length)], hair = HAIR[Math.floor(rnd() * HAIR.length)];
       const rules = look ? M1(hair, cloth, CROWD_COL[(i + 3) % CROWD_COL.length]) : M0(hair, cloth); const { holder, rig } = makeNPC(BASE[look], rules, hh);
       const start = Math.floor(rnd() * ring.length), dir = rnd() < .5 ? 1 : -1, route = Array.from({ length: 4 }, (_, k) => { const [x, z] = ring[(start + k * dir + ring.length * 4) % ring.length]; return new THREE.Vector3(V.x + x, 0, V.z + z); });
-      const job = child ? 'child' : C.jobs[i % C.jobs.length], name = C.names[i % C.names.length];
+      const job = child ? 'child' : C.jobs[i % C.jobs.length], name = i < C.names.length ? C.names[i] : C.names[i % C.names.length] + ' ' + SURN[Math.floor(i / C.names.length) % SURN.length];
       holder.position.copy(route[0]); const n = { name, role: job, g: holder, rig, route, ri: 0, wait: rnd() * 5, work: route[0].clone(), home: route[0].clone(), st: { phase: rnd() * 6 }, vid: V.id, old: !child && rnd() < .15, crowd: true, vidx: i };
       n.talk = () => [{ line: (n.curAge ?? (child ? 8 : 30)) < 14 ? 'Do you want to play tag? No? Fine.' : crowdLines(V, n.role)[Math.floor(rnd() * 4)], opts: [['Goodbye.']] }]; registerNPC(n, { lv: child ? 1 : 2 + Math.floor(rnd() * 6) }); } }
 }
@@ -2547,7 +2573,7 @@ function attack() {
   let power = C.magic ? R.mag : R.phy; if (C.name === 'Elementalist' && R.name === 'Spiritborn') power *= 1.5;
   const match = W && suits(L.cls, W.kind), wmul = W ? (match ? W.pow : W.pow * .6) : (C.name === 'Martial Artist' ? .8 : .45);
   const skn = C.magic ? 'magic' : (W && SKILLS[W.kind] ? W.kind : 'fist'); practice(skn, 1); const bow = !C.magic && W && W.kind === 'bow';
-  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * .25 : 0)), reach = C.magic ? 12 : bow ? 30 : W && W.kind === 'spear' ? 3.8 : 3;
+  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * .25 : 0)), reach = C.magic ? Math.min(70, 9 + L.level * .9) : bow ? Math.min(70, 18 + L.level * 1.2) : (W && W.kind === 'spear' ? 3.8 : 3) + Math.min(1.5, L.level * .03);
   const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), aim = aimDir();
   let best = null, bd = reach;
   for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > (C.magic || bow ? .8 : .3)) { best = f; bd = d; } }
@@ -2581,7 +2607,9 @@ function castBolt(target, dmg, aim, arrow) {
   const m = arrow ? new THREE.Mesh(ARROW_G, ARROW_M) : new THREE.Mesh(new THREE.SphereGeometry(.14, 12, 8), new THREE.MeshBasicMaterial({ color: el })); m.position.set(pos.x, pos.y + heightOf(L) * .75, pos.z); scene.add(m);
   if (!arrow) { const l = new THREE.PointLight(el, 2, 6, 2); m.add(l); }
   const dir = target ? target.g.position.clone().add(new THREE.Vector3(0, .5, 0)).sub(m.position).normalize() : (aim || new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))).clone();
-  if (arrow) m.lookAt(m.position.clone().add(dir)); bolts.push({ m, dir, t: 0, target, dmg, arrow });
+  const range = Math.min(70, (arrow ? 18 : 9) + L.level * (arrow ? 1.2 : .9)), size = arrow ? 1 : Math.min(3.2, .7 + L.level * .06);
+  if (!arrow) { m.scale.setScalar(size); m.material.transparent = true; }
+  if (arrow) m.lookAt(m.position.clone().add(dir)); bolts.push({ m, dir, t: 0, target, dmg, dmg0: dmg, arrow, start: m.position.clone(), range, size, el });
 }
 
 // ================= LIFE, LEVELS, DEATH =================
@@ -2608,6 +2636,7 @@ function sleep() {
   toast(`You slept ${hours.toFixed(0)} hours. Day ${L.day}, age ${L.age.toFixed(1)}.`);
   if (L.age >= lifespan(L)) die('old age');
 }
+function claws() { const el = $('claws'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
 function damage(n, src) { if (phase !== 'play') return; L.hp -= n; hurt = .3; if (L.hp <= 0) die(src); }
 function die(cause) {
   if (phase !== 'play') return;
@@ -2796,7 +2825,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
+  updateSkyMarks(); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
   for (const v of VGROUPS) v.g.visible = Math.abs(pos.x) < 350 && Math.hypot(pos.x - v.x, pos.z - v.z) < v.r + 260;
   for (const o of SAILS) { if (o.userData.float !== undefined) o.position.y += Math.sin(t * 1.3 + o.userData.float) * .004; else o.rotation.z -= dt * .6; } updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
@@ -2813,7 +2842,13 @@ function update(dt, t) {
     if (dl > 1.3) { dir.normalize(); const sp = d < aggro ? 3.6 : 1.6; f.g.position.addScaledVector(dir, sp * dt); f.g.rotation.y = Math.atan2(dir.x, dir.z); foxAct(f, d < aggro ? 'run' : 'walk'); }
     else { foxAct(f, 'idle'); if (d < aggro) f.g.rotation.y = Math.atan2(to.x, to.z); }
     f.g.position.y = groundY(f.g.position.x, f.g.position.z) + (f.flash > 0 ? .1 : 0); if (f.flash > 0) f.flash -= dt;
-    f.cd -= dt; if (d < 1.6 && f.cd <= 0 && f.fear <= 0 && !anyOverlay()) { f.cd = 1.4; damage(6 + f.lv * 2, 'a spirit fox'); }
+    // a fox attack you can see: it crouches, then springs at you with its claws out; you can step away before it lands
+    f.cd -= dt; if (d < 1.9 && f.cd <= 0 && f.fear <= 0 && !f.pounce && !anyOverlay()) { f.cd = 1.6; f.pounce = .7; f.bit = false; }
+    if (f.pounce > 0) { f.pounce = Math.max(0, f.pounce - dt); const p = 1 - f.pounce / .7; f.g.rotation.y = Math.atan2(to.x, to.z);
+      if (p < .4) { const c = Math.sin(p / .4 * Math.PI / 2); f.m.position.set(0, -.08 * c, -.12 * c); f.m.rotation.x = -.18 * c; }
+      else { const q = (p - .4) / .6, arc = Math.sin(q * Math.PI); f.m.position.set(0, .45 * arc, Math.min(d - .5, 1.1) * arc); f.m.rotation.x = .35 * arc - .18 * (1 - q) * (q < .2 ? 1 : 0);
+        if (!f.bit && q > .45) { f.bit = true; if (d < 2.3) { const n = 6 + f.lv * 2; damage(n, 'a spirit fox'); claws(); toast(`The spirit fox leaps and claws you: -${n} health.`); } else toast('You dodge the fox\'s leap!'); } }
+      if (f.pounce === 0) { f.m.position.set(0, 0, 0); f.m.rotation.x = 0; } }
   }
   if (phase !== 'play') return;
   for (let i = bolts.length - 1; i >= 0; i--) { const b = bolts[i]; b.t += dt; const step = 20 * dt;
@@ -2824,7 +2859,11 @@ function update(dt, t) {
       else if (c || np.y < groundY(np.x, np.z) + .05) { boltBurst(np); b.t = 9; }
       for (const f of enemies()) { if (b.t >= 9 || f === b.target || f.dead > 0 || !f.g.visible) continue; if (f.g.position.clone().setY(f.g.position.y + .5).distanceTo(np) < .8) { hitEnemy(f, b.dmg); b.t = 9; } }
       for (const bd of birds) { if (b.t >= 9 || bd.dead > 0) continue; if (bd.g.position.distanceTo(np) < 1.4) { bd.dead = 60; gainXp(6, 'a shot at a flying bird'); toast('You bring down a bird.'); b.t = 9; } } }
-    b.m.position.copy(np); if (b.arrow) { b.dir.y -= dt * .25; b.m.lookAt(np.clone().add(b.dir)); } if (b.t > (b.arrow ? 2 : 1.3)) { scene.remove(b.m); bolts.splice(i, 1); } }
+    b.m.position.copy(np); if (b.arrow) { b.dir.y -= dt * .25; b.m.lookAt(np.clone().add(b.dir)); }
+    const fr = Math.min(1, b.start.distanceTo(np) / b.range); b.dmg = Math.min(b.dmg, b.dmg0 * (1 - fr * .6)); // the farther it flies, the weaker it lands
+    if (!b.arrow) { b.m.scale.setScalar(b.size * (1 - fr * .75)); b.m.material.opacity = 1 - fr * .8; if (b.m.children[0]) b.m.children[0].intensity = 2 * (1 - fr);
+      if (Math.random() < .7) { const tm = new THREE.Mesh(CHIP_G, new THREE.MeshBasicMaterial({ color: b.el, transparent: true, opacity: .7 })); tm.scale.setScalar(b.size * 1.5 * (1 - fr * .7)); tm.position.copy(np); scene.add(tm); CHIPS.push({ m: tm, v: new THREE.Vector3((Math.random() - .5) * .6, .4, (Math.random() - .5) * .6), t: .7 }); } }
+    if (fr >= 1 || b.t >= 9) { if (fr >= 1 && b.t < 9 && !b.arrow) boltBurst(np); scene.remove(b.m); bolts.splice(i, 1); } }
   updateTrees(dt); if (drawn && (drawT -= dt) <= 0) sheathe(true);
   regionT -= dt; if (regionT <= 0) { regionT = .5; const z = zones.find(z => z.test(pos)).name;
     refreshNodes(); refreshForage(); for (const n of NODES) if (n.g.userData.glow) n.g.userData.glow.emissiveIntensity = (L.hour < 5.5 || L.hour > 19) ? 1.4 : 0;
@@ -2909,4 +2948,28 @@ async function start() {
   if (saved) await begin(saved, true); else { phase = 'create'; show('create'); }
 }
 frame(); start();
+// every front door in every village has a button: knock, and the family inside answers (their homes are private; only Willowmere's houses can be entered with a key for now)
+const KNOCK = ["A voice calls: 'Who is it? This is a family home. Come back when you are invited.'", "The door opens a crack. 'Good day, traveller. Nothing to see here.' It closes again.", "Footsteps, then: 'We are not buying anything!'", "A child peeks out, giggles, and shuts the door.", "An old voice: 'If you seek the chief, try the big house in the middle of the village.'"];
+for (const D of DOORS) { if (interactables.some(it => Math.hypot(it.pos.x - D.x, it.pos.z - D.z) < 1.6)) continue;
+  hint(new THREE.Vector3(D.x, 0, D.z), 1.7, () => 'Knock on the door', () => { if (L.hour >= 22 || L.hour < 6) { toast('No answer. Everyone inside is asleep.'); return; } swingDoor(D, 3); toast(KNOCK[Math.floor(Math.random() * KNOCK.length)]); }); }
 window.__game = { updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+
+// phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
+{ let lastEnd = 0; const stop = e => e.preventDefault();
+  document.addEventListener('gesturestart', stop, { passive: false }); document.addEventListener('gesturechange', stop, { passive: false }); document.addEventListener('dblclick', stop, { passive: false });
+  document.addEventListener('touchend', e => { const now = performance.now(); if (now - lastEnd < 350 && !(e.target.closest && e.target.closest('input,select,textarea'))) e.preventDefault(); lastEnd = now; }, { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false }); }
+
+// landscape and full screen: ask to turn the phone, and offer full screen (Android/desktop directly; iPhone through Add to Home Screen)
+{ const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+  let upright = sessionStorage.getItem('ninefold.upright') === '1';
+  const canFs = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) && !ios;
+  $('fsTip').textContent = standalone ? '' : ios ? 'For true full screen on iPhone: tap the Share button in Safari, choose "Add to Home Screen", then open the game from its new icon. It opens with no browser bars, like an app.' : '';
+  $('rotFs').style.display = canFs && !standalone ? 'inline-block' : 'none';
+  const goFs = () => { const d = document.documentElement; const f = d.requestFullscreen || d.webkitRequestFullscreen; if (f && !document.fullscreenElement) Promise.resolve(f.call(d)).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); };
+  $('rotFs').onclick = goFs; $('rotNo').onclick = () => { upright = true; sessionStorage.setItem('ninefold.upright', '1'); check(); };
+  const check = () => { const touch = matchMedia('(pointer:coarse)').matches, portrait = innerHeight > innerWidth; $('rotate').style.display = touch && portrait && !upright && phase === 'play' ? 'flex' : 'none'; };
+  addEventListener('resize', check); addEventListener('orientationchange', () => setTimeout(check, 300)); setInterval(check, 1000);
+  // turning to landscape inside the game goes full screen by itself where the browser allows it
+  addEventListener('orientationchange', () => setTimeout(() => { if (canFs && innerWidth > innerHeight && phase === 'play') goFs(); }, 400));
+  addEventListener('pointerdown', () => { if (canFs && innerWidth > innerHeight && phase === 'play' && !document.fullscreenElement) goFs(); }, { once: false, passive: true }); }

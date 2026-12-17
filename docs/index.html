@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ninefold Sky">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
 <title>Ascension of the Ninefold Sky</title>
 <meta name="claude:search" content="A playable 3D fantasy cultivation RPG prototype in the browser. You are born as a child in Willowmere Village, grow up as time passes, train to level up through realms, talk to villagers, sleep in your bed and fight wolves in the forest, with first and third person cameras and lighting controls. Similar to open-world adventure and isekai RPGs with permadeath.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -98,6 +101,24 @@ input[type=range]{width:100%;accent-color:var(--gold)}
  #toasts{bottom:auto!important;top:70px}
  #target{top:6px;bottom:auto;left:auto;right:150px;transform:none;width:24vw}
 }
+html,body,button,#touch,#topbtn,#hud,#qtrack,#acts{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{touch-action:none}
+#claws{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0}
+#claws i{position:absolute;left:30%;top:22%;width:9px;height:55%;border-radius:50%;background:linear-gradient(#0000,#c0182a 30%,#ff4050 50%,#c0182a 70%,#0000);transform:rotate(28deg);box-shadow:0 0 14px #f0203a}
+#claws i:nth-child(2){left:43%;top:18%}#claws i:nth-child(3){left:56%;top:24%}
+#claws.on{animation:clw .9s ease-out}
+@keyframes clw{0%{opacity:0;background:rgba(200,0,20,.0)}10%{opacity:1;background:rgba(200,0,20,.28)}100%{opacity:0;background:rgba(200,0,20,0)}}
+#rotate{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(6,8,16,.82);text-align:center;padding:24px}
+#rotate .card{max-width:340px}#rotate .ph{font-size:54px;animation:tilt 2s ease-in-out infinite}#rotate h2{font-family:Cinzel,serif;color:var(--gold);margin:8px 0}
+#rotate button{margin-top:10px}#fsTip{margin:8px 0;opacity:.85}
+@keyframes tilt{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media(max-height:500px) and (orientation:landscape){
+ body{padding:0}#hud{left:max(6px,env(safe-area-inset-left))!important}#stick{left:max(14px,env(safe-area-inset-left))!important}
+ #touch{right:max(10px,env(safe-area-inset-right))!important}#topbtn{right:max(12px,env(safe-area-inset-right))!important;top:6px!important}
+ #toasts{width:min(520px,56vw)!important;font-size:12px!important;top:56px!important}
+ #dialog{bottom:8px;width:min(620px,70vw);padding:10px 14px;max-height:78vh;overflow:auto}#dialog .line{font-size:14px;margin:4px 0 8px}#dialog .opts button{min-height:36px;padding:6px 10px;font-size:13px}
+ #panel{max-height:92vh;width:min(620px,80vw);padding:10px 14px}.screen .card{max-height:94vh;overflow:auto}
+}
 </style>
 </head>
 <body>
@@ -146,7 +167,10 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <div class="row"><button id="cNo" class="on">No, keep living</button><button id="cYes" class="danger">Yes</button></div>
 </div></div>
 
+<div id="rotate"><div class="card"><div class="ph">📱↻</div><h2>Turn your phone sideways</h2><p>The game is made for landscape: a wider view and more room for the buttons.</p>
+<div id="fsTip" class="small"></div><button id="rotFs" class="on">Full screen</button> <button id="rotNo">Play upright anyway</button></div></div>
 <div id="hud"></div>
+<div id="claws"><i></i><i></i><i></i></div>
 <div id="qtrack"></div>
 <div id="topbtn"><button id="tBag">Bag</button><button id="tMenu">Menu</button></div>
 <div id="prompt"></div><div id="acts"></div><div id="banner"></div><div id="toasts"></div><div id="cross"></div>
@@ -166,6 +190,6 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 <button id="medBtn" style="display:none;position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;border:1px solid rgba(160,200,255,.6);background:rgba(20,30,60,.78);color:#dfeeff;font:600 15px system-ui;box-shadow:0 0 18px rgba(110,170,255,.45)">Meditate</button>
 <div id="fade"></div>
 
-<script src="game.js"></script>
+<script src="game.js?v=e712b54a"></script>
 </body>
 </html>
