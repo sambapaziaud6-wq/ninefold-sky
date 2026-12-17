@@ -312,9 +312,19 @@ const turned = (h, r, seg = 12) => { // a turned (lathe) bedpost / table leg pro
   return new THREE.LatheGeometry(pts, seg);
 };
 
+// ================= RIVER =================
+// The Silverrun flows from the northern peaks into Mistveil Lake and out to the east. Water shapes everything near it:
+// the valley floor flattens, plants grow thicker and greener on the banks, and willows and reeds line the shore.
+const RIVER = [[24, 175], [30, 150], [40, 128], [50, 106], [60, 86], [66, 74], [70, 60], [86, 50], [108, 42], [130, 30], [155, 18], [185, 6]].map(([x, z]) => new THREE.Vector2(x, z));
+const RIVER_W = 4.3; // half-width of the water
+function riverDist(x, z) { let best = 1e9; for (let i = 0; i < RIVER.length - 1; i++) { const a = RIVER[i], b = RIVER[i + 1], abx = b.x - a.x, abz = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.y) * abz) / (abx * abx + abz * abz))); const dx = x - a.x - abx * t, dz = z - a.y - abz * t, d = dx * dx + dz * dz; if (d < best) best = d; } return Math.sqrt(best); }
+// how wet the soil is: 1 on the banks, fading to 0 about 30 m away (the lake counts too)
+const wetness = (x, z) => Math.max(0, 1 - Math.min(riverDist(x, z), Math.max(0, Math.hypot(x - 70, z - 60) - 21)) / 30);
+function riverShape(x, z, h) { const d = riverDist(x, z); if (d > 16) return h; const k = Math.min(1, Math.max(0, (d - 6) / 10)); h *= k * k * (3 - 2 * k); // flat valley floor
+  if (d < 5.2) h = Math.min(h, -1.15 * (1 - (d / 5.2) ** 2)); return h; }
 // ================= GROUND =================
 {
-  const g = new THREE.PlaneGeometry(600, 600, 150, 150); g.rotateX(-Math.PI / 2);
+  const g = new THREE.PlaneGeometry(600, 600, 240, 240); g.rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), d = Math.max(Math.abs(x), Math.abs(z));
@@ -322,6 +332,7 @@ const turned = (h, r, seg = 12) => { // a turned (lathe) bedpost / table leg pro
     h *= Math.min(1, Math.max(0, (d - 26) / 30));   // flat village
     if (Math.abs(x) < 4 && z > 0 && z < 90) h *= .2;  // flat path
     if (Math.hypot(x - 70, z - 60) < 24) h = Math.min(h, 0); // lake basin flat
+    h = riverShape(x, z, h);
     p.setY(i, h);
   }
   g.computeVertexNormals();
@@ -333,7 +344,7 @@ const groundY = (x, z) => { // matches the displacement above
   const d = Math.max(Math.abs(x), Math.abs(z));
   let h = Math.sin(x * .05) * Math.cos(z * .04) * .8 + Math.sin(x * .013 + z * .017) * 2;
   h *= Math.min(1, Math.max(0, (d - 26) / 30)); if (Math.abs(x) < 4 && z > 0 && z < 90) h *= .2; if (Math.hypot(x - 70, z - 60) < 24) h = Math.min(h, 0);
-  return h;
+  return riverShape(x, z, h);
 };
 { // cobbled village square with a soft edge, and a dirt path to the forest
   const sq = new THREE.CircleGeometry(19, 64); sq.rotateX(-Math.PI / 2);
@@ -581,7 +592,9 @@ villageLights[0].position.set(-6, 5, -2); villageLights[1].position.set(8, 5, 6)
 const treeCam = []; let LEAF_MAT;
 {
   const spots = [], broad = [];
-  for (let i = 0; i < 520; i++) { const x = rnd() * 240 - 120, z = rnd() * 100 + 34; if (Math.abs(x) < 4.5) continue; if (Math.hypot(x - 70, z - 60) < 25 || Math.hypot(x - WARREN.x, z - WARREN.z) < 8 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.2) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4)) continue; spots.push([x, z, .8 + rnd() * 1.0]); }
+  for (let i = 0; i < 400 && broad.length < 90; i++) { const x = 20 + rnd() * 170, z = rnd() * 180, d = riverDist(x, z); if (d < 6.5 || d > 15 || Math.hypot(x - 70, z - 60) < 24 || Math.abs(x) > 148 || Math.abs(z) > 148) continue; broad.push([x, z, .85 + rnd() * .5]); }
+  for (let i = 0; i < 900; i++) { const x = rnd() * 240 - 120, z = rnd() * 100 + 34; if (Math.abs(x) < 4.5) continue;
+    const rd = riverDist(x, z); if (rd < 7 || rnd() > Math.min(1, Math.max(.15, (Math.hypot(x, z) - 30) / 75)) * (rd < 16 ? .35 : 1)) continue; if (Math.hypot(x - 70, z - 60) < 25 || Math.hypot(x - WARREN.x, z - WARREN.z) < 8 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.2) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4)) continue; spots.push([x, z, .8 + rnd() * 1.0]); }
   for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4) || (x > 14 && x < 28 && z > -16 && z < -4)) continue; broad.push([x, z, .7 + rnd() * .6]); }
   // canopy: stacked, jagged, drooping cones merged into one pine geometry
   const parts = [];
@@ -657,6 +670,10 @@ const treeCam = []; let LEAF_MAT;
   for (let i = 0; i < N; i++) { let x, z; do { x = rnd() * 120 - 60; z = rnd() * 110 - 50; } while (Math.hypot(x, z) < 19.5 || (Math.abs(x) < 3 && z > 0) || Math.hypot(x - 70, z - 60) < 21 || (x > -15 && x < -5 && z > -13.5 && z < -4.5));
     const k = .7 + rnd() * .8; m4.compose(v.set(x, groundY(x, z), z), q.setFromEuler(e.set(0, rnd() * 6, 0)), s.set(k, k, k)); grass.setMatrixAt(i, m4); grass.setColorAt(i, cc.setHSL(.24 + rnd() * .06, .45, .32 + rnd() * .15)); }
   grass.receiveShadow = true; scene.add(grass);
+  const RG = isTouch ? 1800 : 3500, rgrass = new THREE.InstancedMesh(tuft, grassMat, RG);
+  for (let i = 0; i < RG; i++) { let x, z, d; do { const k = Math.floor(rnd() * (RIVER.length - 1)), t = rnd(), a = RIVER[k], b = RIVER[k + 1], ang = rnd() * 6.3, r = 5 + rnd() * 16; x = a.x + (b.x - a.x) * t + Math.cos(ang) * r; z = a.y + (b.y - a.y) * t + Math.sin(ang) * r; d = riverDist(x, z); } while (d < 5 || Math.hypot(x - 70, z - 60) < 21);
+    const k = .9 + rnd() * .9; m4.compose(v.set(x, groundY(x, z), z), q.setFromEuler(e.set(0, rnd() * 6, 0)), s.set(k, k * 1.2, k)); rgrass.setMatrixAt(i, m4); rgrass.setColorAt(i, cc.setHSL(.26 + rnd() * .05, .55, .3 + rnd() * .12)); }
+  rgrass.receiveShadow = true; scene.add(rgrass);
   const petal = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.06, 0), std({ roughness: .6 }), 700);
   for (let i = 0; i < 700; i++) { let x, z; do { x = rnd() * 100 - 50; z = rnd() * 90 - 45; } while (Math.hypot(x, z) < 20 || Math.hypot(x - 70, z - 60) < 21); m4.compose(v.set(x, groundY(x, z) + .3, z), q, s.set(1, .6, 1)); petal.setMatrixAt(i, m4); petal.setColorAt(i, cc.setHSL([0, .12, .6, .8][i % 4] + rnd() * .04, .7, .65)); }
   scene.add(petal);
@@ -668,7 +685,7 @@ const treeCam = []; let LEAF_MAT;
 const grassTime = { value: 0 };
 // Mistveil Lake with reeds, mist and a red shrine on an island
 {
-  const lake = new THREE.Mesh(new THREE.CircleGeometry(21, 64), new THREE.MeshStandardMaterial({ color: 0x1e4a6a, roughness: .06, metalness: .1, normalMap: TEX.water, normalScale: new THREE.Vector2(.25, .25), transparent: true, opacity: .92 }));
+  const lake = new THREE.Mesh(new THREE.CircleGeometry(21, 64), new THREE.MeshStandardMaterial({ color: 0x1e4a6a, roughness: .12, metalness: 0, envMapIntensity: .12, normalMap: TEX.water, normalScale: new THREE.Vector2(.25, .25), transparent: true, opacity: .92 }));
   lake.rotation.x = -Math.PI / 2; lake.position.set(70, .05, 60); scene.add(lake); lights.lake = lake;
   const isl = mesh(new THREE.CylinderGeometry(3, 3.4, .6, 24), std({ map: repTex(TEX.grass, 2, 2) }), 70, .1, 60);
   const sh = new THREE.Group(); sh.position.set(70, .4, 60); scene.add(sh);
@@ -685,6 +702,22 @@ const grassTime = { value: 0 };
   const mist = new THREE.Mesh(new THREE.CircleGeometry(24, 48), new THREE.MeshBasicMaterial({ color: 0xdde8f0, transparent: true, opacity: .16, depthWrite: false }));
   mist.rotation.x = -Math.PI / 2; mist.position.set(70, 1.0, 60); scene.add(mist);
   hint(new THREE.Vector3(70, 0, 60), 3.2, () => 'E: Pray at the hidden shrine', () => { if (!L.shrine) { L.shrine = 1; gainXp(120, 'the hidden shrine'); toast('A cool calm washes over you. The lake spirit blesses you.'); } else toast('The shrine is silent. Its blessing is already yours.'); });
+}
+{ // the river's water: a ribbon along a smooth curve, slightly below the banks
+  const curve = new THREE.CatmullRomCurve3(RIVER.map(p => new THREE.Vector3(p.x, 0, p.y))), N = 260, pos3 = [], uv = [], idx = [];
+  for (let i = 0; i <= N; i++) { const t = i / N, c = curve.getPointAt(t), tg = curve.getTangentAt(t), nx = -tg.z, nz = tg.x, w = RIVER_W * (.85 + .25 * Math.sin(t * 23));
+    pos3.push(c.x + nx * w, -.32, c.z + nz * w, c.x - nx * w, -.32, c.z - nz * w); uv.push(0, t * 60, 1, t * 60); if (i < N) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos3, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(idx); rg.computeVertexNormals();
+  const wn = TEX.water.clone(); wn.wrapS = wn.wrapT = THREE.RepeatWrapping; wn.needsUpdate = true; lights.riverTex = wn;
+  const river = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x24526c, roughness: .22, metalness: 0, envMapIntensity: .12, normalMap: wn, normalScale: new THREE.Vector2(.35, .35), transparent: true, opacity: .9 })); river.receiveShadow = true; scene.add(river);
+  // reeds and rushes on the wet banks
+  const reed = new THREE.CylinderGeometry(.008, .016, 1.3, 4).translate(0, .65, 0), cat = new THREE.CylinderGeometry(.03, .03, .16, 6).translate(0, 1.25, 0), rgeo = mergeGeometries([reed.toNonIndexed(), cat.toNonIndexed()]);
+  const RN = isTouch ? 500 : 900, reeds = new THREE.InstancedMesh(rgeo, std({ color: 0x7a8a42, roughness: .9 }), RN); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), cc = new THREE.Color();
+  for (let i = 0; i < RN; i++) { const t = rnd(), c = curve.getPointAt(t), tg = curve.getTangentAt(t), side = rnd() < .5 ? 1 : -1, off = RIVER_W + .2 + rnd() * 2.2, x = c.x - tg.z * off * side, z = c.z + tg.x * off * side;
+    m4.compose(v.set(x, groundY(x, z) - .05, z), q.setFromEuler(e.set((rnd() - .5) * .3, rnd() * 6, (rnd() - .5) * .3)), sc.setScalar(.7 + rnd() * .6)); reeds.setMatrixAt(i, m4); reeds.setColorAt(i, cc.setHSL(.15 + rnd() * .08, .4, .45 + rnd() * .2)); }
+  scene.add(reeds);
+  // stepping stones where the forest path meets the river, so you can cross dry-footed
+  for (let i = 0; i < 7; i++) { const t = .2; const c = curve.getPointAt(t), tg = curve.getTangentAt(t), o = -RIVER_W + i * RIVER_W * 2 / 6; const x = c.x - tg.z * o, z = c.z + tg.x * o; const st = mesh(rockGeo(.5, 90 + i), std({ map: repTex(TEX.stone, .5, .5), color: 0x9a9a92 }), x, -.45, z); st.scale.y = .55; }
 }
 // distant mountains: Emberstone Hills and Skyreach Peak
 for (const [x, z, r, h, c] of [[-160, 200, 70, 80, 0x5a6476], [-40, 260, 100, 140, 0x5f6a7c], [100, 270, 85, 190, 0x67728a], [190, 170, 60, 70, 0x7a4a3a], [230, 60, 55, 60, 0x6a3a2a]]) {
@@ -776,7 +809,14 @@ function animate(rig, st, t) {
   rig.set('leftLowerArm', 0, lle, 0); rig.set('rightLowerArm', 0, rle + atk * .4, 0);
   // relaxed, gently curled fingers (fists for martial artists)
   const curl = st.fist ? 1.3 : .35;
-  for (const f of ['Index', 'Middle', 'Ring', 'Little']) { rig.set('left' + f + 'Proximal', 0, 0, curl); rig.set('right' + f + 'Proximal', 0, 0, -curl); rig.set('left' + f + 'Intermediate', 0, 0, curl * .8); rig.set('right' + f + 'Intermediate', 0, 0, -curl * .8); }
+  // Fingers only flex toward the palm. In T-pose the palms face down, and the arm is lowered with a negative Z turn on the
+  // left side, so the left fingers also curl with negative Z and the right ones with positive Z. Each joint bends a little
+  // more than the one before it (MCP < PIP), the little finger curls most, the index least, like a relaxed human hand.
+  const FK = { Index: .8, Middle: .95, Ring: 1.05, Little: 1.15 };
+  for (const f of ['Index', 'Middle', 'Ring', 'Little']) { const c = curl * FK[f];
+    rig.set('left' + f + 'Proximal', 0, 0, -c * .8); rig.set('right' + f + 'Proximal', 0, 0, c * .8);
+    rig.set('left' + f + 'Intermediate', 0, 0, -c); rig.set('right' + f + 'Intermediate', 0, 0, c);
+    rig.set('left' + f + 'Distal', 0, 0, -c * .6); rig.set('right' + f + 'Distal', 0, 0, c * .6); }
   rig.set('leftThumbProximal', 0, -.3, 0); rig.set('rightThumbProximal', 0, .3, 0);
   return sw2;
 }
@@ -1235,22 +1275,25 @@ function refreshForage() { if (!L) return; for (const f of FORAGE) { const fresh
   const clover = (() => { const parts = []; for (let i = 0; i < 12; i++) { const l = new THREE.CircleGeometry(.05, 8); l.rotateX(-Math.PI / 2); l.translate(Math.cos(i * 2.4) * .14 * Math.sqrt(i / 12), .03 + rnd() * .02, Math.sin(i * 2.4) * .14 * Math.sqrt(i / 12)); parts.push(l); } return mergeGeometries(parts); })();
   const log = new THREE.CylinderGeometry(.28, .32, 4, 10).rotateZ(Math.PI / 2).translate(0, .25, 0);
   const SPECIES = [
-    { name: 'fern', geo: fern, mat: std({ color: 0x4f8a3a, side: THREE.DoubleSide, roughness: .8 }), n: 700, where: 'forest', s: [.7, 1.5], hue: [.26, .34] },
-    { name: 'foxglove', geo: stalk(.8, .05, 9, .035), mat: std({ color: 0xc860b0, roughness: .6 }), n: 160, where: 'edge', s: [.7, 1.2], hue: [.85, .92] },
-    { name: 'bluebell', geo: stalk(.3, .04, 5, .025), mat: std({ color: 0x6a7ae0, roughness: .6 }), n: 420, where: 'forest', s: [.8, 1.3], hue: [.62, .7] },
+    { name: 'fern', wet: 1, geo: fern, mat: std({ color: 0x4f8a3a, side: THREE.DoubleSide, roughness: .8 }), n: 700, where: 'forest', s: [.7, 1.5], hue: [.26, .34] },
+    { name: 'foxglove', wet: 1, geo: stalk(.8, .05, 9, .035), mat: std({ color: 0xc860b0, roughness: .6 }), n: 160, where: 'edge', s: [.7, 1.2], hue: [.85, .92] },
+    { name: 'bluebell', wet: 1, geo: stalk(.3, .04, 5, .025), mat: std({ color: 0x6a7ae0, roughness: .6 }), n: 420, where: 'forest', s: [.8, 1.3], hue: [.62, .7] },
     { name: 'thistle', geo: thistle, mat: std({ color: 0x9a5ab0, roughness: .8 }), n: 160, where: 'meadow', s: [.7, 1.2], hue: [.76, .82] },
     { name: 'clover', geo: clover, mat: std({ color: 0x4a8a3a, roughness: .9, side: THREE.DoubleSide }), n: 600, where: 'meadow', s: [.8, 1.6], hue: [.27, .32] },
     { name: 'buttercup', geo: stalk(.25, .03, 4, .03), mat: std({ color: 0xf0d040, roughness: .5 }), n: 500, where: 'meadow', s: [.8, 1.2], hue: [.13, .15] },
     { name: 'sapling', geo: sapling, mat: [MAT.bark, (() => { const m = LEAF_MAT.clone(); m.color.setHex(0x6a9a42); return m; })()], n: 110, where: 'edge', s: [.6, 1.3], hue: [.22, .3] },
+    { name: 'riverfern', geo: fern, mat: std({ color: 0x3f8a3a, side: THREE.DoubleSide, roughness: .8 }), n: 500, where: 'river', s: [.9, 1.7], hue: [.27, .33] },
+    { name: 'marigold', geo: stalk(.35, .04, 5, .04), mat: std({ color: 0xf0c030, roughness: .5 }), n: 260, where: 'river', s: [.8, 1.2], hue: [.12, .14] },
     { name: 'log', geo: log, mat: std({ map: repTex(TEX.bark, 3, 1), color: 0x8a7a6a }), n: 40, where: 'forest', s: [.6, 1.1], hue: [.08, .1] },
   ];
-  const where = { forest: () => [(rnd() - .5) * 230, 38 + rnd() * 95], edge: () => { const a = rnd() * Math.PI * 2, r = 22 + rnd() * 25; return [Math.cos(a) * r, Math.sin(a) * r]; }, meadow: () => { const a = rnd() * Math.PI * 2, r = 20 + rnd() * 40; return [Math.cos(a) * r, Math.sin(a) * r * .8]; } };
+  const where = { river: () => { const i = Math.floor(rnd() * (RIVER.length - 1)), t = rnd(), a = RIVER[i], b = RIVER[i + 1], ang = rnd() * 6.3, r = 6 + rnd() * 12; return [a.x + (b.x - a.x) * t + Math.cos(ang) * r, a.y + (b.y - a.y) * t + Math.sin(ang) * r]; }, forest: () => [(rnd() - .5) * 230, 38 + rnd() * 95], edge: () => { const a = rnd() * Math.PI * 2, r = 22 + rnd() * 25; return [Math.cos(a) * r, Math.sin(a) * r]; }, meadow: () => { const a = rnd() * Math.PI * 2, r = 20 + rnd() * 40; return [Math.cos(a) * r, Math.sin(a) * r * .8]; } };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), cc = new THREE.Color();
   for (const S of SPECIES) { const n = isTouch ? Math.floor(S.n * .6) : S.n, im = new THREE.InstancedMesh(S.geo, S.mat, n); im.castShadow = S.name === 'sapling' || S.name === 'log'; im.receiveShadow = true; let k = 0;
     // clustered: plants of one kind grow in patches, like a real meadow
     let cx = 0, cz = 0, left = 0;
     while (k < n) { if (left <= 0) { [cx, cz] = where[S.where](); left = 4 + Math.floor(rnd() * 12); }
       const x = cx + (rnd() - .5) * 6, z = cz + (rnd() - .5) * 6; left--;
+      if (riverDist(x, z) < 5.6) continue; if (S.wet && rnd() > .3 + .7 * wetness(x, z)) continue;
       if ((Math.abs(x) < 3.2 && z > 0 && z < 96) || Math.hypot(x, z) < 19.5 || Math.hypot(x - 70, z - 60) < 21.5 || Math.hypot(x - WARREN.x, z - WARREN.z) < 6 || (x > -27 && x < -16 && z > -5 && z < 8) || (x > -15 && x < -5 && z > -13.5 && z < -4.5)) { if (rnd() < .02) left = 0; continue; }
       const sc = S.s[0] + rnd() * (S.s[1] - S.s[0]); m4.compose(v.set(x, groundY(x, z) - (S.name === 'log' ? .05 : 0), z), q.setFromEuler(e.set(0, rnd() * 6.3, 0)), s.set(sc, sc, sc)); im.setMatrixAt(k, m4);
       im.setColorAt(k, cc.setHSL(1, 0, 1).setHSL(S.hue[0] + rnd() * (S.hue[1] - S.hue[0]), .2 + rnd() * .3, .75 + rnd() * .25)); k++; }
@@ -1771,11 +1814,42 @@ function updateHerd(dt) {
       L.herd.push({ name: names[L.herd.length % names.length], sex: 'foal', born: L.age }); syncHerd(); toast(`A foal was born at the stable to ${mare.name} and ${stal.name}.`); } }
   for (const h of L.herd) if (h.sex === 'foal' && horseAge(h) >= 3) h.sex = rnd() < .5 ? 'mare' : 'stallion';
 }
+// ---- wild animals: each kind lives where it would in nature ----
+// storks and flamingos follow the river and the lake shore, parrots flit through the forest canopy,
+// a wild horse herd grazes the open plain east of the river and bolts when you come close.
+const birds = [], wildHorses = [];
+async function loadWildlife() {
+  const A = window.NINEFOLD_ASSETS || {};
+  const kinds = [{ key: 'stork', span: 2.0, n: 4, alt: [7, 14], speed: 6, path: 'river' }, { key: 'flamingo', span: 1.5, n: 5, alt: [3, 6], speed: 5, path: 'lake' }, { key: 'parrot', span: .9, n: 6, alt: [5, 9], speed: 7, path: 'forest' }];
+  for (const K of kinds) { try { const gltf = await loader.loadAsync(A[K.key] || `assets/${K.key}.glb`); const box = new THREE.Box3().setFromObject(gltf.scene), k = K.span / Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    for (let i = 0; i < K.n; i++) { const m = gltf.scene.clone(); m.scale.setScalar(k); m.traverse(o => { if (o.isMesh) o.castShadow = true; }); const g = new THREE.Group(); g.add(m); scene.add(g);
+      const mixer = new THREE.AnimationMixer(m); const act = mixer.clipAction(gltf.animations[0]); act.play(); act.time = rnd() * 1.2; act.timeScale = .8 + rnd() * .4;
+      birds.push({ g, mixer, K, ph: rnd() * 6.3, off: (rnd() - .5) * 8, alt: K.alt[0] + rnd() * (K.alt[1] - K.alt[0]), spd: K.speed * (.85 + rnd() * .3) }); } } catch (e) { console.warn(K.key, e); } }
+  if (horseGLTF) for (let i = 0; i < 6; i++) { const m = horseGLTF.scene.clone(); const g = new THREE.Group(); g.add(m); scene.add(g); const mixer = new THREE.AnimationMixer(m); mixer.clipAction(horseGLTF.animations[0]).play(); mixer.update(i * .2);
+    const foal = i >= 4, x = 112 + rnd() * 20, z = 4 + rnd() * 18; g.position.set(x, groundY(x, z), z); g.scale.setScalar(foal ? .65 : 1); wildHorses.push({ g, mixer, goal: g.position.clone(), wait: rnd() * 8, flee: 0 }); }
+}
+const birdCurve = { river: new THREE.CatmullRomCurve3(RIVER.map(p => new THREE.Vector3(p.x, 0, p.y))) };
+function updateWildlife(dt, t) {
+  if (pos.x > 350 || pos.x < -350) return;
+  for (const b of birds) { b.ph += dt * b.spd / 120; let x, z;
+    if (b.K.path === 'river') { const u = (Math.sin(b.ph) + 1) / 2, c = birdCurve.river.getPointAt(u); x = c.x + b.off; z = c.z + b.off * .5; }
+    else if (b.K.path === 'lake') { const a = b.ph * 2.5; x = 70 + Math.cos(a) * (14 + b.off); z = 60 + Math.sin(a) * (12 + b.off); }
+    else { const a = b.ph * 3; x = -30 + Math.cos(a) * 45 + b.off * 3; z = 80 + Math.sin(a * 1.3) * 30; }
+    const y = groundY(x, z) + b.alt + Math.sin(t * .7 + b.off) * 1.2, np = new THREE.Vector3(x, y, z), dir = np.clone().sub(b.g.position);
+    if (dir.lengthSq() > 1e-6) b.g.rotation.y = Math.atan2(dir.x, dir.z); b.g.position.copy(np); if (b.g.position.distanceTo(pos) < 120) b.mixer.update(dt); }
+  for (const h of wildHorses) { const dp = h.g.position.distanceTo(pos); if (dp < 12 && !riding) h.flee = 4; h.flee -= dt; h.wait -= dt;
+    let goal = h.goal, sp = .9; if (h.flee > 0) { goal = h.g.position.clone().add(h.g.position.clone().sub(pos).setY(0).normalize().multiplyScalar(10)); sp = 9; }
+    else if (h.wait <= 0) { h.goal.set(108 + rnd() * 30, 0, rnd() * 26); h.wait = 8 + rnd() * 12; }
+    goal.x = Math.min(145, Math.max(95, goal.x)); goal.z = Math.min(30, Math.max(-12, goal.z)); if (riverDist(goal.x, goal.z) < 7) goal.z -= 8;
+    const to = goal.clone().sub(h.g.position); to.y = 0; const d = to.length();
+    if (d > .4) { to.normalize(); h.g.position.addScaledVector(to, sp * dt); h.g.rotation.y = Math.atan2(to.x, to.z); if (dp < 90) h.mixer.update(dt * (sp > 3 ? 1.3 : .4)); }
+    h.g.position.y = groundY(h.g.position.x, h.g.position.z); }
+}
 async function loadHorse() {
   try { const gltf = await loader.loadAsync((window.NINEFOLD_ASSETS || {}).horse || 'assets/horse.glb'); const m = gltf.scene; const box = new THREE.Box3().setFromObject(m); const k = HORSE_H / (box.max.y - box.min.y); m.scale.setScalar(k); m.position.y = -box.min.y * k;
     m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); const g = new THREE.Group(); g.add(m); scene.add(g); g.visible = false;
     const mixer = new THREE.AnimationMixer(m); const act = mixer.clipAction(gltf.animations[0]); act.play(); mixer.update(.3);
-    horseGLTF = gltf; horse = { g, m, mixer, act }; syncHerd(); horse.it = { pos: g.position, range: 2.2, prompt: () => riding ? '' : 'E: Ride your horse', use: mount }; interactables.push(horse.it); placeHorse(); } catch (e) { console.warn('horse', e); }
+    horseGLTF = gltf; horse = { g, m, mixer, act }; syncHerd(); loadWildlife(); horse.it = { pos: g.position, range: 2.2, prompt: () => riding ? '' : 'E: Ride your horse', use: mount }; interactables.push(horse.it); placeHorse(); } catch (e) { console.warn('horse', e); }
 }
 const horseSeat = () => 1.62 * (L && L.horse ? horseSize(L.herd.find(h => h.name === L.horse) || { born: -99 }) : 1);
 const rideSpeed = () => 1.9 + Math.min(1, skill('riding') / 40) * 1.2;
@@ -1836,6 +1910,27 @@ addEventListener('keydown', e => {
   if (k === 'm') meditateBtn();
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+// ---- game controller (Bluetooth or USB): standard layout, works with Xbox, PlayStation and most others ----
+// left stick move · right stick camera · A/Cross jump · X/Square attack · B/Circle use, talk, close · Y/Triangle bag
+// left stick press or LT run · RT attack · LB family technique · RB meditate · View/Share switch camera · Menu/Options pause · D-pad up torch
+const pad = { move: { x: 0, y: 0 }, run: false, prev: [], seen: false };
+addEventListener('gamepadconnected', e => { pad.seen = true; toast(`Controller connected: ${e.gamepad.id.split('(')[0].trim() || 'gamepad'}. Left stick moves, A jumps, X attacks, B uses.`); });
+addEventListener('gamepaddisconnected', () => { pad.move.x = pad.move.y = 0; pad.run = false; toast('Controller disconnected.'); });
+function pollPad(dt) {
+  const gp = navigator.getGamepads ? [...navigator.getGamepads()].find(g => g && g.connected) : null; if (!gp) return;
+  const dz = v => Math.abs(v) < .18 ? 0 : (v - Math.sign(v) * .18) / .82, ax = gp.axes;
+  pad.move.x = dz(ax[0] || 0); pad.move.y = -dz(ax[1] || 0);
+  const lx = dz(ax[2] || 0), ly = dz(ax[3] || 0);
+  if (phase === 'play' && !anyOverlay()) { yaw -= lx * 2.6 * dt; pitch = Math.max(fp ? -1.3 : -.4, Math.min(1.3, pitch + ly * 1.8 * dt)); }
+  const b = gp.buttons.map(x => x.pressed || x.value > .5), down = i => b[i] && !pad.prev[i]; pad.run = !!(b[10] || b[6]);
+  if (phase === 'play') {
+    if (down(9)) escapeKey();
+    else if (anyOverlay()) { if (down(1)) { if (panel) closePanel(); else if (dialog) closeDialog(); else if (lightOpen) toggleLight(); }
+      if (dialog && (down(12) || down(13) || down(0))) { const bs = [...document.querySelectorAll('#dialog .opts button')]; if (bs.length) { pad.sel = ((pad.sel ?? -1) + (down(13) ? 1 : down(12) ? -1 : 0) + bs.length) % bs.length; bs.forEach((x, i) => x.style.outline = i === pad.sel ? '2px solid #f1c86a' : ''); if (down(0) && bs[pad.sel]) { bs[pad.sel].click(); pad.sel = -1; } } } }
+    else { if (down(0)) jump(); if (down(2) || down(7)) attack(); if (down(1)) useNearest(); if (down(3)) openBag(); if (down(4)) familySkill(); if (down(5)) meditateBtn(); if (down(8)) toggleCam(); if (down(12)) toggleTorch(); if (down(11) && riding) dismount(); }
+  }
+  pad.prev = b;
+}
 const cv = renderer.domElement;
 cv.addEventListener('mousedown', e => {
   if (phase !== 'play' || anyOverlay()) return; mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
@@ -2033,7 +2128,7 @@ const tmpC = new THREE.Color(), camTarget = new THREE.Vector3(), tv = new THREE.
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
-  grassTime.value = t;
+  grassTime.value = t; if (lights.riverTex) lights.riverTex.offset.y = -t * .25;
   if (phase === 'play' && L) update(dt, t);
   lighting(L ? L.hour : 17.2, t, dt);
   for (const n of npcs) if (phase !== 'play') animate(n.rig, n.st, t);
@@ -2041,17 +2136,17 @@ function frame() {
   renderer.render(scene, camera);
 }
 function update(dt, t) {
-  const sdt = dt * timeSpeed;
+  const sdt = dt * timeSpeed; pollPad(dt);
   L.age += sdt / SEC_PER_YEAR; L.hour += sdt * 24 / SEC_PER_DAY; if (L.hour >= 24) { L.hour -= 24; L.day++; }
   L.energy = Math.max(0, L.energy - sdt * .05);
   if (L.age >= lifespan(L)) { die('old age'); return; }
   const R = RACES[L.race], H = heightOf(L), ri = realmIdx(L.level);
   let mx = 0, mz = 0;
-  if (!anyOverlay()) { if (keys.w || keys.arrowup) mz += 1; if (keys.s || keys.arrowdown) mz -= 1; if (keys.a || keys.arrowleft) mx += 1; if (keys.d || keys.arrowright) mx -= 1; mx += -touchMove.x; mz += touchMove.y; }
+  if (!anyOverlay()) { if (keys.w || keys.arrowup) mz += 1; if (keys.s || keys.arrowdown) mz -= 1; if (keys.a || keys.arrowleft) mx += 1; if (keys.d || keys.arrowright) mx -= 1; mx += -touchMove.x - pad.move.x; mz += touchMove.y + pad.move.y; }
   const mlen = Math.hypot(mx, mz);
   if (mlen > .1 && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
-  const running = (keys.shift || touchRun) && L.energy > 1;
-  const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (riding ? rideSpeed() : 1) * (running ? 1.9 : 1) * (.7 + .3 * growth(L.age));
+  const running = (keys.shift || touchRun || pad.run) && L.energy > 1;
+  const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (riding ? rideSpeed() : 1) * (running ? 1.9 : 1) * (.7 + .3 * growth(L.age)) * (pos.x > -350 && pos.x < 350 && groundY(pos.x, pos.z) < -.3 ? .5 : 1); // wading through the river is slow
   let moving = false;
   if (mlen > .1) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
@@ -2104,7 +2199,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); if (L) updateHerd(dt);
+  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); if (L) updateHerd(dt); updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
   if (target) { target.t -= dt; const e = target.e; if (target.t <= 0 || e.dead > 0) { target = null; $('target').style.display = 'none'; }
     else { $('target').style.display = 'block'; $('target').innerHTML = `<b>${esc(e.name)}</b> · ${e.grade} · Lv ${e.lv}<div class="bar"><i style="width:${Math.max(0, e.hp / e.max * 100).toFixed(1)}%;background:#d8473a"></i></div>`; } }
@@ -2206,4 +2301,4 @@ async function start() {
   if (saved && saved.name) await begin(saved, true); else { phase = 'create'; show('create'); }
 }
 frame(); start();
-window.__game = { get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
