@@ -119,7 +119,19 @@ const KEY = 'ninefold-life-v1';
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { } },
-  erase() { try { localStorage.removeItem(KEY); } catch (e) { } },
+  erase() { try { localStorage.removeItem(KEY); } catch (e) { } cloud.erase(); },
+};
+// Cloud save: the browser's own storage can be wiped by the app, so each player's life is also kept in their Claude
+// account (one private document per signed-in player). You come back where you left off, unless you died or quit.
+const cloud = { db: null, uid: null, ready: null, last: 0, busy: false,
+  init() { return this.ready ||= (async () => { try { if (!window.claude || !claude.use) return false; const timeout = new Promise(r => setTimeout(() => r(null), 12000));
+    const [db, user] = await Promise.race([Promise.all([claude.use('db'), claude.use('user')]), timeout.then(() => [null, null])]); if (!db || !user) return false;
+    this.uid = await user.id(); this.db = db; return !!this.uid; } catch (e) { console.warn('cloud', e); return false; } })(); },
+  doc() { return this.db.doc(`data/users/${this.uid}/game`); },
+  async get() { if (!await this.init()) return null; try { const snap = await Promise.race([this.doc().get(), new Promise(r => setTimeout(() => r(null), 10000))]); if (!snap || !snap.exists) return null; const d = snap.data(); return d && d.life ? JSON.parse(d.life) : null; } catch (e) { console.warn('cloud get', e); return null; } },
+  async set(v, force) { const now = Date.now(); if (this.busy || (!force && now - this.last < 15000)) return; if (!await this.init()) return; this.busy = true; this.last = now;
+    try { await this.doc().set({ life: JSON.stringify(v), savedAt: now }); } catch (e) { console.warn('cloud set', e); } this.busy = false; },
+  async erase() { if (!await this.init()) return; try { await this.doc().set({ life: '', savedAt: Date.now() }); } catch (e) { } },
 };
 
 // ================= STATE =================
@@ -322,6 +334,41 @@ function riverDist(x, z) { let best = 1e9; for (let i = 0; i < RIVER.length - 1;
 const wetness = (x, z) => Math.max(0, 1 - Math.min(riverDist(x, z), Math.max(0, Math.hypot(x - 70, z - 60) - 21)) / 30);
 function riverShape(x, z, h) { const d = riverDist(x, z); if (d > 16) return h; const k = Math.min(1, Math.max(0, (d - 6) / 10)); h *= k * k * (3 - 2 * k); // flat valley floor
   if (d < 5.2) h = Math.min(h, -1.15 * (1 - (d / 5.2) ** 2)); return h; }
+// ================= KINGDOMS AND VILLAGES =================
+// Population follows the usual fantasy pattern: humans are many and spread out in lots of villages; elves are few,
+// long-lived and keep to one forest realm; dwarves are fewer still and live in one mountain kingdom. A village is
+// bound by its kingdom's law first, then by its own chief's rules.
+const KINGDOMS = {
+  varendell: { name: 'Kingdom of Varendell', ruler: 'King Aldous of Varenhold', law: ['Killing, assault and theft are crimes. The guards need a witness to arrest you, must tell you the charge, and you may stand trial.', 'Children under 12 cannot be charged with a crime; their family answers for them.', 'Anyone may travel the king\'s roads by day or night.', 'Nobles may carry swords in town. Commoners keep blades sheathed.'] },
+  silverleaf: { name: 'the Silverleaf Concord', ruler: 'the Elder Council of Silverbough', law: ['Felling a living tree inside elven land is a crime.', 'Outsiders are welcome only between dawn and dusk.', 'Killing and theft are judged by the Elder Council.', 'Elves come of age at 12 for the lantern rule, but count as adults only at 100.'] },
+  ashmane: { name: 'the Ashmane clans', ruler: 'the Chieftain of the Ashmane', law: ['Strength is respected: outsiders must be level 10 or stronger to enter a clan camp.', 'A duel agreed by both fighters is not a crime.', 'Theft is punished by exile from every clan camp.', 'Children run free from age 8.'] },
+  ironhold: { name: 'Ironhold Deeps', ruler: 'Forge-lord Thrain of Deepforge', law: ['Outsiders pay a 5-coin gate toll the first time they enter.', 'Fire magic is forbidden inside the halls.', 'Breaking a contract is a crime, as bad as theft.', 'Young dwarves may not leave the hold before 15: the tunnels are dangerous.'] },
+};
+const VILLAGES = [
+  { id: 'lanternleaf', name: 'Lanternleaf', kingdom: 'silverleaf', race: 1, x: -45, z: -235, r: 40, size: 'village', minAge: 12, guardName: 'Sentinel Faelan',
+    rules: ['Children of Lanternleaf stay inside the lantern ring until they are 12.', 'Outsiders may visit only by day (6:00 to 19:30).', 'Do not climb the giant trees without an elf to guide you.'],
+    entry: () => (L.hour < 6 || L.hour > 19.5) ? 'The lanterns are lit. Outsiders wait until dawn.' : null, welcome: 'Walk softly, stranger. Read the rules at the lantern gate.',
+    greet: 'Welcome under the old trees.', chiefLine: 'You were born under these lanterns. Stay inside them until your twelfth year.', guardLine: 'You may walk here by daylight. Mind the rules at the gate.',
+    lore: 'We came from Silverbough, far to the south, four hundred years ago. Few elves are born, and each birth is a festival. That is why we guard our children so closely.' },
+  { id: 'ashmane', name: 'Ashmane Camp', kingdom: 'ashmane', race: 2, x: 215, z: -215, r: 34, size: 'camp', minAge: 8, guardName: 'Kesh',
+    rules: ['Clan children stay inside the palisade until they are 8.', 'Outsiders must be level 10 to enter.', 'Speak to the Chieftain before you trade.'],
+    entry: () => L.level < 10 ? `You are too weak to walk among us (level ${L.level}). Come back at level 10.` : null, welcome: 'You are strong enough. Enter, and respect the Chieftain.',
+    greet: 'You smell of the road.', chiefLine: 'You were born a cub of this clan. Grow strong inside the palisade first.', guardLine: 'Strength earned you the gate. Do not waste it.',
+    lore: 'The Ashmane are a war-clan of the plains. We follow the herds, fight the steppe wolves and answer to no king.' },
+  { id: 'deepforge', name: 'Deepforge', kingdom: 'ironhold', race: 3, x: -210, z: -60, r: 30, size: 'kingdom hold', minAge: 15, guardName: 'Gunna',
+    rules: ['Outsiders pay a 5-coin toll at the gate the first time.', 'Young dwarves stay in the hold until they are 15.', 'No fire magic near the forge.'],
+    entry: () => { if (L.liked.toll_deepforge) return null; if (L.coins < 5) return 'The toll is 5 coins. Come back when you have it.'; L.coins -= 5; L.liked.toll_deepforge = 1; toast('You pay the 5-coin gate toll.'); return null; }, welcome: 'Toll paid. Welcome to Deepforge, capital of the Ironhold Deeps.',
+    greet: 'Hmph. A surface-dweller.', chiefLine: 'You were born under the mountain. The tunnels wait until you are fifteen.', guardLine: 'Mind your feet and your manners.',
+    lore: 'Ironhold Deeps is the only dwarf kingdom. Deepforge is its capital and its heart. Most of our people live below; what you see is only the front door.' },
+  { id: 'brookhollow', name: 'Brookhollow', kingdom: 'varendell', race: 0, x: 48, z: -98, r: 24, size: 'hamlet', minAge: 0, guardName: 'Reeve Hanna',
+    rules: ['Open to all travellers.', 'Keep gates shut so the sheep do not wander.', 'Help with the harvest and you eat at the reeve\'s table.'],
+    entry: () => null, welcome: 'Welcome to Brookhollow. Mind the sheep.',
+    greet: 'A traveller! Come in, come in.', chiefLine: 'Born here and raised on our bread. Off you go and see the world when you want.', guardLine: 'All are welcome here.',
+    lore: 'Brookhollow is one of a dozen farming hamlets around Willowmere. We grow the wheat that feeds the whole valley and send our taxes to Varenhold.' },
+];
+const WILLOW = { id: 'willowmere', name: 'Willowmere', kingdom: 'varendell', race: 0, x: 0, z: 0, r: 46, size: 'village', minAge: 0, guardName: 'Captain Dorran',
+  rules: ['Open to all travellers.', 'The guild hall is open to anyone; registering costs 5 coins.', 'No fighting in the market square.'] };
+function villageFlat(x, z, h) { for (const V of VILLAGES) { const d = Math.hypot(x - V.x, z - V.z); if (d < V.r + 18) { const k = Math.min(1, Math.max(0, (d - V.r) / 18)); h *= k * k * (3 - 2 * k); } } return h; }
 // ================= GROUND =================
 {
   const g = new THREE.PlaneGeometry(600, 600, 240, 240); g.rotateX(-Math.PI / 2);
@@ -332,7 +379,7 @@ function riverShape(x, z, h) { const d = riverDist(x, z); if (d > 16) return h; 
     h *= Math.min(1, Math.max(0, (d - 26) / 30));   // flat village
     if (Math.abs(x) < 4 && z > 0 && z < 90) h *= .2;  // flat path
     if (Math.hypot(x - 70, z - 60) < 24) h = Math.min(h, 0); // lake basin flat
-    h = riverShape(x, z, h);
+    h = riverShape(x, z, h); h = villageFlat(x, z, h);
     p.setY(i, h);
   }
   g.computeVertexNormals();
@@ -344,7 +391,7 @@ const groundY = (x, z) => { // matches the displacement above
   const d = Math.max(Math.abs(x), Math.abs(z));
   let h = Math.sin(x * .05) * Math.cos(z * .04) * .8 + Math.sin(x * .013 + z * .017) * 2;
   h *= Math.min(1, Math.max(0, (d - 26) / 30)); if (Math.abs(x) < 4 && z > 0 && z < 90) h *= .2; if (Math.hypot(x - 70, z - 60) < 24) h = Math.min(h, 0);
-  return riverShape(x, z, h);
+  return villageFlat(x, z, riverShape(x, z, h));
 };
 { // cobbled village square with a soft edge, and a dirt path to the forest
   const sq = new THREE.CircleGeometry(19, 64); sq.rotateX(-Math.PI / 2);
@@ -595,7 +642,7 @@ const treeCam = []; let LEAF_MAT;
   for (let i = 0; i < 400 && broad.length < 90; i++) { const x = 20 + rnd() * 170, z = rnd() * 180, d = riverDist(x, z); if (d < 6.5 || d > 15 || Math.hypot(x - 70, z - 60) < 24 || Math.abs(x) > 148 || Math.abs(z) > 148) continue; broad.push([x, z, .85 + rnd() * .5]); }
   for (let i = 0; i < 900; i++) { const x = rnd() * 240 - 120, z = rnd() * 100 + 34; if (Math.abs(x) < 4.5) continue;
     const rd = riverDist(x, z); if (rd < 7 || rnd() > Math.min(1, Math.max(.15, (Math.hypot(x, z) - 30) / 75)) * (rd < 16 ? .35 : 1)) continue; if (Math.hypot(x - 70, z - 60) < 25 || Math.hypot(x - WARREN.x, z - WARREN.z) < 8 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.2) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4)) continue; spots.push([x, z, .8 + rnd() * 1.0]); }
-  for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4) || (x > 14 && x < 28 && z > -16 && z < -4)) continue; broad.push([x, z, .7 + rnd() * .6]); }
+  for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 6) || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4) || (x > 14 && x < 28 && z > -16 && z < -4)) continue; broad.push([x, z, .7 + rnd() * .6]); }
   // canopy: stacked, jagged, drooping cones merged into one pine geometry
   const parts = [];
   for (let j = 0; j < 5; j++) {
@@ -726,7 +773,7 @@ for (const [x, z, r, h, c] of [[-160, 200, 70, 80, 0x5a6476], [-40, 260, 100, 14
   g.computeVertexNormals(); const m = mesh(g, std({ color: c, roughness: 1, flatShading: true }), x, h / 2 - 2, z, scene, false);
   if (h > 120) { const cap = new THREE.Mesh(new THREE.ConeGeometry(r * .3, h * .3, 24), std({ color: 0xf0f4ff, flatShading: true })); cap.position.set(x, h - 2 - h * .15 + 1, z); scene.add(cap); }
 }
-for (const [x, z, w, d] of [[0, -150, 320, 2], [0, 150, 320, 2], [-150, 0, 2, 320], [150, 0, 2, 320]]) colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y1: 99 });
+for (const [x, z, w, d] of [[0, -285, 570, 2], [0, 150, 570, 2], [-285, 0, 2, 570], [285, 0, 2, 570]]) colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y1: 99 });
 zones.push({ name: 'Hollowroot Warren', test: p => p.x > 350 });
 zones.push({ name: 'Emberstone Hills', test: p => p.x < -34 && p.z < 30 && p.z > -45 });
 zones.push({ name: 'Willowmere Village', test: p => Math.abs(p.x) < 26 && Math.abs(p.z) < 30 });
@@ -962,6 +1009,7 @@ function spawnNPCs() {
   for (const d of EXTRA_NPCS) { const { holder, rig } = makeNPC(BASE[d.look], d.rules, d.h); holder.position.set(d.route[0][0], 0, d.route[0][1]);
     const n = { name: d.name, role: d.role, g: holder, rig, route: d.route.map(([x, z]) => new THREE.Vector3(x, 0, z)), ri: 0, wait: 0, work: new THREE.Vector3(d.route[0][0], 0, d.route[0][1]), home: new THREE.Vector3(d.home[0], 0, d.home[1]), talk: () => roleTalk(n), st: { phase: rnd() * 6 }, old: d.old };
     if (d.prop) addProp(n, d.prop); registerNPC(n, d); }
+  spawnVillageNPCs();
 }
 function registerNPC(n, d) {
   Object.assign(n, { kind: 'npc', lv: d.lv || 3, hp: 0, max: 0, dead: 0, grade: d.guard ? 'Village guard' : 'Villager', guard: !!d.guard, teach: d.teach, house: d.house, nightOwl: !!d.guard, info: d });
@@ -1463,7 +1511,8 @@ const an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 function rollFate(life) {
   const land = LANDS[life.race], r = Math.random() * 100;
   const cls = r < 5 ? 'orphan' : r < 65 ? 'commoner' : r < 83 ? 'merchant' : r < 97 ? 'minor' : 'high';
-  const f = { village: land.villages[Math.floor(Math.random() * land.villages.length)], realm: land.realm, cls };
+  const BUILT = [['Willowmere', 'Willowmere', 'Brookhollow'], ['Lanternleaf'], ['Ashmane Camp'], ['Deepforge'], ['Willowmere']][life.race];
+  const f = { village: BUILT[Math.floor(Math.random() * BUILT.length)], realm: land.realm, cls };
   const lines = [];
   if (cls === 'orphan') { life.coins = 0; f.family = 'no family'; f.blood = Math.random() < .2; lines.push('No coins and no family name. Some orphans carry a bloodline no one knows about.'); }
   if (cls === 'commoner') { const [t, note] = TRADES[Math.floor(Math.random() * 4)]; f.family = `a ${t} family`; f.trade = t; life.coins = 10; lines.push(note);
@@ -1585,9 +1634,9 @@ function updateNPCs(dt, t) {
     if (n.route) { if (n.guard || working) { goal = n.route[n.ri]; if (Math.hypot(g.position.x - goal.x, g.position.z - goal.z) < .4) { n.wait -= dt; if (n.wait <= 0) { n.ri = (n.ri + 1) % n.route.length; n.wait = 2 + rnd() * 5; } } } else goal = n.home; }
     else goal = working ? n.work : n.home;
     n.fear = Math.max(0, (n.fear || 0) - dt);
-    if (n.guard && L.wanted && escapeT <= 0 && inVillage(pos)) { goal = pos; sp = 4.8; if (g.position.distanceTo(pos) < 1.5 && phase === 'play') arrest(n.name, n.lv); }
+    if (n.guard && L.wanted && escapeT <= 0 && inVillage(pos) && (villageAt(pos) || WILLOW).id === (n.vid || 'willowmere')) { goal = pos; sp = 4.8; if (g.position.distanceTo(pos) < 1.5 && phase === 'play') arrest(n.name, n.lv); }
     else if (n.fear > 0) { goal = g.position.clone().add(g.position.clone().sub(pos).setY(0).normalize().multiplyScalar(5)); sp = 3.6; }
-    if (n.guard && L.bounty > 0 && !L.wanted && escapeT <= 0 && inVillage(pos) && g.position.distanceTo(pos) < 9) { L.wanted = true; banner('WANTED'); toast(`${n.name} recognises you from the wanted poster!`); }
+    if (n.guard && L.bounty > 0 && !L.wanted && escapeT <= 0 && inVillage(pos) && (villageAt(pos) || WILLOW).id === (n.vid || 'willowmere') && g.position.distanceTo(pos) < 9) { L.wanted = true; banner('WANTED'); toast(`${n.name} recognises you from the wanted poster!`); }
     const to = goal.clone().sub(g.position); to.y = 0; const dist = to.length();
     if (dist > 60 && !talking) g.position.set(goal.x, g.position.y, goal.z);
     const mv = dist > .3 && dist <= 60 && !talking;
@@ -1718,7 +1767,7 @@ function stealChest(H) { const k = 'chest_' + H.id; if (L.liked[k] === L.day) { 
 
 // ---- law: crimes, guards, posters and bounty hunters ----
 let escapeT = 0;
-const inVillage = p => Math.abs(p.x) < 350 && Math.hypot(p.x, p.z) < 46;
+const inVillage = p => Math.abs(p.x) < 350 && (Math.hypot(p.x, p.z) < 46 || !!villageAt(p));
 function crime(type, victim) {
   const B = { assault: 40, murder: 250, theft: 60 }[type];
   const wit = npcs.filter(n => n.dead <= 0 && n !== victim && !asleep(n) && n.g.position.distanceTo(pos) < 22 && Math.abs(n.g.position.x - pos.x) < 200);
@@ -1776,6 +1825,209 @@ function updateLaw(dt, t) {
   h.cd -= dt; h.st.swing = Math.max(0, (h.st.swing || 0) - dt);
   if (d < 1.8 && h.cd <= 0 && !anyOverlay()) { h.cd = 1.4; h.st.swing = .3; if (L.hp < maxHp(L) * .3) { h.dead = 1; h.g.visible = false; hunterT = 120; fadeTo(() => { pos.set(-18, 0, 1); arrest('the bounty hunter, at the guild', h.lv); }); toast('The bounty hunter knocks you down and drags you to the guild.'); } else damage(Math.round(3 + h.lv * 1.3), 'a bounty hunter'); }
   animate(h.rig, h.st, t);
+}
+
+// ================= THE OTHER VILLAGES =================
+// Each people builds differently and lives by its own chief's rules. Elves raise round lantern-lit lodges among giant trees,
+// beastkin clans pitch hide tents inside a sharpened palisade, dwarves cut stone houses into the hillside around a forge.
+// Some villages keep their children inside the boundary until a certain age; some only let outsiders in on their terms.
+function villageAt(p) { if (Math.abs(p.x) > 350) return null; for (const v of VILLAGES) if (Math.hypot(p.x - v.x, p.z - v.z) < v.r) return v; return null; }
+const VMAT = { thatch: std({ color: 0xb89a5a, roughness: 1 }), hide: std({ color: 0xa88a66, roughness: 1, side: THREE.DoubleSide }), hideDark: std({ color: 0x6a5240, roughness: 1, side: THREE.DoubleSide }),
+  moss: std({ color: 0x5e7a44, roughness: 1 }), stoneDark: std({ map: repTex(TEX.stone, 1, 1), color: 0x8a8278 }), glow: new THREE.MeshBasicMaterial({ color: 0xffd98a }), glowBlue: new THREE.MeshBasicMaterial({ color: 0xa8e0ff }) };
+function vsign(v, x, z, ry, sub) { const t = signTex(512, 160, (c, w, h) => { woodBg(c, w, h); carved(c, v.name.toUpperCase(), w / 2, 70, 46); carved(c, sub, w / 2, 125, 24, '#ffe7b0'); });
+  const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); g.rotation.y = ry; scene.add(g); for (const s of [-1, 1]) mesh(new THREE.CylinderGeometry(.07, .08, 2.4, 8), MAT.darkwood, s * .75, 1.2, 0, g); signBoard(1.7, .53, t, 0, 1.9, .06, 0, g); }
+function road(points, w = 3.4) { // a dirt road following a polyline, draped on the ground
+  const pts = points.map(([x, z]) => new THREE.Vector3(x, 0, z)), curve = new THREE.CatmullRomCurve3(pts), L = curve.getLength(), N = Math.ceil(L / 1.5), pos3 = [], uv = [], idx = [];
+  for (let i = 0; i <= N; i++) { const t = i / N, c = curve.getPointAt(t), tg = curve.getTangentAt(t), nx = -tg.z, nz = tg.x;
+    for (const s of [-1, 1]) { const x = c.x + nx * w / 2 * s, z = c.z + nz * w / 2 * s; pos3.push(x, groundY(x, z) + .06, z); uv.push(s < 0 ? 0 : 1, t * L / 4); }
+    if (i < N) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos3, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const t = TEX.dirt.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; mesh(g, std({ map: t, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }), 0, 0, 0, scene, false); }
+road([[0, -19], [-4, -60], [-18, -120], [-32, -180], [-40, -205]]);           // south road to Lanternleaf
+road([[16, -14], [60, -60], [120, -120], [170, -170], [190, -190]]);
+road([[60, -60], [54, -78], [50, -88]]);           // south-east road to Ashmane Camp
+road([[-20, -6], [-70, -30], [-130, -50], [-185, -58], [-200, -60]]);          // west road through the hills to Deepforge
+for (const [x, z, ry, txt] of [[-3, -24, 0, 'Lanternleaf · south'], [19, -18, -.8, 'Ashmane Camp · Brookhollow · south-east'], [-24, -8, 1.2, 'Deepforge · west']]) {
+  const t = signTex(512, 128, (c, w, h) => { woodBg(c, w, h); carved(c, txt, w / 2, 76, 36); }); const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); mesh(new THREE.CylinderGeometry(.06, .07, 2, 8), MAT.darkwood, 0, 1, 0, g); signBoard(1.5, .37, t, 0, 1.7, .06, 0, g); }
+
+// ---- Lanternleaf: elves among giant trees ----
+function elfLodge(x, z, r, h, parent, local) { const g = new THREE.Group(); g.position.set(x, local ? 0 : groundY(x, z), z); parent.add(g);
+  mesh(new THREE.CylinderGeometry(r + .3, r + .45, .35, 20), VMAT.stoneDark, 0, .17, 0, g);
+  const wall = new THREE.CylinderGeometry(r, r, h, 24, 1, true, .45, Math.PI * 2 - .9); mesh(wall, std({ map: repTex(TEX.wood, 3, 1), side: THREE.DoubleSide }), 0, .35 + h / 2, 0, g); // a doorway gap faces +z
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + .2; mesh(new THREE.CylinderGeometry(.09, .11, h + .2, 8), MAT.darkwood, Math.sin(a) * r, .35 + h / 2, Math.cos(a) * r, g); }
+  const roof = new THREE.ConeGeometry(r + 1.1, h * .95, 24, 3, true); const rp = roof.attributes.position; for (let i = 0; i < rp.count; i++) { const y = rp.getY(i); if (y < 0) { rp.setX(i, rp.getX(i) * 1.02); rp.setZ(i, rp.getZ(i) * 1.02); } } roof.computeVertexNormals();
+  mesh(roof, std({ color: 0x6a8a4a, roughness: 1, side: THREE.DoubleSide }), 0, .35 + h + h * .47, 0, g); mesh(new THREE.TorusGeometry(r + .9, .12, 6, 28), VMAT.moss, 0, .35 + h + .05, 0, g).rotation.x = Math.PI / 2;
+  const lan = mesh(new THREE.SphereGeometry(.13, 10, 8), VMAT.glow, 0, h - .1, r + .45, g, false); mesh(new THREE.CylinderGeometry(.01, .01, .5, 4), MAT.iron, 0, h + .2, r + .45, g, false);
+  if (!local) addCol(g.position.x, g.position.z - r * .25, r * 1.6, r * 1.3, 9); return g; }
+function giantTree(x, z, k) { const g = new THREE.Group(); g.position.set(x, groundY(x, z) - .1, z); scene.add(g);
+  const trunk = new THREE.CylinderGeometry(.9 * k, 1.6 * k, 16 * k, 14, 6); const tp = trunk.attributes.position; for (let i = 0; i < tp.count; i++) { const y = tp.getY(i), a = Math.atan2(tp.getZ(i), tp.getX(i)), f = 1 + Math.sin(a * 5 + y * .3) * .08 + (y < -6 * k ? (-6 * k - y) * .06 : 0); tp.setX(i, tp.getX(i) * f); tp.setZ(i, tp.getZ(i) * f); } trunk.computeVertexNormals(); trunk.translate(0, 8 * k, 0);
+  mesh(trunk, MAT.bark, 0, 0, 0, g); for (let i = 0; i < 6; i++) { const a = i * 1.05; const rt = mesh(new THREE.CylinderGeometry(.15 * k, .45 * k, 3.2 * k, 7), MAT.bark, Math.cos(a) * 1.7 * k, .5, Math.sin(a) * 1.7 * k, g); rt.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2); }
+  for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = (2.5 + (i % 3) * 1.6) * k, y = (12 + (i % 4) * 1.4) * k; const c = new THREE.IcosahedronGeometry((3.3 - (i % 3) * .5) * k, 1); const cp = c.attributes.position; for (let j = 0; j < cp.count; j++) cp.setY(j, cp.getY(j) * .6); c.computeVertexNormals();
+    mesh(c, std({ color: [0x4a7a34, 0x5a8a3a, 0x3e6a2e][i % 3], roughness: .95, flatShading: true }), Math.cos(a) * r, y, Math.sin(a) * r, g); }
+  // a treehouse platform with a lantern, reached by a spiral of steps
+  const py = 6 * k; mesh(new THREE.CylinderGeometry(3.2 * k, 3.2 * k, .25, 20), MAT.wood, 0, py, 0, g); mesh(new THREE.TorusGeometry(3.2 * k, .06, 6, 30), MAT.darkwood, 0, py + .9, 0, g).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 12; i++) mesh(new THREE.CylinderGeometry(.04, .04, .9, 5), MAT.darkwood, Math.cos(i * .52) * 3.2 * k, py + .45, Math.sin(i * .52) * 3.2 * k, g);
+  for (let i = 0; i < 14; i++) { const a = i * .42, y = .4 + i * py / 14; mesh(boxG(1.1, .1, .45), MAT.wood, Math.cos(a) * 2.0 * k, y, Math.sin(a) * 2.0 * k, g).rotation.y = -a; }
+  const hut = new THREE.Group(); hut.position.set(0, py, 0); g.add(hut); elfLodge(1.2 * k, -.8 * k, 1.5 * k, 2.1, hut, true);
+  for (let i = 0; i < 3; i++) { const a = i * 2.1; mesh(new THREE.SphereGeometry(.16, 10, 8), VMAT.glow, Math.cos(a) * 3.0 * k, py - .9, Math.sin(a) * 3.0 * k, g, false); }
+  addCol(x, z, 3.2 * k, 3.2 * k, 99); }
+const VLIGHTS = [];
+{
+  const V = VILLAGES[0], g = new THREE.Group(); scene.add(g);
+  const ground = new THREE.CircleGeometry(V.r - 4, 48); ground.rotateX(-Math.PI / 2); mesh(ground, std({ map: repTex(TEX.grass, 8, 8), color: 0x9ac08a }), V.x, groundY(V.x, V.z) + .03, V.z, scene, false);
+  for (const [dx, dz, k] of [[-14, -10, 1], [16, -6, .9], [-4, 18, 1.1], [12, 17, .85], [-20, 10, .8]]) giantTree(V.x + dx, V.z + dz, k);
+  // the moon-stone circle at the heart of the village, and the chief's long lodge
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const st = mesh(rockGeo(.5, i + 200), VMAT.stoneDark, V.x + Math.cos(a) * 5, groundY(V.x, V.z) + .9, V.z + Math.sin(a) * 5); st.scale.set(.6, 2.2, .6); }
+  const mr = mesh(new THREE.TorusGeometry(2.2, .05, 6, 40), VMAT.glowBlue, V.x, groundY(V.x, V.z) + .12, V.z, scene, false); mr.rotation.x = Math.PI / 2;
+  elfLodge(V.x, V.z - 13, 4, 3.2, g); // the chief's lodge
+  for (const [dx, dz] of [[-12, 4], [12, 6], [-6, -22], [8, -22], [22, 8], [-23, -4]]) elfLodge(V.x + dx, V.z + dz, 2.2, 2.4, g);
+  // the lantern boundary: elf children may not pass it before their twelfth year
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, x = V.x + Math.cos(a) * (V.r - 3), z = V.z + Math.sin(a) * (V.r - 3); const y = groundY(x, z);
+    mesh(new THREE.CylinderGeometry(.05, .07, 2.6, 6), MAT.darkwood, x, y + 1.3, z); mesh(new THREE.SphereGeometry(.15, 10, 8), VMAT.glow, x, y + 2.5, z, scene, false); }
+  const pl = new THREE.PointLight(0xffd090, 0, 40, 1.6); pl.position.set(V.x, 6, V.z); scene.add(pl); VLIGHTS.push(pl);
+  vsign(V, V.x - 3, V.z + V.r - 2, 0, 'Village of the Silverleaf elves');
+}
+// ---- Ashmane Camp: a beastkin war-clan behind a palisade ----
+function tent(x, z, r, h, mat, parent) { const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); parent.add(g);
+  const c = new THREE.ConeGeometry(r, h, 9, 2, true, .5, Math.PI * 2 - .7); const cp = c.attributes.position; for (let i = 0; i < cp.count; i++) { const y = cp.getY(i); if (y > -h / 2 + .01 && y < h / 2 - .01) { cp.setX(i, cp.getX(i) * .93); cp.setZ(i, cp.getZ(i) * .93); } } c.computeVertexNormals();
+  mesh(c, mat, 0, h / 2, 0, g); for (let i = 0; i < 4; i++) { const a = i * 1.57 + .3; const p = mesh(new THREE.CylinderGeometry(.04, .05, h * .5, 5), MAT.darkwood, Math.cos(a) * .2, h + .1, Math.sin(a) * .2, g); p.rotation.set(Math.sin(a) * .4, 0, -Math.cos(a) * .4); }
+  const fl = mesh(new THREE.PlaneGeometry(.9, .5), std({ color: 0x9a2a1a, side: THREE.DoubleSide }), .45, h + .35, 0, g); addCol(g.position.x, g.position.z, r * 1.6, r * 1.6, 9); return g; }
+{
+  const V = VILLAGES[1], g = new THREE.Group(); scene.add(g);
+  const ground = new THREE.CircleGeometry(V.r - 3, 48); ground.rotateX(-Math.PI / 2); mesh(ground, std({ map: repTex(TEX.dirt, 10, 10), color: 0xb09a7a }), V.x, groundY(V.x, V.z) + .03, V.z, scene, false);
+  // palisade of sharpened logs with a gate facing the road (north-west)
+  for (let i = 0; i < 120; i++) { const a = i / 120 * Math.PI * 2; let d = a - Math.atan2(1, -1); d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < .12) continue;
+    const r = V.r - 1.5, x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r, h = 3.2 + (i % 3) * .3; const y = groundY(x, z); mesh(new THREE.CylinderGeometry(.16, .2, h, 7), MAT.bark, x, y + h / 2, z); mesh(new THREE.ConeGeometry(.16, .5, 7), MAT.darkwood, x, y + h + .25, z); addCol(x, z, .5, .5, 9); }
+  for (const s of [-1, 1]) { const a = Math.atan2(1, -1) + s * .14, x = V.x + Math.cos(a) * (V.r - 1.5), z = V.z + Math.sin(a) * (V.r - 1.5); const tw = mesh(new THREE.CylinderGeometry(.3, .35, 5.5, 8), MAT.bark, x, groundY(x, z) + 2.75, z);
+    const sk = mesh(new THREE.SphereGeometry(.28, 10, 8), std({ color: 0xe8e0c8 }), x, groundY(x, z) + 5.8, z); }
+  tent(V.x, V.z, 4.2, 6, VMAT.hideDark, g); // the chieftain's great tent
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + .3, r = 12 + (i % 2) * 5; tent(V.x + Math.cos(a) * r, V.z + Math.sin(a) * r, 2 + (i % 3) * .3, 3.4, i % 2 ? VMAT.hide : VMAT.hideDark, g); }
+  // fire pit, training posts and hide racks
+  const fx = V.x + 7, fz = V.z + 3; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28; mesh(rockGeo(.3, 300 + i), VMAT.stoneDark, fx + Math.cos(a) * 1.1, groundY(fx, fz) + .1, fz + Math.sin(a) * 1.1); }
+  for (let i = 0; i < 3; i++) { const f = mesh(new THREE.ConeGeometry(.5 - i * .12, 1.2 - i * .2, 8), new THREE.MeshBasicMaterial({ color: [0xff6a20, 0xffa030, 0xffe080][i], transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false }), fx, groundY(fx, fz) + .6, fz, scene, false); }
+  const pl = new THREE.PointLight(0xff8a40, 0, 26, 1.6); pl.position.set(fx, 2, fz); scene.add(pl); VLIGHTS.push(pl);
+  for (let i = 0; i < 4; i++) { const x = V.x - 8 + i * 2, z = V.z + 10; mesh(new THREE.CylinderGeometry(.14, .16, 1.8, 8), MAT.bark, x, groundY(x, z) + .9, z); addCol(x, z, .35, .35, 9); }
+  vsign(V, V.x - 26, V.z + 26, -Math.PI * .25, 'Camp of the Ashmane clan');
+}
+// ---- Deepforge: dwarf stone houses around a mountain forge ----
+{
+  const V = VILLAGES[2], g = new THREE.Group(); scene.add(g);
+  const ground = new THREE.CircleGeometry(V.r - 3, 48); ground.rotateX(-Math.PI / 2); mesh(ground, std({ map: repTex(TEX.cobble, 12, 12), color: 0x9a9088 }), V.x, groundY(V.x, V.z) + .03, V.z, scene, false);
+  // the mountain the dwarves live under, with a great carved gate
+  const mtn = new THREE.ConeGeometry(30, 34, 20, 6); const mp = mtn.attributes.position; for (let i = 0; i < mp.count; i++) { const k = 1 + Math.sin(mp.getY(i) * .3 + Math.atan2(mp.getZ(i), mp.getX(i)) * 4) * .1; mp.setX(i, mp.getX(i) * k); mp.setZ(i, mp.getZ(i) * k); } mtn.computeVertexNormals();
+  mesh(mtn, std({ color: 0x6a5e54, roughness: 1, flatShading: true }), V.x - 40, 15, V.z, scene); addCol(V.x - 40, V.z, 44, 44, 99);
+  const gate = new THREE.Group(); gate.position.set(V.x - 18.5, 0, V.z); gate.rotation.y = Math.PI / 2; scene.add(gate);
+  for (const s of [-1, 1]) mesh(boxG(1.4, 7, 1.6), VMAT.stoneDark, s * 3, 3.5, 0, gate); mesh(boxG(8, 1.6, 1.8), VMAT.stoneDark, 0, 7.6, 0, gate); mesh(boxG(4.6, 6.2, .3), std({ color: 0x3a2a1a }), 0, 3.1, -.3, gate);
+  for (let i = 0; i < 6; i++) mesh(boxG(.18, 6.2, .1), MAT.iron, -2 + i * .8, 3.1, -.12, gate);
+  // stone houses with turf roofs
+  const dh = (x, z, ry) => { const h = new THREE.Group(); h.position.set(x, groundY(x, z), z); h.rotation.y = ry; scene.add(h); mesh(worldUV(boxG(5, 2.6, 4.2), .6), VMAT.stoneDark, 0, 1.3, 0, h);
+    const roof = mesh(boxG(5.6, .5, 4.8), VMAT.moss, 0, 2.85, 0, h); mesh(boxG(1.1, 1.9, .12), MAT.darkwood, 0, .95, 2.12, h); mesh(new THREE.CircleGeometry(.35, 16), VMAT.glow, 1.6, 1.7, 2.12, h, false);
+    mesh(worldUV(boxG(.7, 1.6, .7), .6), VMAT.stoneDark, 1.8, 3.6, -1.2, h); addCol(x, z, 5.4, 5.4, 9, ry); };
+  for (const [dx, dz, ry] of [[-6, -14, 0], [4, -15, 0], [12, -6, -Math.PI / 2], [12, 6, -Math.PI / 2], [3, 15, Math.PI], [-7, 14, Math.PI]]) dh(V.x + dx, V.z + dz, ry);
+  // the great forge in the square: anvil, glowing hearth, bellows
+  const fx = V.x - 4, fz = V.z; mesh(worldUV(boxG(3, 1.2, 2.2), .6), VMAT.stoneDark, fx, groundY(fx, fz) + .6, fz); mesh(boxG(2.2, .2, 1.4), new THREE.MeshBasicMaterial({ color: 0xff7a20 }), fx, groundY(fx, fz) + 1.22, fz, scene, false);
+  mesh(rbox(.8, .35, .35, .05), MAT.iron, fx + 2.6, groundY(fx, fz) + .9, fz); mesh(new THREE.CylinderGeometry(.25, .3, .55, 10), MAT.bark, fx + 2.6, groundY(fx, fz) + .3, fz); addCol(fx, fz, 3, 2.2, 1.3); addCol(fx + 2.6, fz, .8, .5, 1);
+  const pl = new THREE.PointLight(0xff8040, 0, 22, 1.6); pl.position.set(fx, 2.5, fz); scene.add(pl); VLIGHTS.push(pl);
+  vsign(V, V.x + 22, V.z - 3, Math.PI / 2, 'Hold of the Ironhold dwarves');
+}
+for (const V of VILLAGES) zones.unshift({ name: V.name, test: p => Math.abs(p.x) < 350 && Math.hypot(p.x - V.x, p.z - V.z) < V.r });
+
+// ---- the people of each village ----
+const VNPCS = [
+  { v: 'lanternleaf', name: 'Elder Ysolde', role: 'chief of Lanternleaf', look: 1, rules: M1(0xf2f0e0, 0x2f5a44, 0xd8d0b0), h: 1.86, lv: 32, chief: true, route: [[0, -10], [2, -9]], home: [0, -13], teach: { skill: 'magic', line: '"Listen to the trees before you speak to the wind."' } },
+  { v: 'lanternleaf', name: 'Sentinel Faelan', role: 'lantern-warden', look: 0, rules: M0(0xe0d8a0, 0x3a5a3a), h: 1.9, lv: 18, guard: true, prop: 'bow', route: [[-3, 29], [3, 29], [10, 26], [-10, 26]], home: [-3, 27] },
+  { v: 'lanternleaf', name: 'Nimriel', role: 'weaver', look: 1, rules: M1(0xc8a060, 0x7a5aa0, 0x3a2a4a), h: 1.78, lv: 7, route: [[-10, 3], [-8, 6]], home: [-12, 4], teach: { skill: 'herbalism', line: '"Silverfern thread is stronger than wool. Cut it at dawn."' } },
+  { v: 'lanternleaf', name: 'Aerin', role: 'elf child', look: 1, rules: M1(0xf0e0a0, 0x6aa0d0, 0x3a4a6a), h: 1.2, lv: 1, route: [[3, 3], [-3, 4], [0, -3]], home: [12, 6] },
+  { v: 'ashmane', name: 'Chieftain Garruk', role: 'chieftain of the Ashmane clan', look: 0, rules: M0(0x5a3a20, 0x6a3a2a), h: 2.05, lv: 36, chief: true, guard: true, prop: 'spear', route: [[0, 5.5], [3, 5]], home: [0, 0], teach: { skill: 'fist', line: '"Strike with your whole body. A fist alone is only a hand."' } },
+  { v: 'ashmane', name: 'Kesh', role: 'gate warrior', look: 1, rules: M1(0x3a2a1a, 0x7a4a2a, 0x4a3020), h: 1.95, lv: 20, guard: true, prop: 'spear', route: [[-19, -17], [-15, -21]], home: [-16, -16] },
+  { v: 'ashmane', name: 'Old Tarra', role: 'clan healer', look: 1, rules: M1(0xd8d8d0, 0x8a6a4a, 0x5a4030), h: 1.7, lv: 12, old: true, route: [[7, 1], [5, 4]], home: [14, 8], teach: { skill: 'alchemy', line: '"Emberroot for fever, moonpetal for the mind. Never both."' } },
+  { v: 'ashmane', name: 'Brask', role: 'hunter', look: 0, rules: M0(0x2a1a10, 0x5a4a30), h: 1.98, lv: 15, prop: 'bow', route: [[-6, 10], [-2, 10]], home: [-12, 8], teach: { skill: 'stealth', line: '"Downwind. Always downwind."' } },
+  { v: 'deepforge', name: 'Forge-lord Thrain', role: 'chief of Deepforge', look: 0, rules: M0(0xa04020, 0x5a4a3a), h: 1.4, lv: 34, chief: true, route: [[-1, 2], [1, 2.5]], home: [-14, 0], teach: { skill: 'smithing', line: '"Heat, fold, quench. Then do it a hundred times more."' } },
+  { v: 'deepforge', name: 'Gunna', role: 'gate keeper', look: 1, rules: M1(0x8a4a20, 0x6a6a72, 0x3a3a40), h: 1.35, lv: 17, guard: true, prop: 'spear', route: [[20, -2], [20, 2]], home: [12, 6] },
+  { v: 'deepforge', name: 'Borin', role: 'miner', look: 0, rules: M0(0x3a2a1a, 0x5a5048), h: 1.38, lv: 9, route: [[-15, 3], [-15, -3]], home: [4, -15], teach: { skill: 'mining', line: '"Tap first, listen, then swing. The stone tells you where it breaks."' } },
+];
+function villageTalk(n, d) { const V = VILLAGES.find(v => v.id === d.v), native = V.race === L.race, home = L.fate && L.fate.village === V.name;
+  if (d.chief) return [{ line: home ? `${L.name}, child of ${V.name}. ${V.chiefLine}` : `${V.greet} I am ${d.name}, and ${V.name} lives by my word.`, opts: [['What are the rules here?', 1], ['Tell me about your people.', 2], ['Goodbye.']] },
+    { line: `${KINGDOMS[V.kingdom].law[0]} And here in ${V.name}: ${V.rules.join(' ')}`, opts: [['I understand.', -1, () => gainXp(5, `learning the ways of ${V.name}`)]] }, { line: V.lore, opts: [['Thank you.', -1, () => gainXp(6, `${V.name} lore`)]] }];
+  if (d.guard) return [{ line: native || home ? 'Walk safe, kin.' : V.guardLine, opts: [['Understood.']] }];
+  if (d.name === 'Aerin') return [{ line: L.age < 12 ? "Race you to the moon-stones! Elder Ysolde says we can't go past the lanterns until we're twelve." : "Are you from outside the lanterns? What's it like out there?", opts: [['Maybe one day.']] }];
+  return [{ line: `Welcome to ${V.name}.${native ? '' : ' We do not see many of your kind here.'}`, opts: [['Goodbye.']] }]; }
+function spawnVillageNPCs() {
+  for (const d of VNPCS) { const V = VILLAGES.find(v => v.id === d.v); const { holder, rig } = makeNPC(BASE[d.look], d.rules, d.h); const P = ([x, z]) => new THREE.Vector3(V.x + x, 0, V.z + z);
+    holder.position.copy(P(d.route[0])); const n = { name: d.name, role: d.role, g: holder, rig, route: d.route.map(P), ri: 0, wait: 0, work: P(d.route[0]), home: P(d.home), st: { phase: rnd() * 6 }, old: d.old, vid: V.id };
+    n.talk = () => villageTalk(n, d); if (d.prop) addProp(n, d.prop); registerNPC(n, d); if (d.chief) n.grade = 'Village chief'; }
+  spawnCrowds(); for (const n of npcs) n.vid ||= 'willowmere';
+}
+
+// ---- Brookhollow: a small human farming hamlet close to Willowmere ----
+{
+  const V = VILLAGES[3];
+  for (const [dx, dz, ry, w] of [[-11, -6, Math.PI / 2, 6], [11, -5, -Math.PI / 2, 6.5], [-8, 11, Math.PI, 5.5], [9, 12, Math.PI, 6], [0, -14, 0, 7]]) house(V.x + dx, V.z + dz, w, 5, 3.0, ry);
+  // wheat fields and a sheep fold outside the houses
+  const wheat = new THREE.InstancedMesh(new THREE.CylinderGeometry(.01, .015, 1.0, 4).translate(0, .5, 0), std({ color: 0xd8b860, roughness: 1 }), 2400); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  for (let i = 0; i < 2400; i++) { const fx = V.x + 16 + (i % 40) * .35, fz = V.z - 8 + Math.floor(i / 40) * .3; m4.compose(v.set(fx + (rnd() - .5) * .2, groundY(fx, fz), fz), q.setFromEuler(e.set((rnd() - .5) * .2, 0, (rnd() - .5) * .2)), sc.setScalar(.8 + rnd() * .4)); wheat.setMatrixAt(i, m4); } scene.add(wheat);
+  for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28, x = V.x - 20 + Math.cos(a) * 5, z = V.z + Math.sin(a) * 5; mesh(new THREE.CylinderGeometry(.05, .06, 1.1, 6), MAT.darkwood, x, groundY(x, z) + .55, z); }
+  for (let i = 0; i < 6; i++) { const x = V.x - 20 + (rnd() - .5) * 6, z = V.z + (rnd() - .5) * 6, sh = new THREE.Group(); sh.position.set(x, groundY(x, z), z); sh.rotation.y = rnd() * 6; scene.add(sh);
+    const body = mesh(new THREE.SphereGeometry(.42, 12, 8), std({ color: 0xf0ece0, roughness: 1 }), 0, .62, 0, sh); body.scale.set(1, .8, 1.35); mesh(new THREE.SphereGeometry(.17, 10, 8), std({ color: 0x2a2420 }), 0, .72, .55, sh);
+    for (const [lx, lz] of [[-.2, -.3], [.2, -.3], [-.2, .3], [.2, .3]]) mesh(new THREE.CylinderGeometry(.04, .035, .4, 6), std({ color: 0x2a2420 }), lx, .2, lz, sh); }
+  const well = mesh(new THREE.CylinderGeometry(1, 1.05, .9, 18), VMAT.stoneDark, V.x, groundY(V.x, V.z) + .45, V.z); addCol(V.x, V.z, 2.1, 2.1, 9);
+  vsign(V, V.x + 3, V.z + V.r - 3, 0, 'A farming hamlet of Varendell');
+}
+
+// ---- rules boards at every village entrance: the kingdom's law first, then the village's own rules ----
+function rulesBoard(V, x, z, ry) { const K = KINGDOMS[V.kingdom];
+  const t = signTex(384, 512, (c, w, h) => { c.fillStyle = '#e8dcc0'; c.fillRect(0, 0, w, h); c.strokeStyle = '#6a4a2a'; c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10); c.fillStyle = '#5a1a10'; c.font = '700 34px Georgia'; c.textAlign = 'center'; c.fillText('LAWS', w / 2, 60); c.font = '700 22px Georgia'; c.fillStyle = '#3a2a1a'; c.fillText(V.name.toUpperCase(), w / 2, 96);
+    c.fillStyle = 'rgba(60,40,20,.55)'; for (let l = 0; l < 14; l++) c.fillRect(40, 130 + l * 24, w - 80 - (l % 3) * 30, 4); });
+  const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); g.rotation.y = ry; scene.add(g); for (const s of [-1, 1]) mesh(new THREE.CylinderGeometry(.07, .08, 2.6, 8), MAT.darkwood, s * .55, 1.3, 0, g);
+  mesh(new THREE.ConeGeometry(.95, .5, 4), MAT.roof, 0, 2.75, 0, g).rotation.y = Math.PI / 4; signBoard(1.05, 1.4, t, 0, 1.75, .06, 0, g);
+  hint(new THREE.Vector3(x, 0, z), 2.4, () => `E: Read the laws of ${V.name}`, () => showRules(V)); }
+function showRules(V) { const K = KINGDOMS[V.kingdom];
+  openPanel(`Laws of ${V.name}`, () => ({ head: `<div><b>${esc(V.name)}</b>, a ${esc(V.size || 'village')} of ${esc(K.name)}, ruled by ${esc(K.ruler)}. The kingdom's law comes first; the village's own rules add to it.</div>`,
+    rows: [...K.law.map(l => ({ label: 'Law of ' + K.name, sub: esc(l), col: '#f1c86a' })), ...V.rules.map(r => ({ label: `Rule of ${V.name}`, sub: esc(r) }))] })); }
+rulesBoard(WILLOW, 3.2, -22, 0); rulesBoard(WILLOW, -4.2, 22, Math.PI);
+rulesBoard(VILLAGES[0], VILLAGES[0].x + 3.5, VILLAGES[0].z + VILLAGES[0].r - 1, 0);
+rulesBoard(VILLAGES[1], VILLAGES[1].x - 22, VILLAGES[1].z + 28, -Math.PI * .25);
+rulesBoard(VILLAGES[2], VILLAGES[2].x + 24, VILLAGES[2].z + 3.5, Math.PI / 2);
+rulesBoard(VILLAGES[3], VILLAGES[3].x - 3, VILLAGES[3].z + VILLAGES[3].r - 2, 0);
+// family homes for those born outside Willowmere: sleep there, and that is where a new life begins
+const BIRTH = { lanternleaf: [-12, 7.5, 'your family\'s lodge'], ashmane: [12, 2, 'your family\'s tent'], deepforge: [4, -12, 'your family\'s stone house'], brookhollow: [-8, 7.5, 'your family\'s farmhouse'] };
+for (const V of VILLAGES) { const b = BIRTH[V.id]; hint(new THREE.Vector3(V.x + b[0], 0, V.z + b[1]), 1.8, () => L && L.fate && L.fate.village === V.name ? `E: Sleep in ${b[2]}` : '', () => { if (L.fate && L.fate.village === V.name) sleep(); }); }
+function birthSpot(life) { const V = VILLAGES.find(v => life.fate && v.name === life.fate.village); if (!V) return null; const b = BIRTH[V.id]; return new THREE.Vector3(V.x + b[0], groundY(V.x + b[0], V.z + b[1] + 1), V.z + b[1] + 1); }
+
+// ---- ordinary people, so every village is busy: farmers, children, traders, crafters, elders ----
+const CROWD = {
+  willowmere: { n: 10, race: 0, names: ['Hal', 'Mara', 'Jory', 'Ellen', 'Piet', 'Rosa', 'Cobb', 'Lina', 'Dov', 'Agnes', 'Teo', 'Bess'], h: [1.62, 1.85], jobs: ['baker', 'farmer', 'carpenter', 'washerwoman', 'cooper', 'shepherd', 'potter', 'fisher'],
+    pts: [[0, -6], [14, 0], [8, 14], [-8, 14], [-16, 3], [-6, -6], [6, -12], [-10, -12]] },
+  lanternleaf: { n: 9, race: 1, names: ['Elowen', 'Thalion', 'Miravel', 'Caelis', 'Ithril', 'Lirien', 'Sorawen', 'Aldaren', 'Fenwyn'], h: [1.78, 1.95], jobs: ['lantern-maker', 'archer', 'singer', 'herbalist', 'bark-carver', 'scribe'] },
+  ashmane: { n: 9, race: 2, names: ['Rokka', 'Vesh', 'Grell', 'Myra', 'Thane', 'Ulla', 'Krav', 'Sasha', 'Dorn'], h: [1.85, 2.05], jobs: ['warrior', 'tanner', 'hunter', 'herder', 'drummer', 'scout'] },
+  deepforge: { n: 8, race: 3, names: ['Dagna', 'Brom', 'Hilda', 'Torvin', 'Kara', 'Ulfgar', 'Sigrun', 'Durin'], h: [1.3, 1.42], jobs: ['smith', 'miner', 'brewer', 'stonecutter', 'jeweller', 'engineer'] },
+  brookhollow: { n: 7, race: 0, names: ['Hanne', 'Willem', 'Greta', 'Otto', 'Lise', 'Bram', 'Nell'], h: [1.6, 1.85], jobs: ['farmer', 'shepherd', 'miller', 'beekeeper'] },
+};
+const CROWD_COL = [0x8a5a3a, 0x3a5a8a, 0x6a7a3a, 0xa07040, 0x7a3a3a, 0x5a4a6a, 0xb09a70, 0x3a6a6a], HAIR = [0x1a1a1a, 0x4a3020, 0x8a5a2a, 0xd8c070, 0xb04020, 0xe8e8e0];
+const crowdLines = (V, job) => [`Busy day. The ${job}'s work never ends.`, V.rules ? `Have you read the laws at the gate? ${V.rules[0]}` : 'Keep the peace and you will be fine here.', `They say ${KINGDOMS[V.kingdom].ruler} is raising taxes again.`, 'Good weather for once.'];
+function spawnCrowds() {
+  for (const [vid, C] of Object.entries(CROWD)) { const V = vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === vid);
+    const ring = C.pts || Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * Math.PI * 2) * V.r * .22, Math.sin(i / 8 * Math.PI * 2) * V.r * .22]);
+    for (let i = 0; i < C.n; i++) { const look = i % 2, child = i % 5 === 4, hh = child ? 1.1 + rnd() * .25 : C.h[0] + rnd() * (C.h[1] - C.h[0]), cloth = CROWD_COL[Math.floor(rnd() * CROWD_COL.length)], hair = HAIR[Math.floor(rnd() * HAIR.length)];
+      const rules = look ? M1(hair, cloth, CROWD_COL[(i + 3) % CROWD_COL.length]) : M0(hair, cloth); const { holder, rig } = makeNPC(BASE[look], rules, hh);
+      const start = Math.floor(rnd() * ring.length), dir = rnd() < .5 ? 1 : -1, route = Array.from({ length: 4 }, (_, k) => { const [x, z] = ring[(start + k * dir + ring.length * 4) % ring.length]; return new THREE.Vector3(V.x + x, 0, V.z + z); });
+      const job = child ? 'child' : C.jobs[i % C.jobs.length], name = C.names[i % C.names.length];
+      holder.position.copy(route[0]); const n = { name, role: job, g: holder, rig, route, ri: 0, wait: rnd() * 5, work: route[0].clone(), home: route[0].clone(), st: { phase: rnd() * 6 }, vid: V.id, old: !child && rnd() < .15, crowd: true };
+      n.talk = () => [{ line: child ? 'Do you want to play tag? No? Fine.' : crowdLines(V, job)[Math.floor(rnd() * 4)], opts: [['Goodbye.']] }]; registerNPC(n, { lv: child ? 1 : 2 + Math.floor(rnd() * 6) }); } }
+}
+// ---- the rules at each boundary: age limits for children, entry rules for outsiders ----
+let ruleT = 0, ruleMsgT = 0, lastInside = null;
+function updateVillageRules(dt) {
+  if (!L || phase !== 'play' || Math.abs(pos.x) > 350) return;
+  ruleMsgT -= dt; const say = m => { if (ruleMsgT <= 0) { toast(m); ruleMsgT = 4; } };
+  for (const V of VILLAGES) { const d = Math.hypot(pos.x - V.x, pos.z - V.z), R = V.r - 2.5, native = V.race === L.race, home = L.fate && L.fate.village === V.name;
+    // children of the village stay inside until the chief's age
+    if (home && L.age < V.minAge && d > R && d < R + 6) { const k = (R - .2) / d; pos.x = V.x + (pos.x - V.x) * k; pos.z = V.z + (pos.z - V.z) * k; say(`${V.guardName}: "Back inside! Children of ${V.name} stay within the boundary until they are ${V.minAge}."`); }
+    // outsiders: entry depends on the village
+    if (!native && !home && d < R + .6 && d > R - 3 && lastInside !== V.id) { const why = V.entry(); if (why) { const k = (R + 1) / d; pos.x = V.x + (pos.x - V.x) * k; pos.z = V.z + (pos.z - V.z) * k; say(`${V.guardName}: "${why}"`); } else if (!L.liked['enter_' + V.id]) { L.liked['enter_' + V.id] = 1; say(`${V.guardName}: "${V.welcome}"`); } }
+  }
+  const vi = villageAt(pos); lastInside = vi ? vi.id : null;
+  const night = L.hour < 6 || L.hour > 19.5; for (const l of VLIGHTS) l.intensity = night ? 2.2 : .3;
 }
 
 // ---- horses and the stable ----
@@ -2028,8 +2280,8 @@ function die(cause) {
   $('summary').innerHTML = [`<b style="font-size:19px">${esc(lastLife.name)}, ${lastLife.race} ${lastLife.cls}</b>`, `Died of ${esc(cause)} at age ${lastLife.age}.`, `Reached level ${lastLife.level}, ${lastLife.realm} realm.`, `Regions found: ${lastLife.regions.length ? lastLife.regions.map(esc).join(', ') : 'none'}.`].map(l => `<div style="margin:4px 0">${l}</div>`).join('');
   show('rebirth');
 }
-function save() { if (L) { L.px = pos.x; L.py = pos.y; L.pz = pos.z; L.yaw = yaw; store.set(L); } }
-setInterval(save, 20000); addEventListener('pagehide', save); addEventListener('beforeunload', save);
+function save(force) { if (L && phase !== 'rebirth') { L.px = pos.x; L.py = pos.y; L.pz = pos.z; L.yaw = yaw; L.savedAt = Date.now(); store.set(L); cloud.set(L, force === true); } }
+setInterval(save, 15000); addEventListener('pagehide', () => save(true)); addEventListener('beforeunload', () => save(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
 
 let currentZone = null;
 async function begin(life, restore) {
@@ -2038,7 +2290,7 @@ async function begin(life, restore) {
   await buildPlayerBody();
   phase = 'play'; player.visible = true;
   if (restore && L.px !== undefined) { pos.set(L.px, L.py || 0, L.pz); yaw = L.yaw ?? Math.PI; }
-  else { pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); yaw = 0; }
+  else { const b = birthSpot(L); if (b) { pos.copy(b); yaw = 0; } else { pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); yaw = 0; } }
   riding = false; setPose('stand'); hideScreens(); drawCottageSign(); placeHorse(); refreshNodes(); refreshForage(); if (pos.x > 350) syncWarren();
   ['hud', 'keys'].forEach(i => $(i).style.display = 'block');
   if (isTouch) { $('stick').style.display = 'block'; $('touch').style.display = 'grid'; $('keys').style.display = 'none'; }
@@ -2199,7 +2451,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); if (L) updateHerd(dt); updateWildlife(dt, t);
+  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) updateHerd(dt); updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
   if (target) { target.t -= dt; const e = target.e; if (target.t <= 0 || e.dead > 0) { target = null; $('target').style.display = 'none'; }
     else { $('target').style.display = 'block'; $('target').innerHTML = `<b>${esc(e.name)}</b> · ${e.grade} · Lv ${e.lv}<div class="bar"><i style="width:${Math.max(0, e.hp / e.max * 100).toFixed(1)}%;background:#d8473a"></i></div>`; } }
@@ -2297,8 +2549,10 @@ async function start() {
     await Promise.all([loadBase(0, track(0)), loadBase(1, track(1))]);
     spawnNPCs(); spawnGoblins(); spawnHunters(); await spawnFoxes(); await loadHorse();
   } catch (err) { $('loadMsg').textContent = 'Could not load the characters: ' + err.message; console.error(err); return; }
-  const saved = store.get();
-  if (saved && saved.name) await begin(saved, true); else { phase = 'create'; show('create'); }
+  $('loadMsg').textContent = 'Looking for your saved life…';
+  const local = store.get(), remote = await cloud.get();
+  const saved = [local, remote].filter(x => x && x.name).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+  if (saved) await begin(saved, true); else { phase = 'create'; show('create'); }
 }
 frame(); start();
-window.__game = { fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
