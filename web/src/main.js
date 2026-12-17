@@ -3037,3 +3037,12 @@ window.__game = { GHOMES, enterHome, familyHome, get curHome() { return curHome;
   // turning to landscape inside the game goes full screen by itself where the browser allows it
   addEventListener('orientationchange', () => setTimeout(() => { if (canFs && innerWidth > innerHeight && phase === 'play') goFs(); }, 400));
   addEventListener('pointerdown', () => { if (canFs && innerWidth > innerHeight && phase === 'play' && !document.fullscreenElement) goFs(); }, { once: false, passive: true }); }
+
+// Menu: full screen on / off. iPhone Safari does not allow a page to hide its own bars, so there it shows the steps to install the game as an app, which opens full screen.
+{ const d = document.documentElement, ios = /iPhone|iPad|iPod/.test(navigator.userAgent), app = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+  const on = () => !!(document.fullscreenElement || document.webkitFullscreenElement), canFs = !ios && !!(d.requestFullscreen || d.webkitRequestFullscreen);
+  const label = () => { $('mFs').textContent = app ? 'Full screen: on (game app)' : canFs ? (on() ? 'Leave full screen' : 'Full screen') : 'Full screen (how to on iPhone)'; };
+  $('mFs').onclick = () => { if (app) return; if (canFs) { if (on()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else (d.requestFullscreen || d.webkitRequestFullscreen).call(d); setTimeout(label, 400); return; }
+    const h = $('fsHelp'); h.style.display = h.style.display === 'none' ? 'block' : 'none';
+    h.innerHTML = '<b>iPhone full screen, once (about 20 seconds):</b><br>1. In Safari, tap the <b>Share</b> button (the square with an arrow).<br>2. Scroll and tap <b>Add to Home Screen</b>.<br>3. Keep <b>Open as Web App</b> switched on, then tap <b>Add</b>.<br>4. Close Safari and open <b>Ninefold Sky</b> from its new icon on your home screen.<br>It opens full screen with no bars or tabs. Note: the app keeps its own save, separate from Safari, so you begin a new life there the first time. To leave, swipe up to go home as with any app.'; };
+  document.addEventListener('fullscreenchange', label); label(); }
