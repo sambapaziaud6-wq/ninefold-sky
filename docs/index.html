@@ -33,6 +33,11 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 #hud b{font-size:15px}
 .bar{height:9px;background:rgba(255,255,255,.12);border-radius:5px;margin:3px 0 6px;overflow:hidden}.bar i{display:block;height:100%;border-radius:5px}
 .bl{display:flex;justify-content:space-between;font-size:12px;opacity:.9}
+#acts{position:fixed;right:16px;bottom:200px;z-index:31;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+#acts button{pointer-events:auto;touch-action:none;padding:11px 18px;border-radius:24px;border:1px solid rgba(241,200,106,.7);background:rgba(28,22,12,.82);color:#ffeec8;font:600 15px system-ui;box-shadow:0 0 14px rgba(241,200,106,.35);max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-user-select:none;user-select:none}
+#acts button:active{transform:scale(.95);background:rgba(80,60,20,.9)}
+#acts button kbd{display:inline-block;margin-right:8px;padding:0 6px;border:1px solid rgba(255,238,200,.6);border-radius:4px;font:600 12px system-ui;opacity:.8}
+@media (max-width:640px){#acts{right:10px;bottom:178px}#acts button{padding:10px 15px;font-size:14px}}
 #prompt{position:fixed;left:50%;top:64%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:8px 16px;border-radius:999px;z-index:5;display:none;font-weight:600;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
 #banner{position:fixed;left:0;right:0;top:70px;text-align:center;font:700 clamp(22px,4vw,38px) Cinzel,serif;color:var(--gold);text-shadow:0 2px 12px #000;pointer-events:none;opacity:0;transition:opacity .6s;z-index:6}
 #toasts{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);width:min(680px,94vw);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:6}
@@ -122,7 +127,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 
 <div id="hud"></div>
 <div id="topbtn"><button id="tBag">Bag</button><button id="tMenu">Menu</button></div>
-<div id="prompt"></div><div id="banner"></div><div id="toasts"></div><div id="cross"></div>
+<div id="prompt"></div><div id="acts"></div><div id="banner"></div><div id="toasts"></div><div id="cross"></div>
 <div id="keys">WASD move · Shift run · Space jump · Drag mouse to look · V camera · E use / talk · I bag · Click attack · T torch · L lighting · Q family technique · Esc menu · Controller: stick move, A jump, X attack, B use, Y bag</div>
 <div id="dialog"><div class="who" id="dWho"></div><div class="line" id="dLine"></div><div class="opts" id="dOpts"></div></div>
 <div id="lightp">
@@ -133,7 +138,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <div class="row"><button id="lpTorch">Torch (T)</button><button id="lpClose">Close (L)</button></div>
 </div>
 <div id="stick"><i></i></div>
-<div id="touch"><button data-k="e">Use</button><button data-k="jump">Jump</button><button data-k="atk">Attack</button><button data-k="v">View</button><button data-k="run">Run</button><button data-k="l">Light</button></div>
+<div id="touch"><button data-k="jump">Jump</button><button data-k="atk">Attack</button><button data-k="v">View</button><button data-k="run">Run</button><button data-k="l">Light</button></div>
 <div id="panel"><div class="ph"><h3 id="pTitle" style="font-size:20px"></h3><button id="pClose">Close</button></div><div id="pHead" class="small"></div><div id="pRows"></div></div>
 <div id="target"></div>
 <button id="medBtn" style="display:none;position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;border:1px solid rgba(160,200,255,.6);background:rgba(20,30,60,.78);color:#dfeeff;font:600 15px system-ui;box-shadow:0 0 18px rgba(110,170,255,.45)">Meditate</button>

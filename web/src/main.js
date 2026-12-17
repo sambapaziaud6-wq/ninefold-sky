@@ -298,6 +298,10 @@ const MAT = {
 
 // ================= WORLD HELPERS =================
 const colliders = [];   // axis-aligned boxes in XZ: {x0,x1,z0,z1,y1}
+function addPlat(x, z, w, d, y0, y1) { const c = addCol(x, z, w, d, y1); c.y0 = y0; c.plat = true; return c; } // a floor you can stand on at any height (steps, treehouse floors)
+function addRing(x, z, r, y0, y1, gapA = 0, gap = .9, seg = 18) { // a round wall made of short pieces, with a doorway gap at angle gapA (0 = +z)
+  for (let i = 0; i < seg; i++) { const a = (i + .5) / seg * Math.PI * 2; let d = Math.atan2(Math.sin(a - gapA), Math.cos(a - gapA)); if (Math.abs(d) < gap / 2) continue;
+    const c = addCol(x + Math.sin(a) * r, z + Math.cos(a) * r, Math.max(.35, 2 * Math.PI * r / seg * Math.abs(Math.cos(a)) + .25), Math.max(.35, 2 * Math.PI * r / seg * Math.abs(Math.sin(a)) + .25), y1); c.y0 = y0; } }
 function addCol(x, z, w, d, y1 = 9, ry = 0) {
   const rw = Math.abs(Math.cos(ry)) * w + Math.abs(Math.sin(ry)) * d, rd = Math.abs(Math.sin(ry)) * w + Math.abs(Math.cos(ry)) * d;
   const c = { x0: x - rw / 2, x1: x + rw / 2, z0: z - rd / 2, z1: z + rd / 2, y1 }; colliders.push(c); return c;
@@ -518,11 +522,17 @@ let door, doorOpen = false, doorCol, bedSpot, chairSpot;
   addCol(H.x - 2.4, H.z + 1.2, 1.7, 1.0, .85); addCol(H.x - 1, H.z - d / 2 + .5, 1.8, .8, 1.5);
   addCol(H.x + w / 2 - .45, H.z - .2, .6, 1.2, 2.2); addCol(H.x - w / 2 + .3, H.z - 2.6, .35, 1.4, 2);
   bedSpot = new THREE.Vector3(H.x + bx, .86, H.z + bz + .15);
-  hint(bedSpot, 1.9, () => pose === 'lie' ? 'E: Sleep until morning · R: Get up' : 'E: Lie down on your bed', () => { if (pose !== 'lie') setPose('lie'); else sleep(); });
+  hint(bedSpot, 1.9, () => pose === 'lie' ? 'E: Sleep until morning' : 'E: Lie down on your bed', () => { if (pose !== 'lie') setPose('lie'); else sleep(); });
   hint(chairSpot, 1.6, () => 'E: Sit and eat a meal', () => { setPose('sit', chairSpot, 0); L.energy = 100; toast('You eat a warm bowl of rice. Energy restored.'); });
 }
 
 // ================= OTHER BUILDINGS =================
+// ---- doors: every front door is on a hinge and swings open when someone (you or a villager) goes through it ----
+const DOORS = [], DOORWAY_MAT = new THREE.MeshBasicMaterial({ color: 0x0a0604 });
+function addDoor(hinge, x, z, front, ry) { const o = front + 1.1; const D = { hinge, x: x + Math.sin(ry) * o, z: z + Math.cos(ry) * o, t: 0 }; DOORS.push(D); return D; }
+const doorNear = (x, z, r = 2.5) => { let b = null, bd = r; for (const D of DOORS) { const d = Math.hypot(D.x - x, D.z - z); if (d < bd) { b = D; bd = d; } } return b; };
+function swingDoor(D, secs = 2.2) { if (D) D.t = Math.max(D.t, secs); }
+function updateDoors(dt) { for (const D of DOORS) { if (D.t > 0) D.t -= dt; if (D.col) D.col.off = D.t > 0; const want = D.t > 0 ? -1.45 : 0; D.hinge.rotation.y += (want - D.hinge.rotation.y) * Math.min(1, 6 * dt); } }
 function house(x, z, w, d, h, ry = 0, wallMat = MAT.plaster) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
   mesh(worldUV(boxG(w + .4, .6, d + .4), .8), MAT.stone, 0, .1, 0, g);
@@ -537,9 +547,12 @@ function house(x, z, w, d, h, ry = 0, wallMat = MAT.plaster) {
   mesh(boxG(.24, .24, d + 1.3), MAT.beam, 0, h + .4 + rh, 0, g);
   mesh(worldUV(boxG(.8, 1.8, .8), .8), MAT.stone, w / 4, h + rh, -d / 4, g);
   // front door and windows (front = +z)
-  const dg = new THREE.Group(); dg.position.set(0, .4, d / 2 + .03); g.add(dg);
+  mesh(boxG(1.22, 2.12, .02), DOORWAY_MAT, 0, .4 + 1.06, d / 2 + .015, g, false);  // the dark doorway behind the door
+  const hg = new THREE.Group(); hg.position.set(-.6, .4, d / 2 + .05); g.add(hg); const dg = new THREE.Group(); dg.position.x = .6; hg.add(dg);
   for (let i = 0; i < 5; i++) mesh(boxG(.24, 2.1, .06), MAT.wood, -.48 + i * .24, 1.05, 0, dg);
-  mesh(boxG(1.4, .12, .2), MAT.beam, 0, 2.15, 0, dg);
+  mesh(boxG(.9, .07, .03), MAT.iron, 0, .45, .04, dg); mesh(boxG(.9, .07, .03), MAT.iron, 0, 1.7, .04, dg); mesh(new THREE.TorusGeometry(.06, .012, 6, 16), MAT.iron, .4, 1.05, .06, dg);
+  mesh(boxG(1.4, .12, .2), MAT.beam, 0, 2.55, d / 2 + .05, g);
+  addDoor(hg, x, z, d / 2, ry);
   for (const s of [-1, 1]) { const wg = new THREE.Group(); wg.position.set(s * w * .3, 1.95, d / 2 + .04); g.add(wg);
     const pane = mesh(boxG(.9, .85, .05), MAT.glass.clone(), 0, 0, 0, wg, false); lights.windows.push(pane.material);
     mesh(boxG(1.05, .09, .12), MAT.darkwood, 0, .47, 0, wg); mesh(boxG(1.1, .09, .2), MAT.darkwood, 0, -.47, .03, wg); mesh(boxG(.06, .9, .08), MAT.darkwood, 0, 0, .02, wg);
@@ -1626,6 +1639,23 @@ function pimShop() {
     { label: 'Healing pill', sub: '30 coins', btn: 'Buy', off: L.coins < 30, act: () => { L.coins -= 30; give('healpill'); } },
     { label: 'Sweetberries ×5', sub: '6 coins', btn: 'Buy', off: L.coins < 6, act: () => { L.coins -= 6; give('berries', 5); } }, ...sellRows(() => true)] }));
 }
+// villagers obey the same walls as you: they steer around houses, fences and trees instead of walking through them
+const GOALFIX = new Map();
+function goalFix(goal) { const k = goal.x.toFixed(1) + ',' + goal.z.toFixed(1); if (GOALFIX.has(k)) return GOALFIX.get(k); let r = null;
+  if (blocked(goal.x, goal.z, .3, 0)) { const D = doorNear(goal.x, goal.z, 9); if (D) r = { p: new THREE.Vector3(D.x, 0, D.z), door: D };
+    else for (let rad = .6; rad < 8 && !r; rad += .4) for (let a = 0; a < 12; a++) { const x = goal.x + Math.cos(a / 12 * 6.283) * rad, z = goal.z + Math.sin(a / 12 * 6.283) * rad; if (!blocked(x, z, .3, 0)) { r = { p: new THREE.Vector3(x, 0, z) }; break; } } }
+  GOALFIX.set(k, r); return r; }
+const _sd = new THREE.Vector3();
+function npcFree(n, x, z) { if (blocked(x, z, .28, 0)) return false; if (Math.hypot(x - pos.x, z - pos.z) < .5) return false;
+  for (const m of npcs) { if (m === n || m.dead > 0 || m.inside || !m.g.visible) continue; const p = m.g.position; if (Math.abs(p.x - x) < .5 && Math.abs(p.z - z) < .5 && Math.hypot(p.x - x, p.z - z) < Math.hypot(p.x - n.g.position.x, p.z - n.g.position.z) - .01 && Math.hypot(p.x - x, p.z - z) < .45) return false; }
+  return true; }
+function npcSteer(n, to, step) { const p = n.g.position, look = Math.max(step, .35); if (blocked(p.x, p.z, .2, 0)) return to;
+  const tryDir = a => { const c = Math.cos(a), s2 = Math.sin(a); _sd.set(to.x * c + to.z * s2, 0, -to.x * s2 + to.z * c); return npcFree(n, p.x + _sd.x * look, p.z + _sd.z * look) ? _sd : null; };
+  if (n.detourT > 0) { n.detourT -= step / 1.4; const d = tryDir(n.side * n.detourA); if (d) { if (!tryDir(0)) return d; n.detourT = Math.min(n.detourT, .3); return d; } }
+  if (tryDir(0)) return _sd;
+  n.side = n.side || (rnd() < .5 ? 1 : -1);
+  for (const a of [.5, .9, 1.3, 1.7, 2.2]) for (const sd of [n.side, -n.side]) if (tryDir(sd * a)) { n.side = sd; n.detourA = a; n.detourT = 1.2; return _sd; }
+  return null; }
 function updateNPCs(dt, t) {
   const working = L.hour >= 7 && L.hour < 19;
   for (const n of npcs) {
@@ -1637,16 +1667,23 @@ function updateNPCs(dt, t) {
     if (n.guard && L.wanted && escapeT <= 0 && inVillage(pos) && (villageAt(pos) || WILLOW).id === (n.vid || 'willowmere')) { goal = pos; sp = 4.8; if (g.position.distanceTo(pos) < 1.5 && phase === 'play') arrest(n.name, n.lv); }
     else if (n.fear > 0) { goal = g.position.clone().add(g.position.clone().sub(pos).setY(0).normalize().multiplyScalar(5)); sp = 3.6; }
     if (n.guard && L.bounty > 0 && !L.wanted && escapeT <= 0 && inVillage(pos) && (villageAt(pos) || WILLOW).id === (n.vid || 'willowmere') && g.position.distanceTo(pos) < 9) { L.wanted = true; banner('WANTED'); toast(`${n.name} recognises you from the wanted poster!`); }
+    // a goal inside a building means: walk to its front door, open it and go in (like you do)
+    const chasing = goal === pos || n.fear > 0; let fix = chasing ? null : goalFix(goal); const wantIn = fix && fix.door;
+    if (fix) goal = fix.p;
     const to = goal.clone().sub(g.position); to.y = 0; const dist = to.length();
+    if (n.inside) { if (wantIn && dist < 1) { g.visible = false; n.st.walk = 0; continue; } n.inside = null; swingDoor(doorNear(g.position.x, g.position.z, 2)); }
     if (dist > 60 && !talking) g.position.set(goal.x, g.position.y, goal.z);
     const mv = dist > .3 && dist <= 60 && !talking;
-    if (mv) { to.normalize(); g.position.addScaledVector(to, sp * dt); g.rotation.y = Math.atan2(to.x, to.z); }
+    if (!mv && wantIn && !talking && dist <= .6) { swingDoor(fix.door); n.inside = fix.door; n.st.walk = 0; g.visible = false; continue; }
+    if (mv) { to.normalize(); const step = sp * dt, near = g.position.distanceTo(pos) < 90; let dir = to;
+      if (near) dir = npcSteer(n, to, step); if (dir) { g.position.addScaledVector(dir, step); g.rotation.y = Math.atan2(dir.x, dir.z); }
+      const D = near && doorNear(g.position.x, g.position.z, 1.2); if (D && wantIn) swingDoor(D); }
     else if (talking || g.position.distanceTo(pos) < 4) { const want = Math.atan2(pos.x - g.position.x, pos.z - g.position.z); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, 3 * dt); }
     g.position.y = groundY(g.position.x, g.position.z) + (n.flash > 0 ? .06 : 0); if (n.flash > 0) n.flash -= dt;
     n.st.walk = mv ? 1 : 0; n.st.run = mv && sp > 3; if (mv) n.st.phase += dt * (sp > 3 ? 10 : 7); n.st.stoop = n.old ? .25 : 0;
     const far = g.position.distanceTo(pos) > 75;
     if (!far) animate(n.rig, n.st, t + n.st.phase * .1);
-    g.visible = !asleep(n) && !far;
+    g.visible = !asleep(n) && !far && !n.tiny;
     if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(L.age + 1)); }
   }
 }
@@ -1686,7 +1723,7 @@ for (const m of MED_SPOTS.slice(1)) {
 }
 const nearMed = () => MED_SPOTS.find(m => Math.hypot(pos.x - m.x, pos.z - m.z) < 2.4);
 function updateMedBtn() { const m = nearMed(), b = $('medBtn'); if (!m || (anyOverlay() && !meditating) || phase !== 'play') { b.style.display = 'none'; return; } b.style.display = 'block'; b.disabled = L.level < m.lv;
-  b.textContent = L.level < m.lv ? `Meditation spot · needs level ${m.lv}` : atGate() ? 'Attempt breakthrough (M)' : meditating ? 'Stop meditating (M)' : `Meditate (M)${m.mult > 1 ? ` · +${Math.round((m.mult - 1) * 100)}% XP` : ''}`; }
+  b.textContent = L.level < m.lv ? `Meditation spot · needs level ${m.lv}` : atGate() ? 'Attempt breakthrough' : meditating ? 'Stop meditating' : `Meditate${m.mult > 1 ? ` · +${Math.round((m.mult - 1) * 100)}% XP` : ''}`; }
 function meditateBtn() { const m = nearMed(); if (!m) { toast('You can only meditate at a meditation spot.'); return; } if (L.level < m.lv) { toast(`The energy here is too strong for you. Reach level ${m.lv}.`); return; }
   if (atGate()) { breakthrough(); return; } if (meditating) { setPose('stand'); return; } if (riding) dismount(); medSpot = m; setPose('sit', new THREE.Vector3(m.x, groundY(m.x, m.z) + m.y, m.z)); meditating = true; }
 $('medBtn').onclick = () => { if (phase === 'play') meditateBtn(); };
@@ -1755,8 +1792,8 @@ HOUSES.forEach((H, i) => { buildRoom(H, i);
     return o && o.dead <= 0 && asleep(o) ? `E: Sneak in and steal ${H.owner}'s key while they sleep (stealth ${skill('stealth')})` : `Locked. The key belongs to ${H.owner}.`; },
     () => { const o = H.owner && npcs.find(n => n.name === H.owner); if (canEnter(H)) enterRoom(H); else if (o && o.dead <= 0 && asleep(o)) stealKey(H, o); else toast(H.kind === 'cottage' ? 'The door is locked. Elder Varn handles land in the village.' : `Locked. Ask ${H.owner} to lend you the key, buy one, or find another way.`); }); });
 const canEnter = H => H.pub || L.keys.includes(H.id) || (H.kind === 'cottage' && L.house);
-function enterRoom(H) { if (riding) dismount(); const R = H.room; fadeTo(() => { setPose('stand'); pos.set(R.x, 0, R.z + R.d / 2 - 1.3); vel.set(0, 0, 0); yaw = Math.PI; banner(H.label[0].toUpperCase() + H.label.slice(1)); }); }
-function leaveRoom(H) { fadeTo(() => { setPose('stand'); pos.set(H.out[0], groundY(H.out[0], H.out[1]), H.out[1]); vel.set(0, 0, 0); yaw = Math.atan2(H.out[0] - H.door[0], H.out[1] - H.door[1]); }); }
+function enterRoom(H) { if (riding) dismount(); const R = H.room; swingDoor(doorNear(H.door[0], H.door[1], 3)); fadeTo(() => { setPose('stand'); pos.set(R.x, 0, R.z + R.d / 2 - 1.3); vel.set(0, 0, 0); yaw = Math.PI; banner(H.label[0].toUpperCase() + H.label.slice(1)); }); }
+function leaveRoom(H) { swingDoor(doorNear(H.door[0], H.door[1], 3)); fadeTo(() => { setPose('stand'); pos.set(H.out[0], groundY(H.out[0], H.out[1]), H.out[1]); vel.set(0, 0, 0); yaw = Math.atan2(H.out[0] - H.door[0], H.out[1] - H.door[1]); }); }
 function stealKey(H, o) { const ok = rnd() < .45 + skill('stealth') / 200; practice('stealth', 4);
   if (ok) { L.keys.push(H.id); toast(`You slip ${o.name}'s key from beside their bed without a sound.`); }
   else { addRel(o.name, -30); o.g.visible = true; toast(`${o.name} wakes up and screams "Thief!"`); crime('theft', o); } }
@@ -1858,7 +1895,15 @@ function elfLodge(x, z, r, h, parent, local) { const g = new THREE.Group(); g.po
   const roof = new THREE.ConeGeometry(r + 1.1, h * .95, 24, 3, true); const rp = roof.attributes.position; for (let i = 0; i < rp.count; i++) { const y = rp.getY(i); if (y < 0) { rp.setX(i, rp.getX(i) * 1.02); rp.setZ(i, rp.getZ(i) * 1.02); } } roof.computeVertexNormals();
   mesh(roof, std({ color: 0x6a8a4a, roughness: 1, side: THREE.DoubleSide }), 0, .35 + h + h * .47, 0, g); mesh(new THREE.TorusGeometry(r + .9, .12, 6, 28), VMAT.moss, 0, .35 + h + .05, 0, g).rotation.x = Math.PI / 2;
   const lan = mesh(new THREE.SphereGeometry(.13, 10, 8), VMAT.glow, 0, h - .1, r + .45, g, false); mesh(new THREE.CylinderGeometry(.01, .01, .5, 4), MAT.iron, 0, h + .2, r + .45, g, false);
-  if (!local) addCol(g.position.x, g.position.z - r * .25, r * 1.6, r * 1.3, 9); return g; }
+  // the door fills the gap: a hinged leaf of planks you open with a button
+  const gw = 2 * r * Math.sin(.45), hg = new THREE.Group(); hg.position.set(-gw / 2, .35, r * Math.cos(.45) + .04); g.add(hg); const leaf = new THREE.Group(); leaf.position.x = gw / 2; hg.add(leaf);
+  for (let i = 0; i < 4; i++) mesh(boxG(gw / 4 - .01, Math.min(2.1, h - .1), .06), MAT.wood, -gw * 3 / 8 + i * gw / 4, Math.min(2.1, h - .1) / 2, 0, leaf);
+  mesh(new THREE.TorusGeometry(.05, .01, 6, 14), MAT.brass, gw / 2 - .15, 1.0, .05, leaf);
+  if (local) return g; // treehouse huts get their walls from giantTree, which knows their height
+  const wx = g.position.x, wz = g.position.z; addRing(wx, wz, r, undefined, 9, 0, .95); const dc = addCol(wx, wz + r * Math.cos(.45), gw, .3, 9);
+  const D = addDoor(hg, wx, wz, r * Math.cos(.45), 0); D.col = dc; D.manual = false;
+  hint(new THREE.Vector3(wx, 0, wz + r + .7), 1.6, () => D.t > 0 ? 'E: Close the door' : 'E: Open the door', () => { if (D.t > 0) D.t = 0; else D.t = 1e9; });
+  return g; }
 function giantTree(x, z, k) { const g = new THREE.Group(); g.position.set(x, groundY(x, z) - .1, z); scene.add(g);
   const trunk = new THREE.CylinderGeometry(.9 * k, 1.6 * k, 16 * k, 14, 6); const tp = trunk.attributes.position; for (let i = 0; i < tp.count; i++) { const y = tp.getY(i), a = Math.atan2(tp.getZ(i), tp.getX(i)), f = 1 + Math.sin(a * 5 + y * .3) * .08 + (y < -6 * k ? (-6 * k - y) * .06 : 0); tp.setX(i, tp.getX(i) * f); tp.setZ(i, tp.getZ(i) * f); } trunk.computeVertexNormals(); trunk.translate(0, 8 * k, 0);
   mesh(trunk, MAT.bark, 0, 0, 0, g); for (let i = 0; i < 6; i++) { const a = i * 1.05; const rt = mesh(new THREE.CylinderGeometry(.15 * k, .45 * k, 3.2 * k, 7), MAT.bark, Math.cos(a) * 1.7 * k, .5, Math.sin(a) * 1.7 * k, g); rt.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2); }
@@ -1867,17 +1912,24 @@ function giantTree(x, z, k) { const g = new THREE.Group(); g.position.set(x, gro
   // a treehouse platform with a lantern, reached by a spiral of steps
   const py = 6 * k; mesh(new THREE.CylinderGeometry(3.2 * k, 3.2 * k, .25, 20), MAT.wood, 0, py, 0, g); mesh(new THREE.TorusGeometry(3.2 * k, .06, 6, 30), MAT.darkwood, 0, py + .9, 0, g).rotation.x = Math.PI / 2;
   for (let i = 0; i < 12; i++) mesh(new THREE.CylinderGeometry(.04, .04, .9, 5), MAT.darkwood, Math.cos(i * .52) * 3.2 * k, py + .45, Math.sin(i * .52) * 3.2 * k, g);
-  for (let i = 0; i < 14; i++) { const a = i * .42, y = .4 + i * py / 14; mesh(boxG(1.1, .1, .45), MAT.wood, Math.cos(a) * 2.0 * k, y, Math.sin(a) * 2.0 * k, g).rotation.y = -a; }
+  const NS = Math.ceil(py / .3), gy = g.position.y;
+  const SR = 3.2 * k + .6, A0 = 2.55 - NS * .28; // the stair winds around outside the platform's edge, each tread held by an iron bracket
+  for (let i = 0; i < NS; i++) { const a = A0 + i * .28, y = .3 + i * (py - .3) / NS; mesh(boxG(1.1, .1, .5), MAT.wood, Math.cos(a) * SR, y, Math.sin(a) * SR, g).rotation.y = -a;
+    mesh(new THREE.CylinderGeometry(.03, .03, y, 5), MAT.darkwood, Math.cos(a) * (SR + .45), y / 2, Math.sin(a) * (SR + .45), g, false);
+    const c = addPlat(x + Math.cos(a) * SR, z + Math.sin(a) * SR, .8, .8, gy + y - .3, gy + y + .05); c.step = true; }
+  { const a = A0 + NS * .28, y = py; mesh(boxG(1.2, .1, .9), MAT.wood, Math.cos(a) * (SR - .5), y, Math.sin(a) * (SR - .5), g).rotation.y = -a; const c = addPlat(x + Math.cos(a) * (SR - .6), z + Math.sin(a) * (SR - .6), 1.2, 1.2, gy + y - .3, gy + y + .12); c.step = true;
+    const c2 = addPlat(x + Math.cos(a) * 2.6 * k, z + Math.sin(a) * 2.6 * k, 1.4, 1.4, gy + y - .3, gy + y + .12); c2.step = true; }
+  addPlat(x, z, 4.4 * k, 4.4 * k, gy + py - .4, gy + py + .12);
   const hut = new THREE.Group(); hut.position.set(0, py, 0); g.add(hut); elfLodge(1.2 * k, -.8 * k, 1.5 * k, 2.1, hut, true);
   for (let i = 0; i < 3; i++) { const a = i * 2.1; mesh(new THREE.SphereGeometry(.16, 10, 8), VMAT.glow, Math.cos(a) * 3.0 * k, py - .9, Math.sin(a) * 3.0 * k, g, false); }
-  addCol(x, z, 3.2 * k, 3.2 * k, 99); }
+  addCol(x, z, 2.1 * k, 2.1 * k, 99); addRing(x + 1.2 * k, z - .8 * k, 1.5 * k, gy + py + .3, gy + py + 2.6, 0, .95, 14); }
 const VLIGHTS = [];
 {
   const V = VILLAGES[0], g = new THREE.Group(); scene.add(g);
   const ground = new THREE.CircleGeometry(V.r - 4, 48); ground.rotateX(-Math.PI / 2); mesh(ground, std({ map: repTex(TEX.grass, 8, 8), color: 0x9ac08a }), V.x, groundY(V.x, V.z) + .03, V.z, scene, false);
   for (const [dx, dz, k] of [[-14, -10, 1], [16, -6, .9], [-4, 18, 1.1], [12, 17, .85], [-20, 10, .8]]) giantTree(V.x + dx, V.z + dz, k);
   // the moon-stone circle at the heart of the village, and the chief's long lodge
-  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const st = mesh(rockGeo(.5, i + 200), VMAT.stoneDark, V.x + Math.cos(a) * 5, groundY(V.x, V.z) + .9, V.z + Math.sin(a) * 5); st.scale.set(.6, 2.2, .6); }
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const st = mesh(rockGeo(.5, i + 200), VMAT.stoneDark, V.x + Math.cos(a) * 5, groundY(V.x, V.z) + .9, V.z + Math.sin(a) * 5); st.scale.set(.6, 2.2, .6); addCol(V.x + Math.cos(a) * 5, V.z + Math.sin(a) * 5, .65, .65, 3); }
   const mr = mesh(new THREE.TorusGeometry(2.2, .05, 6, 40), VMAT.glowBlue, V.x, groundY(V.x, V.z) + .12, V.z, scene, false); mr.rotation.x = Math.PI / 2;
   elfLodge(V.x, V.z - 13, 4, 3.2, g); // the chief's lodge
   for (const [dx, dz] of [[-12, 4], [12, 6], [-6, -22], [8, -22], [22, 8], [-23, -4]]) elfLodge(V.x + dx, V.z + dz, 2.2, 2.4, g);
@@ -1921,7 +1973,7 @@ function tent(x, z, r, h, mat, parent) { const g = new THREE.Group(); g.position
   for (let i = 0; i < 6; i++) mesh(boxG(.18, 6.2, .1), MAT.iron, -2 + i * .8, 3.1, -.12, gate);
   // stone houses with turf roofs
   const dh = (x, z, ry) => { const h = new THREE.Group(); h.position.set(x, groundY(x, z), z); h.rotation.y = ry; scene.add(h); mesh(worldUV(boxG(5, 2.6, 4.2), .6), VMAT.stoneDark, 0, 1.3, 0, h);
-    const roof = mesh(boxG(5.6, .5, 4.8), VMAT.moss, 0, 2.85, 0, h); mesh(boxG(1.1, 1.9, .12), MAT.darkwood, 0, .95, 2.12, h); mesh(new THREE.CircleGeometry(.35, 16), VMAT.glow, 1.6, 1.7, 2.12, h, false);
+    const roof = mesh(boxG(5.6, .5, 4.8), VMAT.moss, 0, 2.85, 0, h); mesh(boxG(1.1, 1.9, .02), DOORWAY_MAT, 0, .95, 2.11, h, false); { const hg = new THREE.Group(); hg.position.set(-.55, 0, 2.16); h.add(hg); mesh(boxG(1.1, 1.9, .1), MAT.darkwood, .55, .95, 0, hg); addDoor(hg, x, z, 2.1, ry); } mesh(new THREE.CircleGeometry(.35, 16), VMAT.glow, 1.6, 1.7, 2.12, h, false);
     mesh(worldUV(boxG(.7, 1.6, .7), .6), VMAT.stoneDark, 1.8, 3.6, -1.2, h); addCol(x, z, 5.4, 5.4, 9, ry); };
   for (const [dx, dz, ry] of [[-6, -14, 0], [4, -15, 0], [12, -6, -Math.PI / 2], [12, 6, -Math.PI / 2], [3, 15, Math.PI], [-7, 14, Math.PI]]) dh(V.x + dx, V.z + dz, ry);
   // the great forge in the square: anvil, glowing hearth, bellows
@@ -1956,7 +2008,7 @@ function spawnVillageNPCs() {
   for (const d of VNPCS) { const V = VILLAGES.find(v => v.id === d.v); const { holder, rig } = makeNPC(BASE[d.look], d.rules, d.h); const P = ([x, z]) => new THREE.Vector3(V.x + x, 0, V.z + z);
     holder.position.copy(P(d.route[0])); const n = { name: d.name, role: d.role, g: holder, rig, route: d.route.map(P), ri: 0, wait: 0, work: P(d.route[0]), home: P(d.home), st: { phase: rnd() * 6 }, old: d.old, vid: V.id };
     n.talk = () => villageTalk(n, d); if (d.prop) addProp(n, d.prop); registerNPC(n, d); if (d.chief) n.grade = 'Village chief'; }
-  spawnCrowds(); for (const n of npcs) n.vid ||= 'willowmere';
+  spawnCrowds(); for (const n of npcs) n.vid ||= 'willowmere'; npcs.forEach(folkInit);
 }
 
 // ---- Brookhollow: a small human farming hamlet close to Willowmere ----
@@ -1990,8 +2042,15 @@ rulesBoard(VILLAGES[1], VILLAGES[1].x - 22, VILLAGES[1].z + 28, -Math.PI * .25);
 rulesBoard(VILLAGES[2], VILLAGES[2].x + 24, VILLAGES[2].z + 3.5, Math.PI / 2);
 rulesBoard(VILLAGES[3], VILLAGES[3].x - 3, VILLAGES[3].z + VILLAGES[3].r - 2, 0);
 // family homes for those born outside Willowmere: sleep there, and that is where a new life begins
-const BIRTH = { lanternleaf: [-12, 7.5, 'your family\'s lodge'], ashmane: [12, 2, 'your family\'s tent'], deepforge: [4, -12, 'your family\'s stone house'], brookhollow: [-8, 7.5, 'your family\'s farmhouse'] };
+const BIRTH = { lanternleaf: [-12, 3.4, 'your bed in your family\'s lodge'], ashmane: [12, 2, 'your family\'s tent'], deepforge: [4, -12, 'your family\'s stone house'], brookhollow: [-8, 7.5, 'your family\'s farmhouse'] };
 for (const V of VILLAGES) { const b = BIRTH[V.id]; hint(new THREE.Vector3(V.x + b[0], 0, V.z + b[1]), 1.8, () => L && L.fate && L.fate.village === V.name ? `E: Sleep in ${b[2]}` : '', () => { if (L.fate && L.fate.village === V.name) sleep(); }); }
+// your family home: a bed inside the elf lodge, and a glowing "Home" mark over the door of the house you were born in
+{ const V = VILLAGES[0], bx = V.x - 12.9, bz = V.z + 3.3, by = groundY(V.x - 12, V.z + 4) + .35;
+  mesh(rbox(.95, .3, 1.9, .05), MAT.darkwood, bx, by + .2, bz); mesh(rbox(.85, .16, 1.75, .06), MAT.cloth(0xe8e0d0), bx, by + .42, bz); mesh(rbox(.6, .12, .32, .05), MAT.cloth(0xf4f0e8), bx, by + .55, bz - .65); mesh(rbox(.87, .06, 1.1, .03), MAT.cloth(0x4a7a5a), bx, by + .52, bz + .3);
+  addCol(bx, bz, .95, 1.9, by + .5); }
+const HOME_MARKS = VILLAGES.map(V => { const b = BIRTH[V.id], t = signTex(256, 96, (c, w, h) => { c.fillStyle = 'rgba(20,16,8,.7)'; c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 30); c.fill(); c.strokeStyle = '#f1c86a'; c.lineWidth = 4; c.stroke(); c.fillStyle = '#ffe7b0'; c.font = '600 48px Georgia'; c.textAlign = 'center'; c.fillText('⌂ Home', w / 2, 64); });
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); sp.scale.set(1.6, .6, 1); const x = V.x + b[0], z = V.z + b[1] + (V.id === 'lanternleaf' ? 2.9 : 0); sp.position.set(x, groundY(x, z) + 3.3, z); sp.visible = false; scene.add(sp); return { V, sp }; });
+function showHomeMark() { for (const m of HOME_MARKS) m.sp.visible = !!(L && L.fate && L.fate.village === m.V.name); }
 function birthSpot(life) { const V = VILLAGES.find(v => life.fate && v.name === life.fate.village); if (!V) return null; const b = BIRTH[V.id]; return new THREE.Vector3(V.x + b[0], groundY(V.x + b[0], V.z + b[1] + 1), V.z + b[1] + 1); }
 
 // ---- ordinary people, so every village is busy: farmers, children, traders, crafters, elders ----
@@ -2013,8 +2072,53 @@ function spawnCrowds() {
       const start = Math.floor(rnd() * ring.length), dir = rnd() < .5 ? 1 : -1, route = Array.from({ length: 4 }, (_, k) => { const [x, z] = ring[(start + k * dir + ring.length * 4) % ring.length]; return new THREE.Vector3(V.x + x, 0, V.z + z); });
       const job = child ? 'child' : C.jobs[i % C.jobs.length], name = C.names[i % C.names.length];
       holder.position.copy(route[0]); const n = { name, role: job, g: holder, rig, route, ri: 0, wait: rnd() * 5, work: route[0].clone(), home: route[0].clone(), st: { phase: rnd() * 6 }, vid: V.id, old: !child && rnd() < .15, crowd: true };
-      n.talk = () => [{ line: child ? 'Do you want to play tag? No? Fine.' : crowdLines(V, job)[Math.floor(rnd() * 4)], opts: [['Goodbye.']] }]; registerNPC(n, { lv: child ? 1 : 2 + Math.floor(rnd() * 6) }); } }
+      n.talk = () => [{ line: (n.curAge ?? (child ? 8 : 30)) < 14 ? 'Do you want to play tag? No? Fine.' : crowdLines(V, n.role)[Math.floor(rnd() * 4)], opts: [['Goodbye.']] }]; registerNPC(n, { lv: child ? 1 : 2 + Math.floor(rnd() * 6) }); } }
 }
+
+// ---- villagers live real lives: they age, children grow up, couples have babies, and the old die ----
+// lifespans by race (years): humans 68-90, elves 260-420, beastkin 55-78, dwarves 160-240
+const LIFESPAN = [[68, 90], [260, 420], [55, 78], [160, 240]], FERTILE = [.6, .55, .6, .55], BIRTH_P = [.35, .08, .45, .14];
+const BABY_NAMES = [['Ellie', 'Tom', 'Wren', 'Finn', 'Ada', 'Hugo', 'Ivy', 'Sam', 'Lotte', 'Jasper'], ['Aelin', 'Faren', 'Sylwen', 'Iriel', 'Caladh', 'Nimue'], ['Rakka', 'Tor', 'Vessa', 'Grum', 'Kira', 'Brak'], ['Dvala', 'Thorin', 'Brunna', 'Gimrik', 'Helga', 'Orrin']];
+const fhash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+const vRace = vid => (CROWD[vid] || CROWD.willowmere).race;
+const kidGrowth = a => a >= 18 ? 1 : .42 + .58 * Math.pow(Math.max(0, a) / 18, .8);
+const worldYears = () => L ? Math.max(0, L.age - START_AGE) : 0;
+let folkIdx = 0;
+function folkInit(n) { if (n.key) return; n.key = `${n.vid}:${n.name}:${folkIdx++}`; const r = fhash(n.key), r2 = fhash(n.key + '#'), race = vRace(n.vid), [a, b] = LIFESPAN[race];
+  const kid = /child/.test(n.role), scaleAge = race === 1 ? 4.5 : race === 3 ? 2.6 : 1;
+  n.age0 = kid ? 6 + r * 6 : n.old ? a * (.8 + r * .12) : (18 + r * 30) * scaleAge; n.dieAt = Math.max(a + r2 * (b - a), n.age0 + (n.crowd ? 10 : 40)); n.s0 = n.g.scale.x; n.race = race;
+  if (blocked(n.g.position.x, n.g.position.z, .3, 0)) { const f = goalFix(n.g.position.clone()); if (f) n.g.position.set(f.p.x, n.g.position.y, f.p.z); } }
+function folkAge(n) { return n.bornYr !== undefined ? worldYears() - n.bornYr : n.age0 + worldYears(); }
+function folkBody(n) { if (n.child || !n.key) return; const age = n.curAge = folkAge(n);
+  n.g.scale.setScalar(n.s0 * kidGrowth(age) / kidGrowth(n.bornYr !== undefined ? 18 : n.age0)); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(Math.max(1, age)));
+  n.old = age > LIFESPAN[n.race][0] * .8; n.tiny = age < 2; }
+let livesT = 0, lastYr = null; const babyNPCs = [];
+function spawnBaby(b) { const C = CROWD[b.vid], V = b.vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === b.vid); if (!C || !V) return;
+  const look = b.girl ? 1 : 0, adultH = C.h[0] + fhash(b.name + b.yr) * (C.h[1] - C.h[0]), hair = HAIR[Math.floor(fhash(b.name) * HAIR.length)], cloth = CROWD_COL[Math.floor(fhash(b.name + 'c') * CROWD_COL.length)];
+  const { holder, rig } = makeNPC(BASE[look], look ? M1(hair, cloth, CROWD_COL[(b.n + 3) % CROWD_COL.length]) : M0(hair, cloth), adultH);
+  const ring = C.pts || Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * Math.PI * 2) * V.r * .22, Math.sin(i / 8 * Math.PI * 2) * V.r * .22]); const st = b.n % ring.length;
+  const route = Array.from({ length: 3 }, (_, k) => { const [x, z] = ring[(st + k) % ring.length]; return new THREE.Vector3(V.x + x * .8, 0, V.z + z * .8); });
+  holder.position.copy(route[0]); const n = { name: b.name, role: 'child', g: holder, rig, route, ri: 0, wait: 2, work: route[0].clone(), home: route[0].clone(), st: { phase: 1 }, vid: b.vid, crowd: true, bornYr: b.yr, baby: true };
+  n.talk = () => [{ line: n.curAge < 14 ? `I'm ${Math.floor(n.curAge)}! My parents are ${b.parents}.` : crowdLines(V, n.role)[Math.floor(rnd() * 4)], opts: [['Goodbye.']] }];
+  registerNPC(n, { lv: 1 }); n.key = `${b.vid}:${b.name}:b${b.n}`; n.age0 = 0; n.dieAt = LIFESPAN[vRace(b.vid)][0] + fhash(n.key) * (LIFESPAN[vRace(b.vid)][1] - LIFESPAN[vRace(b.vid)][0]); n.s0 = holder.scale.x; n.race = vRace(b.vid); n.adultJob = C.jobs[b.n % C.jobs.length]; babyNPCs.push(n); }
+function syncFolk() { // a new or loaded life: rebuild the babies born so far in this world
+  L.passed ||= []; L.babies ||= [];
+  for (const n of babyNPCs) { scene.remove(n.g); const i = npcs.indexOf(n); if (i >= 0) npcs.splice(i, 1); const j = interactables.findIndex(it => it.pos === n.g.position); if (j >= 0) interactables.splice(j, 1); }
+  babyNPCs.length = 0; for (const b of L.babies) spawnBaby(b); lastYr = Math.floor(worldYears()); for (const n of npcs) folkBody(n); }
+function updateLives(dt) { livesT -= dt; if (livesT > 0 || phase !== 'play') return; livesT = 1; L.passed ||= []; L.babies ||= [];
+  const here = villageAt(pos) || (inVillage(pos) ? WILLOW : null), yr = Math.floor(worldYears());
+  for (const n of npcs) { if (n.dead > 0 || !n.key || n.child) continue; folkBody(n);
+    if (n.role === 'child' && n.curAge >= 16) { n.role = n.adultJob || (CROWD[n.vid] || CROWD.willowmere).jobs[Math.floor(fhash(n.key) * 4)]; if (here && here.id === n.vid) toast(`${n.name} has grown up and now works as a ${n.role}.`); }
+    if (n.curAge >= n.dieAt) { n.dead = 1; n.g.visible = false; L.passed.push(n.key); if (here && here.id === n.vid || n.g.position.distanceTo(pos) < 60) toast(`${n.name}, the ${n.role}, died peacefully of old age at ${Math.floor(n.curAge)}. ${(n.vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === n.vid) || WILLOW).name} mourns.`); } }
+  if (lastYr === null) lastYr = yr;
+  while (lastYr < yr) { lastYr++; // one year passes: each village may welcome a new child
+    for (const [vid, C] of Object.entries(CROWD)) { const race = C.race, live = npcs.filter(n => n.vid === vid && !(n.dead > 0));
+      const fertile = live.filter(n => !n.child && n.curAge >= 18 && n.curAge < LIFESPAN[race][0] * FERTILE[race]);
+      if (fertile.length < 2 || live.filter(n => n.crowd).length >= C.n + 8 || fhash(vid + lastYr) > BIRTH_P[race]) continue;
+      const p1 = fertile[Math.floor(fhash(vid + lastYr + 'a') * fertile.length)], p2 = fertile.find(n => n !== p1) , girl = fhash(vid + lastYr + 'g') < .5, names = BABY_NAMES[race];
+      const b = { vid, yr: lastYr, n: L.babies.length, girl, name: names[(L.babies.length + Math.floor(fhash(vid + lastYr) * 97)) % names.length], parents: `${p1.name} and ${p2.name}` };
+      L.babies.push(b); spawnBaby(b); folkBody(babyNPCs[babyNPCs.length - 1]);
+      if (here && here.id === vid || L.fate && (L.fate.village || '').toLowerCase().startsWith(vid.slice(0, 5))) toast(`${b.parents} of ${(vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === vid)).name} had a baby ${girl ? 'girl' : 'boy'}, ${b.name}.`); } } }
 // ---- the rules at each boundary: age limits for children, entry rules for outsiders ----
 let ruleT = 0, ruleMsgT = 0, lastInside = null;
 function updateVillageRules(dt) {
@@ -2044,7 +2148,7 @@ const STABLE = { x: 21, z: -10 };
   for (const [x, z, w, d] of [[STABLE.x, STABLE.z - 3, 6.2, .2], [STABLE.x, STABLE.z + 3, 6.2, .2], [STABLE.x + 3, STABLE.z, .2, 6.2]]) addCol(x, z, w, d, 1.2);
   hint(new THREE.Vector3(STABLE.x - 3.6, 0, STABLE.z), 2.2, () => L.horse ? `Stable: ${L.horse} is yours. ${L.herd.length} horses here; foals are born about once a year.` : L.level < 5 ? 'Stable: horses for sale (you need level 5 to ride)' : `E: Buy a grown horse (150 coins, you have ${L.coins})`,
     () => { if (L.horse) return; if (L.level < 5) { toast('The stablemaster shakes his head. "Come back at level 5. You would fall off."'); return; } if (L.coins < 150) { toast('Not enough coins.'); return; } const h = L.herd.find(h => horseAge(h) >= 3 && h.sex !== 'stallion') || L.herd.find(h => horseAge(h) >= 3); if (!h) { toast('No grown horse is for sale right now.'); return; }
-      L.coins -= 150; L.horse = h.name; L.horsePos = [STABLE.x - 4.5, STABLE.z + 1]; placeHorse(); syncHerd(); toast(`You buy ${h.name}, a ${Math.floor(horseAge(h))}-year-old ${h.sex}. Press E beside them to ride. Your first rides will be shaky.`); }); }
+      L.coins -= 150; L.horse = h.name; L.horsePos = [STABLE.x - 4.5, STABLE.z + 1]; placeHorse(); syncHerd(); toast(`You buy ${h.name}, a ${Math.floor(horseAge(h))}-year-old ${h.sex}. Walk up to them and tap Ride. Your first rides will be shaky.`); }); }
 // horses age like real ones: a foal stands about 60% of adult height and is fully grown at about 4 years; a mare carries a foal for about 11 months
 const horseAge = h => L.age - h.born, horseSize = h => .6 + .4 * Math.min(1, Math.max(0, horseAge(h)) / 4);
 const HORSE_H = 2.0; // nose-to-hoof height of a grown riding horse; withers about 1.55 m
@@ -2109,7 +2213,7 @@ const RUSTY = new THREE.Vector3(-3.6, 0, 38.6); let rustyMesh;
 { rustyMesh = makeWeapon('rusty_sword'); rustyMesh.position.set(RUSTY.x, groundY(RUSTY.x, RUSTY.z) + .62, RUSTY.z); rustyMesh.rotation.set(Math.PI + .15, .4, .1); scene.add(rustyMesh);
   const it = { pos: RUSTY, range: 1.6, prompt: () => L.found.rusty ? '' : 'E: Pull the rusty sword out of the ground', use: () => { if (L.found.rusty) return; L.found.rusty = 1; L.weapons.push('rusty_sword'); rustyMesh.visible = false; if (!L.weapon) equipWeapon('rusty_sword'); toast('You pull an old, rusty sword out of the earth. Someone lost it long ago.'); } }; interactables.push(it); }
 function placeHorse() {
-  if (L) { rustyMesh.visible = !L.found.rusty; for (const n of npcs) { n.dead = L.dead.includes(n.name) ? 1 : 0; n.hp = n.max; n.g.visible = !n.dead; } drawPoster(); }
+  if (L) { rustyMesh.visible = !L.found.rusty; syncFolk(); showHomeMark(); for (const n of npcs) { n.dead = L.dead.includes(n.name) || L.passed.includes(n.key) ? 1 : 0; n.hp = n.max; n.g.visible = !n.dead; } drawPoster(); }
   if (!horse || !L) return; horse.g.visible = !!L.horse; horse.it.range = L.horse ? 2.2 : 0;
   const [x, z] = L.horsePos || [STABLE.x, STABLE.z]; horse.g.position.set(x, groundY(x, z), z); const mh = L.herd.find(h => h.name === L.horse); horse.g.scale.setScalar(mh ? horseSize(mh) : 1); syncHerd();
 }
@@ -2136,13 +2240,13 @@ function bumpsPerson(x, z) { if (riding) return false; for (const n of npcs) { i
 function blocked(x, z, r, y) {
   if (x > 350) return inWarren(x, z) ? null : WALL;
   if (x < -350) { const R = roomAt(x, z); if (!R || Math.abs(x - R.x) > R.w / 2 - .3 || Math.abs(z - R.z) > R.d / 2 - .3) return WALL; }
-  for (const c of colliders) { if (c.off) continue; if (y >= c.y1 - .05) continue; if (x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1) return c; }
+  for (const c of colliders) { if (c.off || c.step) continue; if (y >= c.y1 - (c.plat ? .4 : .05)) continue; if (c.y0 !== undefined && y + 1.1 < c.y0) continue; if (x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1) return c; }
   return null;
 }
 function floorAt(x, z, r, y) {
   let g = groundY(x, z);
   if (x > HOME.x - 4.6 && x < HOME.x + 4.6 && z > HOME.z - 4.1 && z < HOME.z + 4.1) g = Math.max(g, .31);
-  for (const c of colliders) { if (c.off || c.y1 > 1.2) continue; if (x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1 && y >= c.y1 - .35) g = Math.max(g, c.y1); }
+  for (const c of colliders) { if (c.off || (c.y1 > 1.2 && !c.plat)) continue; if (x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1 && y >= c.y1 - (c.plat ? .45 : .35)) g = Math.max(g, c.y1); }
   return g;
 }
 
@@ -2184,7 +2288,9 @@ function pollPad(dt) {
   pad.prev = b;
 }
 const cv = renderer.domElement;
+let lastTouch = 0; addEventListener('touchstart', () => { lastTouch = performance.now(); }, { capture: true, passive: true }); addEventListener('pointerdown', e => { if (e.pointerType === 'touch') lastTouch = performance.now(); }, true);
 cv.addEventListener('mousedown', e => {
+  if (performance.now() - lastTouch < 1500 || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return; // a finger on the screen moves the camera; only the Attack button attacks
   if (phase !== 'play' || anyOverlay()) return; mouseDown = true; lastMX = e.clientX; lastMY = e.clientY;
   if (e.button === 0) attack();
   if (fp && document.pointerLockElement !== cv) { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => { }); } catch (err) { } }
@@ -2218,6 +2324,16 @@ function toggleTorch() { torchOn = !torchOn; $('lpTorch').classList.toggle('on',
 let lightOpen = false;
 function toggleLight() { lightOpen = !lightOpen; $('lightp').style.display = lightOpen ? 'block' : 'none'; if (lightOpen) syncLightPanel(); }
 function nearest() { let best = null, bd = 1e9; for (const it of interactables) { if (it.range <= 0) continue; const d = Math.hypot(it.pos.x - pos.x, it.pos.z - pos.z); if (d < it.range && d < bd) { best = it; bd = d; } } return best; }
+// action buttons: whatever you can do here appears as a button you tap (you can keep walking while you tap)
+function nearby(max = 3) { const out = []; for (const it of interactables) { if (it.range <= 0) continue; const d = Math.hypot(it.pos.x - pos.x, it.pos.z - pos.z); if (d < it.range) { const p = it.prompt(); if (p) out.push({ it, d, p }); } } return out.sort((a, b) => a.d - b.d).slice(0, max); }
+const actLabel = p => p.replace(/^(E or R|E|R|M)\s*:\s*/, '');
+let actsKey = '', actsList = [];
+function updateActs() { const box = $('acts'); let list = [];
+  if (phase === 'play' && !anyOverlay()) { if (riding) list = [{ label: 'Get off the horse', use: dismount }]; else { list = nearby().map(o => ({ label: actLabel(o.p), use: o.it.use })); if (pose !== 'stand' && !meditating) list.push({ label: 'Get up', use: jump }); } }
+  const key = list.map(o => o.label).join('|'); actsList = list; if (key === actsKey) return; actsKey = key; box.innerHTML = '';
+  const kb = !matchMedia('(pointer:coarse)').matches;
+  list.forEach((o, i) => { const b = document.createElement('button'); if (kb && i === 0) { const k = document.createElement('kbd'); k.textContent = 'E'; b.appendChild(k); } b.appendChild(document.createTextNode(o.label));
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); const a = actsList[i]; if (a && phase === 'play' && !anyOverlay()) a.use(); actsKey = ''; }); box.appendChild(b); }); }
 function useNearest() { if (riding) { dismount(); return; } const it = nearest(); if (it) it.use(); }
 let atkCd = 0, swing = 0; const bolts = [];
 let aimVillager = null;
@@ -2303,7 +2419,7 @@ async function begin(life, restore) {
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); }
 function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('show')); }
 const anyOverlay = () => document.querySelector('.screen.show') || dialog || lightOpen || panel;
-function closeAll() { closePanel(); $('target').style.display = 'none'; dialog = null; $('dialog').style.display = 'none'; lightOpen = false; $('lightp').style.display = 'none'; hideScreens(); ['hud', 'keys', 'prompt', 'cross', 'stick', 'touch', 'topbtn'].forEach(i => $(i).style.display = 'none'); }
+function closeAll() { closePanel(); $('target').style.display = 'none'; dialog = null; $('dialog').style.display = 'none'; lightOpen = false; $('lightp').style.display = 'none'; hideScreens(); ['hud', 'keys', 'prompt', 'acts', 'cross', 'stick', 'touch', 'topbtn'].forEach(i => $(i).style.display = 'none'); }
 function toast(msg) { const d = document.createElement('div'); d.textContent = msg; $('toasts').appendChild(d); setTimeout(() => d.remove(), 5000); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); }
 let bannerT; function banner(t) { const b = $('banner'); b.textContent = t; b.style.opacity = 1; clearTimeout(bannerT); bannerT = setTimeout(() => b.style.opacity = 0, 3200); }
 let cRace = 0, cCls = 0, cElem = 0, cLook = 0;
@@ -2409,6 +2525,8 @@ function update(dt, t) {
     if (!fp) player.rotation.y += df * Math.min(1, 10 * dt);
     if (running) L.energy = Math.max(0, L.energy - dt * 1.5); moving = true;
   }
+  // resting brings your breath back: standing still recovers energy, sitting or lying faster; walking recovers a little, running spends it
+  if (!moving) L.energy = Math.min(100, L.energy + dt * (pose === 'stand' ? 1.2 : 3)); else if (!running) L.energy = Math.min(100, L.energy + dt * .25);
   if (fp) player.rotation.y = yaw;
   if (pose === 'stand') {
     const g = floorAt(pos.x, pos.z, .15, pos.y);
@@ -2443,6 +2561,7 @@ function update(dt, t) {
   player.position.copy(pos);
   dashCd -= dt; pulse = Math.max(0, pulse - dt); swing = Math.max(0, swing - dt); atkCd -= dt; hurt = Math.max(0, hurt - dt);
   torchFlame.visible = torchOn; if (torchOn) { torchFlame.getWorldPosition(tv); torch.position.copy(tv).add(new THREE.Vector3(0, .25, 0)); torch.intensity = 3 + Math.sin(t * 20) * .3; } else torch.intensity = 0;
+  updateDoors(dt);
   if (door) { const h = door.userData.hinge; h.rotation.y += ((doorOpen ? 1.7 : 0) - h.rotation.y) * Math.min(1, 8 * dt); }
   dummies.forEach(g => { g.rotation.x *= .9; g.rotation.z *= .9; g.userData.cd.t -= dt; });
   if (meditating) { medTick += dt; if (medTick > 1 / ((OUTFITS[L.outfit].med || 1) * (L.manual ? 1.25 : 1) * (medSpot ? medSpot.mult : 1))) { medTick = 0; gainXp(3, 'meditation'); } }
@@ -2451,7 +2570,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) updateHerd(dt); updateWildlife(dt, t);
+  updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); } updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
   if (target) { target.t -= dt; const e = target.e; if (target.t <= 0 || e.dead > 0) { target = null; $('target').style.display = 'none'; }
     else { $('target').style.display = 'block'; $('target').innerHTML = `<b>${esc(e.name)}</b> · ${e.grade} · Lv ${e.lv}<div class="bar"><i style="width:${Math.max(0, e.hp / e.max * 100).toFixed(1)}%;background:#d8473a"></i></div>`; } }
@@ -2490,7 +2609,7 @@ function update(dt, t) {
     camera.position.copy(head).addScaledVector(back, dd); camera.lookAt(head);
   }
   hudT -= dt; if (hudT <= 0) { hudT = .2; hud(); }
-  const it = !anyOverlay() && !riding && nearest(), itp = it && it.prompt(); $('prompt').style.display = itp || riding ? 'block' : 'none'; if (itp) $('prompt').textContent = itp; else if (riding) $('prompt').textContent = 'E or R: Get off the horse';
+  updateActs();
   updateMedBtn();
   if (lightOpen) { $('lpTime').value = L.hour; $('lpHour').textContent = fmtHour(L.hour); }
 }
@@ -2555,4 +2674,4 @@ async function start() {
   if (saved) await begin(saved, true); else { phase = 'create'; show('create'); }
 }
 frame(); start();
-window.__game = { pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
