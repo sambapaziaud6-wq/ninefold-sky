@@ -11,6 +11,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { calendar, sunInfo, solarHour, seasonLook, moonLight, moonName, baseTemp, diurnal, WEATHER, weatherAt, SEASON_NAME } from './climate.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -803,7 +804,7 @@ function nearRoad(x, z) { let best = 1e9; for (const R of WORLD_ROADS) for (let 
   const tuft = mergeGeometries([0, 1, 2, 3, 4].map(k => blade.clone().rotateY(k * 1.26).translate(Math.cos(k) * .05, 0, Math.sin(k) * .05)));
   const grassMat = std({ color: 0x5e8a3a, roughness: 1, side: THREE.DoubleSide });
   grassMat.onBeforeCompile = sh => { sh.uniforms.uTime = grassTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 wp = instanceMatrix * vec4(0.,0.,0.,1.);\ntransformed.x += sin(uTime*1.7 + wp.x*.6 + wp.z*.4) * .06 * position.y * 2.;'); };
-  const N = isTouch ? 3500 : 7000, grass = new THREE.InstancedMesh(tuft, grassMat, N);
+  seasonize(grassMat, 'grass'); const N = isTouch ? 3500 : 7000, grass = new THREE.InstancedMesh(tuft, grassMat, N);
   for (let i = 0; i < N; i++) { let x, z; do { x = rnd() * 120 - 60; z = rnd() * 110 - 50; } while (Math.hypot(x, z) < 19.5 || (Math.abs(x) < 3 && z > 0) || Math.hypot(x - 70, z - 60) < 21 || (x > -15 && x < -5 && z > -13.5 && z < -4.5));
     const k = .7 + rnd() * .8; m4.compose(v.set(x, groundY(x, z), z), q.setFromEuler(e.set(0, rnd() * 6, 0)), s.set(k, k, k)); grass.setMatrixAt(i, m4); grass.setColorAt(i, cc.setHSL(.24 + rnd() * .06, .45, .32 + rnd() * .15)); }
   grass.receiveShadow = true; scene.add(grass);
@@ -1883,7 +1884,7 @@ function updateMedBtn() { const m = nearMed(), b = $('medBtn'); if (!m || (anyOv
   if (TRIB) { b.textContent = 'Enduring the tribulation…'; b.disabled = true; return; }
   b.textContent = L.level < m.lv ? `Meditation spot · needs level ${m.lv}` : atGate() ? 'Attempt breakthrough' : meditating ? 'Stop meditating' : `Meditate${m.mult > 1 ? ` · +${Math.round((m.mult - 1) * 100)}% XP` : ''}`; }
 function meditateBtn() { const m = nearMed(); if (!m) { toast('You can only meditate at a meditation spot.'); return; } if (L.level < m.lv) { toast(`The energy here is too strong for you. Reach level ${m.lv}.`); return; }
-  if (TRIB) return; if (atGate()) { if (!L.trial) { breakthrough(); return; } startTribulation(m); return; } if (meditating) { setPose('stand'); return; } if (riding) dismount(); medSpot = m; setPose('sit', new THREE.Vector3(m.x, groundY(m.x, m.z) + m.y, m.z)); meditating = true; }
+  if (TRIB) return; if (atGate()) { if (!L.trial) { breakthrough(); return; } tribPrompt(m); return; } if (meditating) { setPose('stand'); return; } if (riding) dismount(); medSpot = m; setPose('sit', new THREE.Vector3(m.x, groundY(m.x, m.z) + m.y, m.z)); meditating = true; }
 $('medBtn').onclick = () => { if (phase === 'play') meditateBtn(); };
 
 // ---- houses: every building has an inside; private ones are locked ----
@@ -2671,7 +2672,8 @@ async function loadWildlife() {
 const birdCurve = { river: new THREE.CatmullRomCurve3(RIVER.map(p => new THREE.Vector3(p.x, 0, p.y))) };
 function updateWildlife(dt, t) {
   if (pos.x > 350 || pos.x < -350) return;
-  for (const b of birds) { if (b.dead > 0) { b.dead -= dt; const gy = groundY(b.g.position.x, b.g.position.z) + .15; if (b.g.position.y > gy) { b.g.position.y = Math.max(gy, b.g.position.y - dt * 10); b.g.rotation.z += dt * 5; } else if (b.dead < 50) b.g.visible = false; if (b.dead <= 0) { b.g.visible = true; b.g.rotation.z = 0; } continue; }
+  for (const b of birds) { if ((b.K.key === 'stork' || b.K.key === 'flamingo') && CLIM && CLIM.migrantsAway) { b.g.visible = false; continue; } else if (b.dead <= 0) b.g.visible = true;
+    if (b.dead > 0) { b.dead -= dt; const gy = groundY(b.g.position.x, b.g.position.z) + .15; if (b.g.position.y > gy) { b.g.position.y = Math.max(gy, b.g.position.y - dt * 10); b.g.rotation.z += dt * 5; } else if (b.dead < 50) b.g.visible = false; if (b.dead <= 0) { b.g.visible = true; b.g.rotation.z = 0; } continue; }
     b.ph += dt * b.spd / 120; let x, z;
     if (b.K.path === 'river') { const u = (Math.sin(b.ph) + 1) / 2, c = birdCurve.river.getPointAt(u); x = c.x + b.off; z = c.z + b.off * .5; }
     else if (b.K.path === 'lake') { const a = b.ph * 2.5; x = 70 + Math.cos(a) * (14 + b.off); z = 60 + Math.sin(a) * (12 + b.off); }
@@ -3080,12 +3082,42 @@ const TRIB_GRADES = [ // by the realm you are entering
   { name: 'Violet Thunder Trial', bolts: 12, col: 0xc890ff, dmg: .72 },
   { name: 'Crimson Sky Judgment', bolts: 15, col: 0xff6a5a, dmg: .78 } ];
 let TRIB = null;
+// Before the storm: ask if you are ready, and show how the place you chose changes your luck.
+// Sacred places soften the bolts and make heaven more likely to spare you at the brink; survival stays high everywhere.
+function tribLuck(m) { // shared with the PC version: 88% base at full health, place bonuses, -2% per defiance factor, capped at 97%
+  const why = []; let surv = .88, place = 0, tag;
+  let V = null, bd = 1e9; for (const v of VILLAGES) { const d = Math.hypot(m.x - v.x, m.z - v.z) - v.r; if (d < bd) { bd = d; V = v; } }
+  if (/cloud terrace/.test(m.name)) { place = .06; tag = 'sect grounds of the hermitage'; }
+  else if (/ember vent/.test(m.name)) { place = .05; tag = 'a lonely high vent, far from people'; }
+  else if (/lake shrine/.test(m.name)) { place = .04; tag = 'a spirit spring'; }
+  else if (V && V.race === 1 && bd < 30) { place = .04; tag = 'the elves\' spirit forest'; }
+  else if (V && bd < 8) { place = -.03; tag = `inside ${V.name}, among many people`; }
+  else { place = .02; tag = 'open wilderness'; }
+  surv += place; why.push(`${m.name[0].toUpperCase() + m.name.slice(1)}: ${tag} (${place >= 0 ? '+' : ''}${Math.round(place * 100)}%)`);
+  if (CLIM && CLIM.storm > .5) { surv -= .02; why.push('a real thunderstorm already charges the sky (-2%)'); }
+  const D = defiance(); if (D.d) { surv -= .02 * D.d; why.push(`defiance: ${D.why.join(', ')} (-${2 * D.d}%)`); }
+  const full = Math.min(.97, surv), hurtK = Math.min(1, L.hp / maxHp(L)), now = full * (.55 + .45 * hurtK);
+  return { full, surv: now, why }; }
+function tribPrompt(m) { if ($('tribAsk')) return;
+  const gi = Math.min(TRIB_GRADES.length - 1, realmIdx(L.level)), G = TRIB_GRADES[gi], D = defiance(), Lk = tribLuck(m), total = G.bolts + D.d * 3;
+  const surv = Lk.surv;
+  const d = document.createElement('div'); d.id = 'tribAsk'; d.className = 'screen show'; d.style.zIndex = 40;
+  d.innerHTML = `<div class="card" style="width:min(560px,100%);max-height:88vh;overflow:auto"><h1 style="font-size:26px;text-align:center;margin:0 0 4px">Face the ${G.name} now?</h1>
+  <div class="sub" style="text-align:center">${G.name} · ${total} bolts${D.why.length ? ` (fiercer for ${D.why.join(', ')})` : ''}</div>
+  <div class="small" style="margin:12px 0 4px"><b>This place:</b></div><div class="small">${Lk.why.map(w => '· ' + w).join('<br>')}</div>
+  <div style="margin:12px 0;font-size:18px;text-align:center">Chance to survive: <b style="color:${surv > .9 ? '#9fe08a' : '#f1c86a'}">about ${Math.round(surv * 100)}%</b></div>
+  ${L.hp < maxHp(L) * .9 ? `<div class="small" style="color:#ff9a7a;text-align:center">You are hurt. At full health your chance here would be ${Math.round(Lk.full * 100)}%. Rest first.</div>` : ''}
+  <div class="small" style="opacity:.8;text-align:center;margin-bottom:10px">No one may help you, and leaving meditation makes the bolts stronger. Sect grounds, lonely peaks, spirit springs and the elves' forest give better luck; a stone inside a busy village gives the least.</div>
+  <div style="display:flex;gap:8px"><button id="tribNo" style="flex:1">Not yet</button><button id="tribYes" class="on" style="flex:1">Face it now</button></div></div>`;
+  document.body.appendChild(d); if (document.pointerLockElement) document.exitPointerLock();
+  d.querySelector('#tribNo').onclick = () => { d.remove(); toast('You rise from the stone. The storm can wait until you are ready.'); };
+  d.querySelector('#tribYes').onclick = () => { d.remove(); startTribulation(m, Lk); }; }
 function defiance() { let d = 0; const why = [];
   if (L.race === 2 && L.beast === 'dragon') { d += 2; why.push('dragon blood'); } else if (L.race === 2 && (L.beast === 'tiger' || L.beast === 'snake')) { d += 1; why.push('a high bloodline'); }
   const sk = Object.values(L.sk || {}).filter(v => v >= 20).length; if (sk >= 3) { d += 1; why.push('mastered skills'); }
   if (L.trial === 2) { d += 1; why.push('a slain king'); } if ((L.fame || 0) >= 80) { d += 1; why.push('great renown'); } if (L.age < 16) { d += 1; why.push('such youth'); }
   return { d, why }; }
-function startTribulation(m) { const gi = Math.min(TRIB_GRADES.length - 1, realmIdx(L.level)), G = TRIB_GRADES[gi], D = defiance();
+function startTribulation(m, luck) { luck = luck || tribLuck(m); const gi = Math.min(TRIB_GRADES.length - 1, realmIdx(L.level)), G = TRIB_GRADES[gi], D = defiance();
   if (riding) dismount(); if (FORM) setForm(false, true); medSpot = m; setPose('sit', new THREE.Vector3(m.x, groundY(m.x, m.z) + m.y, m.z)); meditating = true;
   const g = new THREE.Group(); g.position.set(pos.x, 46, pos.z); scene.add(g);
   const cloudM = new THREE.MeshBasicMaterial({ color: 0x22242e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false });
@@ -3093,7 +3125,7 @@ function startTribulation(m) { const gi = Math.min(TRIB_GRADES.length - 1, realm
   const rings = []; for (let i = 0; i < 9; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(10 + i * 20, 7 + i * 3, 6, 40), i % 3 === 1 ? cloudM2 : cloudM); r.rotation.x = Math.PI / 2; r.position.y = i * 3; r.scale.z = .4; g.add(r); rings.push(r); }
   const eye = new THREE.Mesh(new THREE.CircleGeometry(16, 32), new THREE.MeshBasicMaterial({ color: G.col, transparent: true, opacity: 0, fog: false, side: THREE.DoubleSide })); eye.rotation.x = Math.PI / 2; eye.position.y = -2; g.add(eye);
   const light = new THREE.PointLight(G.col, 0, 120, 1.2); scene.add(light);
-  TRIB = { G, gi, D, total: G.bolts + D.d * 3, left: G.bolts + D.d * 3, t: 0, next: 7, g, rings, eye, cloudM, light, bolts: [], dark: 0, mult: gi === TRIB_GRADES.length - 1 ? 1.6 - CEILING[L.race] * (L.race === 2 && L.beast === 'dragon' ? 1.3 : 1) : 1, helper: false, at: pos.clone(), hp0: L.hp };
+  TRIB = { G, gi, D, total: G.bolts + D.d * 3, left: G.bolts + D.d * 3, t: 0, next: 7, g, rings, eye, cloudM, light, bolts: [], dark: 0, mult: gi === TRIB_GRADES.length - 1 ? 1.6 - CEILING[L.race] * (L.race === 2 && L.beast === 'dragon' ? 1.3 : 1) : 1, helper: false, at: pos.clone(), hp0: L.hp, luck };
   banner(G.name); toast(`The sky answers your breakthrough: ${G.name}, ${TRIB.total} bolts${D.why.length ? `, made fiercer by ${D.why.join(', ')}` : ''}. Endure them alone. No one may help you.${L.hp < maxHp(L) * .9 ? ' You are not at full health: this could kill you.' : ''}`);
   SFX.thunder(.5); }
 function boltMesh(from, to, col) { const pts = [], n = 14; for (let i = 0; i <= n; i++) { const k = i / n, j = i === 0 || i === n ? 0 : (1 - Math.abs(k - .5) * 2 + .4) * 2.4; pts.push(new THREE.Vector3(from.x + (to.x - from.x) * k + (Math.random() - .5) * j, from.y + (to.y - from.y) * k, from.z + (to.z - from.z) * k + (Math.random() - .5) * j)); }
@@ -3122,7 +3154,7 @@ function updateTribulation(dt) { const T = TRIB; if (!T) return; T.t += dt; cons
     T.light.intensity = 450; SFX.thunder(1); hurt = .5;
     // damage: a share of your health, softened by your foundation (level within the realm) and endurance, harder for the last bolts
     const base = maxHp(L) * T.G.dmg / (T.G.bolts + .8) * (last ? 1.8 : 1) * (.85 + Math.random() * .3) * T.mult * (1 - Math.min(.25, (skill('evasion') + (L.sk && L.sk.magic || 0)) / 400));
-    L.hp -= Math.round(base); if (L.hp <= 0) { L.hp = 0; T.end = .01; toast('The final light of the storm burns through you. You fail the tribulation.'); die(`the ${T.G.name}`); return; }
+    L.hp -= Math.round(base); if (L.hp <= 0 && !T.helper && (T.spared || (T.spared === undefined && (T.spared = Math.random() < T.luck.surv * (T.fled ? .85 : 1))))) { L.hp = 1; if (!T.mercyMsg) { T.mercyMsg = true; toast('Your body should have burned to ash, but heaven stays its hand. Hold on: you will not fall while you endure.'); } } if (L.hp <= 0) { L.hp = 0; T.end = .01; toast('The final light of the storm burns through you. You fail the tribulation.'); die(`the ${T.G.name}`); return; }
     if (k % 3 === 0 || last) toast(`${last ? 'The last bolt' : `Bolt ${k} of ${T.total}`} strikes you! (${Math.round(L.hp)}/${maxHp(L)} health)`); }
   if (T.left <= 0 && T.next <= -1.5) { T.end = .01; L.trial = Math.max(1, L.trial || 1); L.tempered = (L.tempered || 0) + 1; const before = L.level; breakthrough(true); if (L.level > before) { L.hp = maxHp(L); toast(`The clouds part and a pillar of light falls on you. Your body is tempered by the ${T.G.name}.`); } } }
 // CEILING: chance-like ceiling per people; for the last realm it makes the storm fiercer
@@ -3136,9 +3168,9 @@ function breakthrough(fromTrib) {
 }
 function sleep() {
   let hours = ((7 - L.hour) + 24) % 24; if (hours < 1) hours += 24;
-  L.age += hours / 24 * SEC_PER_DAY / SEC_PER_YEAR; L.hour = 7; L.day++; L.hp = maxHp(L); L.energy = 100; save();
+  advanceAge(hours / 24 * SEC_PER_DAY); L.hour = 7; L.day++; L.hp = maxHp(L); L.energy = 100; save();
   const f = $('fade'); f.style.opacity = 1; setTimeout(() => f.style.opacity = 0, 900);
-  toast(`You slept ${hours.toFixed(0)} hours. Day ${L.day}, age ${L.age.toFixed(1)}.`);
+  toast(`You slept ${hours.toFixed(0)} hours. It is ${dateStr()}, age ${L.age.toFixed(1)}.`);
   if (L.age >= lifespan(L)) die('old age');
 }
 function claws() { const el = $('claws'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
@@ -3171,7 +3203,7 @@ async function begin(life, restore) {
   show('loading'); $('loadMsg').textContent = 'Preparing your body…';
   await buildPlayerBody();
   phase = 'play'; player.visible = true;
-  if (restore && L.px !== undefined) { pos.set(L.px, L.py || 0, L.pz); yaw = L.yaw ?? Math.PI; restoreHome(); }
+  if (restore && L.px !== undefined) { pos.set(L.px, L.py || 0, L.pz); yaw = L.yaw ?? Math.PI; restoreHome(); offlineCatchUp(); }
   else { const F = familyHome(L); if (F) { L.home = F.id; curHome = F; L.inside = F.id; const R = F.room; pos.set(R.x - R.w / 2 + 1.7, 0, R.z - R.d / 2 + 2.8); yaw = Math.PI / 2; } const b = F ? null : birthSpot(L); if (b) { pos.copy(b); yaw = 0; } else if (!F) { pos.set(HOME.x + 1.5, .31, HOME.z + 1.5); yaw = 0; } }
   riding = false; setPose('stand'); hideScreens(); drawCottageSign(); placeHorse(); refreshNodes(); refreshForage(); if (pos.x > 350) syncWarren();
   ['hud', 'keys'].forEach(i => $(i).style.display = 'block');
@@ -3256,7 +3288,8 @@ function hud() {
    <div class="bl" style="margin-top:4px;color:var(--gold)"><span><b>Level ${L.level}</b> · ${REALMS[ri].name}</span><span>${L.xp}/${need} XP</span></div>${bar(L.xp / need, '#f1c86a')}
    <div class="bl"><span>Health</span><span>${Math.ceil(L.hp)}/${Math.round(maxHp(L))}</span></div>${bar(L.hp / maxHp(L), '#d8473a')}
    <div class="bl"><span>Energy</span><span>${Math.round(L.energy)}</span></div>${bar(L.energy / 100, '#4aa8e8')}
-   <div class="bl"><span>Day ${L.day}, ${fmtHour(L.hour)}</span><span>${L.coins} coins${L.sect ? ` · ${L.merit} merit` : ''}</span></div>
+   <div class="bl"><span>${dateStr(true)}, ${fmtHour(L.hour)}</span><span>${L.coins} coins${L.sect ? ` · ${L.merit} merit` : ''}</span></div>
+   <div class="bl" style="opacity:.85"><span>${CLIM ? SEASON_NAME[CLIM.cal.season] + ' · ' + CLIM.label : ''}</span><span>${CLIM ? Math.round(CLIM.temp) + '°C' : ''}</span></div>
    ${L.guild ? `<div class="bl"><span>${RANKS[L.guild.rank].name}-rank adventurer</span><span>${fp ? '1st' : '3rd'} person</span></div>` : ''}
 
    ${timeSpeed > 1 ? `<div class="bl" style="color:#ff9a7a"><span>Preview speed ×${timeSpeed}</span></div>` : ''}`;
@@ -3271,14 +3304,15 @@ function frame() {
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
   grassTime.value = t; if (lights.riverTex) lights.riverTex.offset.y = -t * .25;
   if (phase === 'play' && L) update(dt, t);
-  lighting(L ? L.hour : 17.2, t, dt);
+  lighting(L ? (CLIM ? solarHour(L.hour, CLIM.sun) : L.hour) : 17.2, t, dt);
   for (const n of npcs) if (phase !== 'play') animate(n.rig, n.st, t);
   if (phase !== 'play') { const a = t * .04; camera.position.set(Math.sin(a) * 30, 9, Math.cos(a) * 30 - 2); camera.lookAt(0, 2.5, 0); }
   renderer.render(scene, camera);
 }
 function update(dt, t) {
   const sdt = dt * timeSpeed; pollPad(dt);
-  L.age += sdt / SEC_PER_YEAR; L.hour += sdt * 24 / SEC_PER_DAY; if (L.hour >= 24) { L.hour -= 24; L.day++; }
+  advanceAge(sdt); L.hour += sdt * 24 / SEC_PER_DAY; if (L.hour >= 24) { L.hour -= 24; L.day++; }
+  climateTick(dt, sdt);
   L.energy = Math.max(0, L.energy - sdt * .05);
   if (L.age >= lifespan(L)) { die('old age'); return; }
   const R = RACES[L.race], H = heightOf(L), ri = realmIdx(L.level);
@@ -3435,7 +3469,7 @@ function lighting(hour, t, dt) {
   sun.position.copy(center).addScaledVector(sunDir, 120); sun.target.position.copy(center);
   moon.position.copy(center).addScaledVector(sunDir, -120);
   sun.intensity = 2.6 * day * brightness; sun.color.setRGB(1, .97, .92).lerp(tmpC.set(0xff9a5a), duskK).multiply(tint);
-  moon.intensity = .8 * (1 - day) * brightness; moon.color.set(0x9fb4ff).multiply(tint);
+  moon.intensity = .8 * (1 - day) * brightness * (CLIM ? (.45 + .55 * CLIM.moon) * (1 - .7 * CLIM.cloud) : 1); moon.color.set(0x9fb4ff).multiply(tint);
   hemi.intensity = (.35 + .4 * day) * brightness; hemi.color.set(0xcfe3ff).lerp(tmpC.set(0x2a3a70), 1 - day).multiply(tint);
   hemi.groundColor.set(0x5a6a3a).lerp(tmpC.set(0x101820), 1 - day);
   if (TRIB && TRIB.dark > 0) { const k = 1 - TRIB.dark * .8; sun.intensity *= k; moon.intensity *= k; hemi.intensity *= .35 + .65 * k; }
@@ -3445,8 +3479,9 @@ function lighting(hour, t, dt) {
   const fogC = new THREE.Color(0x0a1022).lerp(tmpC.set(0xa8c0d8), day).lerp(tmpC.set(0xe0a080), duskK * .5).multiply(tint);
   scene.fog.color.copy(fogC); scene.fog.density = 1.6 / SIGHT.far + (1 - day) * .004;
   if (TRIB && TRIB.dark > 0) { const k = TRIB.dark; renderer.toneMappingExposure *= 1 - .5 * k; scene.fog.color.lerp(tmpC.set(0x1a1c26), k * .85); scene.fog.density += .012 * k; }
+  if (CLIM) climateLight(day, duskK);
   moonDisc.position.copy(camera.position).addScaledVector(sunDir, -800); moonDisc.visible = sy < .1;
-  stars.material.opacity = Math.max(0, 1 - day * 1.6); stars.position.copy(camera.position);
+  stars.material.opacity = Math.max(0, 1 - day * 1.6) * (CLIM ? 1 - CLIM.cloud * .95 : 1); stars.position.copy(camera.position);
   // reflections/ambient from the sky, refreshed as the hour changes
   if (Math.abs(hour - envHour) > .5 || envRT === null) {
     envHour = hour; envSky.material.uniforms.sunPosition.value.copy(sunDir);
@@ -3554,7 +3589,7 @@ function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name ===
   if (!best) { bd = 1e9; for (const H of GHOMES) { if (H.V !== V) continue; const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
-window.__game = { maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { get CLIM() { return CLIM; }, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
@@ -3616,7 +3651,7 @@ window.__game = { maxHp, startTribulation, updateTribulation, get TRIB() { retur
 // Every sound is made live by the Web Audio API (synthesised, no recordings), so there is nothing to download or license.
 // Music: a calm generative tune on a plucked zither-like voice over a soft drone (pentatonic, like cultivation dramas). Ambience: wind, birds by day, crickets by night.
 const SFX = (() => {
-  let ac = null, master, mus, fx, amb, noiseBuf, windG, cricketT = 0, birdT = 2, noteT = 1, stepAcc = 0, last = null, droneOn = false;
+  let ac = null, master, mus, fx, amb, noiseBuf, windG, rainG, cricketT = 0, birdT = 2, noteT = 1, stepAcc = 0, last = null, droneOn = false;
   const vol = { music: +(localStorage.getItem('ninefold.vMusic') ?? .5), fx: +(localStorage.getItem('ninefold.vFx') ?? .8) };
   function init() { if (ac) { if (ac.state !== 'running') ac.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = new AC();
@@ -3626,7 +3661,8 @@ const SFX = (() => {
     // a soft echo for the music
     const dl = ac.createDelay(1), fb = ac.createGain(); dl.delayTime.value = .42; fb.gain.value = .32; mus.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(master); mus.echo = dl;
     // wind bed
-    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; windG = ac.createGain(); windG.gain.value = .05; n.connect(lp); lp.connect(windG); windG.connect(amb); n.start(); }
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; windG = ac.createGain(); windG.gain.value = .05; n.connect(lp); lp.connect(windG); windG.connect(amb); n.start();
+    const rn = ac.createBufferSource(); rn.buffer = noiseBuf; rn.loop = true; rn.playbackRate.value = .9; const rf = ac.createBiquadFilter(); rf.type = 'bandpass'; rf.frequency.value = 2600; rf.Q.value = .4; rainG = ac.createGain(); rainG.gain.value = 0; rn.connect(rf); rf.connect(rainG); rainG.connect(amb); rn.start(); }
   ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, init, { capture: true, passive: true }));
   const now = () => ac.currentTime;
   function env(g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
@@ -3643,7 +3679,7 @@ const SFX = (() => {
     if (pi >= phrase.length) { let k = 3 + Math.floor(Math.random() * 4); phrase = Array.from({ length: 4 + Math.floor(Math.random() * 4) }, () => { k = Math.max(0, Math.min(SCALE.length - 1, k + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)])); return SCALE[k]; }); pi = 0; noteT = 2.5 + Math.random() * 3; return; }
     pluck(phrase[pi++], now()); noteT = [.45, .45, .9, .3][Math.floor(Math.random() * 4)]; }
   function ambience(dt) { const inside = Math.abs(pos.x) > 350, night = L && (L.hour < 5.5 || L.hour > 20.5);
-    windG.gain.setTargetAtTime(inside ? .008 : .05, now(), .5);
+    const wf = CLIM ? CLIM.wind : 1, rf = CLIM ? CLIM.rain : 0; windG.gain.setTargetAtTime((inside ? .008 : .05) * (.6 + wf * .7), now(), .5); if (rainG) rainG.gain.setTargetAtTime(rf * (inside ? .05 : .22), now(), .8);
     if (inside) return;
     if (!night) { birdT -= dt; if (birdT <= 0) { birdT = 1.5 + Math.random() * 5; const t = now(), f = 2200 + Math.random() * 1800, n = 2 + Math.floor(Math.random() * 4);
         for (let i = 0; i < n; i++) tone('sine', f * (1 + Math.random() * .2), f * (1.25 + Math.random() * .3), .09, .03, amb, t + i * .13); } }
@@ -3783,6 +3819,151 @@ transformed.z += (sgust * .6 + sfl * .7) * swh * ${amp.toFixed(4)};`); };
 }
 for (const m of SWAY_MATS) addSway(m.mat, m.amp, m.stiff, m.fl);
 
+// ================= TIME, CALENDAR, SEASONS AND WEATHER =================
+// One master clock: 24 real minutes = one game day. Aging runs in three speeds (Samba's rule):
+// age 3-5: 1 real minute = 1 year; 5-20: 10 real minutes = 1 year; from 20: one year per 365 game days, online or offline.
+var CLIM = null;
+function advanceAge(sec) {
+  while (sec > 0 && L) {
+    const a = L.age;
+    if (a < 5) { const need = (5 - a) * 60; if (sec >= need) { L.age = 5; sec -= need; } else { L.age += sec / 60; sec = 0; } }
+    else if (a < ADULT_AGE) { const need = (ADULT_AGE - a) * SEC_PER_YEAR; if (sec >= need) { L.age = ADULT_AGE; sec -= need; } else { L.age += sec / SEC_PER_YEAR; sec = 0; } }
+    else { L.age += sec / (365 * SEC_PER_DAY); sec = 0; }
+  }
+}
+function dateStr(short) { const c = calendar(L.day); return short ? `${c.date} ${c.monthName.slice(0, 3)}, Y${c.year}` : `${c.date} ${c.monthName}, Year ${c.year}`; }
+const fmtSpan = s => s < 3600 ? `${Math.max(1, Math.round(s / 60))} minutes` : s < 86400 * 2 ? `${(s / 3600).toFixed(1)} hours` : `${Math.round(s / 86400)} days`;
+var SEASU; // made on first use: materials can compile before this line runs
+function seasU() { return SEASU || (SEASU = { turn: { value: 0 }, bare: { value: 0 }, dry: { value: 0 }, snow: { value: 0 }, hot: { value: new THREE.Vector3(TERRITORY.demon.x, TERRITORY.demon.z, TERRITORY.demon.r) } }); }
+// season looks are injected into existing materials: leaves turn and fall, grass dries, snow settles on upward faces
+function seasonize(mat, mode) {
+  if (!mat || mat.userData.seas) return; mat.userData.seas = mode;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
+  mat.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r);
+    const SU = seasU(); for (const k in SU) sh.uniforms['uS' + k] = SU[k];
+    sh.vertexShader = 'varying vec3 vSW; varying vec3 vSN;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+#ifdef USE_INSTANCING
+vSW = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz; vSN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+#else
+vSW = (modelMatrix * vec4(transformed, 1.)).xyz; vSN = normalize(mat3(modelMatrix) * objectNormal);
+#endif`);
+    const body = {
+      leaf: `float sh_ = fract(sin(dot(floor(vSW * 2.3), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+if (sh_ < uSbare) discard;
+vec3 autumn = sh_ < .35 ? vec3(.78, .2, .07) : sh_ < .7 ? vec3(.9, .5, .1) : vec3(.86, .72, .2);
+float lum_ = dot(diffuseColor.rgb, vec3(.3, .55, .15));
+diffuseColor.rgb = mix(diffuseColor.rgb, autumn * (.55 + lum_ * 1.1), uSturn * smoothstep(.0, .25, uSturn + sh_ * .3 - .1));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .95, 1.), uSsnow * .55 * max(vSN.y, .3));`,
+      grass: `float lum_ = dot(diffuseColor.rgb, vec3(.3, .55, .15));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .66, .38) * (.45 + lum_ * 1.2), uSdry);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .93, .98), uSsnow * .85);`,
+      flower: `if (uSbare > .45 || uSsnow > .3) discard;`,
+      ground: `float hot_ = 1. - smoothstep(uShot.z * .75, uShot.z * 1.05, distance(vSW.xz, uShot.xy));
+float lum_ = dot(diffuseColor.rgb, vec3(.3, .55, .15));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .55, .34) * (.5 + lum_ * 1.3), uSdry * .5 * (1. - hot_));
+float sn_ = uSsnow * smoothstep(.55, .85, vSN.y) * (1. - hot_) * (.85 + .15 * sin(vSW.x * 1.7) * sin(vSW.z * 1.3));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.9, .93, .98), clamp(sn_ * 1.1, 0., 1.));`,
+      top: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .94, .99), uSsnow * .8 * smoothstep(.2, .7, vSN.y));`,
+    }[mode];
+    sh.fragmentShader = 'varying vec3 vSW; varying vec3 vSN;\n' + Object.keys(SU).map(k => `uniform ${k === 'hot' ? 'vec3' : 'float'} uS${k};`).join('\n') + '\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + body); };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '_seas_' + mode; mat.needsUpdate = true;
+}
+{ // which materials get which season look
+  for (const m of SWAY_MATS) seasonize(m.mat, m.mat.map && LEAF_MAT && m.mat.map === LEAF_MAT.map ? 'leaf' : 'top');
+  const g = scene.getObjectByName('ground'); if (g) seasonize(g.material, 'ground');
+}
+// rain streaks and snowflakes in a box that travels with the camera
+const PRECIP = (() => {
+  const NR = isTouch ? 700 : 1400, NS = isTouch ? 900 : 1800, B = 36, H = 22;
+  const rp = new Float32Array(NR * 6), rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+  const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb8c8dc, transparent: true, opacity: 0, depthWrite: false }));
+  const sp = new Float32Array(NS * 3), sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  const snow = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: .09, transparent: true, opacity: 0, depthWrite: false }));
+  rain.frustumCulled = snow.frustumCulled = false; rain.visible = snow.visible = false; scene.add(rain, snow);
+  const R = [], S = []; for (let i = 0; i < NR; i++) R.push([Math.random() * B - B / 2, Math.random() * H, Math.random() * B - B / 2]);
+  for (let i = 0; i < NS; i++) S.push([Math.random() * B - B / 2, Math.random() * H, Math.random() * B - B / 2, Math.random() * 6.28]);
+  const wrap = v => ((v + B / 2) % B + B) % B - B / 2;
+  return { tick(dt, rainK, snowK, wind, t) { const c = camera.position, base = c.y - 6;
+    rain.visible = rainK > .02; snow.visible = snowK > .02;
+    if (rain.visible) { const n = Math.floor(NR * Math.min(1, .25 + rainK)), wx = wind * 2.2; rain.material.opacity = .35 + .4 * rainK; rg.setDrawRange(0, n * 2);
+      for (let i = 0; i < n; i++) { const d = R[i]; d[1] -= 14 * dt; d[0] += wx * dt; if (d[1] < 0) { d[1] += H; d[0] = Math.random() * B - B / 2; d[2] = Math.random() * B - B / 2; }
+        const x = c.x + wrap(d[0] - c.x % B), z = c.z + wrap(d[2] - c.z % B), y = base + d[1]; rp.set([x, y, z, x - wx * .06, y + .8, z], i * 6); }
+      rg.attributes.position.needsUpdate = true; }
+    if (snow.visible) { const n = Math.floor(NS * Math.min(1, .2 + snowK)); snow.material.opacity = .6 + .4 * snowK; snow.material.size = .07 + .05 * snowK; sg.setDrawRange(0, n);
+      for (let i = 0; i < n; i++) { const d = S[i]; d[1] -= (.9 + .5 * snowK) * dt; d[0] += (wind * 1.4 + Math.sin(t * .9 + d[3]) * .4) * dt; d[2] += Math.cos(t * .7 + d[3]) * .3 * dt; if (d[1] < 0) d[1] += H;
+        sp.set([c.x + wrap(d[0] - c.x % B), base + d[1], c.z + wrap(d[2] - c.z % B)], i * 3); }
+      sg.attributes.position.needsUpdate = true; } } };
+})();
+function climateTick(dt, sdt) {
+  if (!L) return; if (L.snow === undefined) L.snow = 0;
+  const cal = calendar(L.day), sun = sunInfo(cal.doy), look = seasonLook(cal.doy), outdoors = Math.abs(pos.x) <= 350;
+  const demon = inLand('demon', pos.x, pos.z), steppe = inLand('beast', pos.x, pos.z);
+  let kind = weatherAt(L.day * 2 + (L.hour >= 12 ? 1 : 0)); if (CLIM && CLIM.force) kind = CLIM.force; if (demon) kind = kind === 'clear' || kind === 'heatwave' ? kind : 'ash';
+  const W = WEATHER[kind], night = L.hour < sun.rise || L.hour > sun.set;
+  const temp = baseTemp(cal.doy) + diurnal(L.hour) * (W.swing ?? 1) * 5.5 + (W.dT || 0) + (demon ? 10 : steppe ? 2 : 0);
+  let rain = W.rain || 0, snow = W.snow || 0, label = W.name;
+  if (rain && temp < 1) { snow = Math.max(snow, rain * .8); rain = 0; label = 'Snow'; } else if (snow && temp > 3) { rain = Math.max(rain, snow * .6); snow = 0; label = 'Sleet'; }
+  if (steppe && rain) { rain *= .6; }
+  if (!CLIM) CLIM = { cloud: W.cloud || 0, rain, snow, fog: W.fog || 0, storm: W.storm || 0, wind: W.wind || .6, flash: 0, warnT: 0 };
+  const k = CLIM.snap ? 1 : 1 - Math.exp(-dt / 20); CLIM.snap = false;
+  CLIM.cloud += ((W.cloud || 0) - CLIM.cloud) * k; CLIM.rain += (rain - CLIM.rain) * k; CLIM.snow += (snow - CLIM.snow) * k;
+  CLIM.fog += ((W.fog || 0) - CLIM.fog) * k; CLIM.storm += ((W.storm || 0) - CLIM.storm) * k; CLIM.wind += ((W.wind || .6) - CLIM.wind) * k;
+  Object.assign(CLIM, { cal, sun, look, kind, temp, moon: moonLight(L.day), migrantsAway: cal.doy < 75 || cal.doy > 275,
+    label: label + (night && CLIM.cloud < .6 ? ' · ' + moonName(L.day) : '') });
+  // snow cover builds while it snows and melts above freezing (warmer = faster, rain melts it quickest)
+  if (CLIM.snow > .15 && temp < 1.5) L.snow = Math.min(1, L.snow + CLIM.snow * sdt / 500);
+  else if (temp > 1) L.snow = Math.max(0, L.snow - (temp - 1) * (1 + CLIM.rain * 3) * sdt / 6000);
+  { const SU = seasU(); SU.turn.value = look.turn; SU.bare.value = look.bare; SU.dry.value = look.dry; SU.snow.value = L.snow; }
+  PRECIP.tick(dt, outdoors ? CLIM.rain : 0, outdoors ? CLIM.snow : 0, CLIM.wind, performance.now() / 1000);
+  // lightning: a flash, then thunder arriving later the farther away the strike was (sound travels ~340 m/s)
+  CLIM.flash = Math.max(0, CLIM.flash - dt * 5);
+  if (CLIM.storm > .5 && Math.random() < dt * .12 * CLIM.storm) { CLIM.flash = 1; const dist = 200 + Math.random() * 1600; if (SFX.thunder) setTimeout(() => SFX.thunder(Math.max(.15, 1 - dist / 2000) * (outdoors ? 1 : .4)), dist / 340 * 1000); }
+  // the body feels the weather: deep cold and fierce heat drain energy outdoors (species resistances help)
+  CLIM.warnT -= dt;
+  if (outdoors && phase === 'play') {
+    if (temp < 2) { L.energy = Math.max(0, L.energy - (2 - temp) * .006 * (1 - resist('cold')) * dt); if (temp < -2 && CLIM.warnT <= 0) { CLIM.warnT = 120; toast(`It is ${Math.round(temp)}°C. The cold drains your strength. Go indoors or eat to stay warm.`); } }
+    else if (temp > 30) { L.energy = Math.max(0, L.energy - (temp - 30) * .008 * (1 - resist('fire') * .5) * dt); if (CLIM.warnT <= 0) { CLIM.warnT = 120; toast(`It is ${Math.round(temp)}°C. The heat tires you quickly. Find shade or water.`); } }
+  }
+  if (L.age >= ADULT_AGE && !L.seen20 && phase === 'play' && !$('age20')) showAge20();
+}
+function climateLight(day, duskK) {
+  const c = CLIM.cloud, f = CLIM.fog;
+  sun.intensity *= 1 - .82 * c; hemi.intensity *= 1 - .2 * c + CLIM.flash * 4;
+  hemi.color.lerp(tmpC.set(0xb8c0c8), c * .6 * day);
+  renderer.toneMappingExposure *= 1 - .28 * c;
+  skyU.turbidity.value = 2 + 14 * c; skyU.rayleigh.value = 1.2 + 1.5 * c;
+  scene.fog.color.lerp(tmpC.set(0x8c949c).multiplyScalar(.25 + .75 * day), c * .55).lerp(tmpC.set(0xdde4ff), CLIM.flash * .6);
+  scene.fog.density += f * .045 + CLIM.rain * .01 + CLIM.snow * .016 + CLIM.storm * .006;
+  // under a heavy sky you see the cloud deck, not blue: the sky dome gives way to the fog's grey
+  const hide = Math.max((c - .55) / .35, (f - .3) / .4); if (hide > 0 && sky.visible) { if (hide >= .5) { sky.visible = false; scene.background = CLIM_BG.copy(scene.fog.color); } else renderer.toneMappingExposure *= 1 - .15 * hide; }
+}
+const CLIM_BG = new THREE.Color();
+function offlineCatchUp() {
+  if (!L || !L.savedAt) return; // the world clock runs offline for everyone; your own age only from 20
+  const el = (Date.now() - L.savedAt) / 1000; if (el < 60) return; const grows = L.age >= ADULT_AGE;
+  L.hour += el / SEC_PER_DAY * 24; const add = Math.floor(L.hour / 24); L.hour -= add * 24; L.day += add; if (grows) advanceAge(el);
+  const doy = calendar(L.day).doy; L.snow = baseTemp(doy) < 3 && seasonLook(doy).bare > .5 ? .6 : 0; CLIM = null;
+  setTimeout(() => toast(`While you were away, ${fmtSpan(el * 60)} of world time passed. It is now ${dateStr()}${grows ? `, and you are ${L.age.toFixed(1)}` : '. You are still young, so you did not age'}.`), 1800);
+}
+function showAge20() {
+  const d = document.createElement('div'); d.id = 'age20'; d.className = 'screen show'; d.style.zIndex = 40;
+  d.innerHTML = `<div class="card" style="width:min(620px,100%);max-height:86vh;display:flex;flex-direction:column">
+  <h1 style="font-size:28px;text-align:center;margin:0 0 6px">You are twenty</h1><div class="sub" style="text-align:center">Read this once. It will not appear again.</div>
+  <div id="a20s" style="overflow:auto;margin:12px 0;padding-right:6px;line-height:1.5;flex:1">
+  <p>Until now your years passed only while you played: a minute for each year of early childhood, then ten minutes for each year of youth.</p>
+  <p><b>From today, you live inside the world's own time.</b> The Azure Cradle keeps turning when you are away. 24 minutes of real life is one full day and night here, and your character grows one day older with every one of them, whether you are playing or not.</p>
+  <p>A year has 365 days, with the twelve months you know, January to December. Spring begins on 20 March, summer on 21 June, autumn on 22 September and winter on 21 December. Days grow long in summer and short in winter, and the moon waxes and wanes every 29 and a half days.</p>
+  <p>The weather follows the seasons: spring showers, summer thunderstorms, autumn fog and falling leaves, winter snow that settles and melts. Deep cold and fierce heat sap your strength when you stay outside.</p>
+  <p>When you return after time away, the world will tell you how long has passed. Villagers will have trained, travelled and grown older too.</p>
+  <p>Your life is long, but it is not endless. Spend it well.</p></div>
+  <button id="a20ok" class="on" disabled style="width:100%;opacity:.5">Scroll to the end to continue</button></div>`;
+  document.body.appendChild(d);
+  const s = d.querySelector('#a20s'), b = d.querySelector('#a20ok');
+  const chk = () => { if (s.scrollTop + s.clientHeight >= s.scrollHeight - 6) { b.disabled = false; b.style.opacity = 1; b.textContent = 'I understand'; } };
+  s.addEventListener('scroll', chk); setTimeout(chk, 300);
+  b.onclick = () => { if (b.disabled) return; L.seen20 = true; save(true); d.remove(); };
+}
+
 const NATURE = { fruitTrees: [], vines: 0 };
 {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color(), UPV = new THREE.Vector3(0, 1, 0);
@@ -3800,10 +3981,10 @@ const NATURE = { fruitTrees: [], vines: 0 };
   const tuftG = mergeGeometries([...[0, 1, 2, 3, 4, 5, 6].map(k => blade.clone().scale(1, .6 + (k % 3) * .25, 1).rotateY(k * .9).translate(Math.cos(k * 2) * .06, 0, Math.sin(k * 2) * .06))]);
   { const nn = tuftG.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, 0, 1, 0); }
   const grassM = std({ color: 0xffffff, roughness: .95, side: THREE.DoubleSide, vertexColors: true });
-  const nearCut = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (length(vViewPosition) < 2.7) discard;'); }; }; nearCut(grassM); addSway(grassM, .22, 0, 1.4);
+  const nearCut = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (length(vViewPosition) < 2.7) discard;'); }; }; nearCut(grassM); addSway(grassM, .22, 0, 1.4); seasonize(grassM, 'grass');
   
   const flowerG = (() => { const st = new THREE.CylinderGeometry(.008, .012, .5, 4); st.translate(0, .25, 0); st.setAttribute('color', new THREE.Float32BufferAttribute(Array(st.attributes.position.count * 3).fill(0).map((_, i) => [.25, .42, .18][i % 3] / .9), 3)); const hd = new THREE.IcosahedronGeometry(.055, 0); hd.scale(1, .5, 1); hd.translate(0, .52, 0); hd.setAttribute('color', new THREE.Float32BufferAttribute(Array(hd.attributes.position.count * 3).fill(1.15), 3)); const p = []; for (let k = 0; k < 5; k++) { const pe = new THREE.CircleGeometry(.045, 5); pe.rotateX(-Math.PI / 2 + .35); pe.translate(0, .51, .05); pe.rotateY(k * 1.2566); pe.setAttribute('color', new THREE.Float32BufferAttribute(Array(pe.attributes.position.count * 3).fill(1), 3)); p.push(pe); } return mergeGeometries([st.toNonIndexed(), hd.toNonIndexed(), ...p.map(g => g.toNonIndexed())]); })();
-  const flowerM = std({ color: 0xffffff, roughness: .7, side: THREE.DoubleSide, vertexColors: true }); nearCut(flowerM); addSway(flowerM, .35, 0, 1.2);
+  const flowerM = std({ color: 0xffffff, roughness: .7, side: THREE.DoubleSide, vertexColors: true }); nearCut(flowerM); addSway(flowerM, .35, 0, 1.2); seasonize(flowerM, 'flower');
   const GN = isTouch ? 6500 : 11000, FN = isTouch ? 700 : 1200, CELL = .8, RAD = isTouch ? 30 : 40;
   const gIM = new THREE.InstancedMesh(tuftG, grassM, GN), fIM = new THREE.InstancedMesh(flowerG, flowerM, FN); gIM.receiveShadow = true; gIM.frustumCulled = fIM.frustumCulled = false; scene.add(gIM, fIM);
   const FLOWER_COLS = [0xf4e05a, 0xffffff, 0xe06080, 0x9a7ae8, 0x5aa8f0, 0xf09a3a, 0xf4b0d0];
@@ -3876,7 +4057,7 @@ const NATURE = { fruitTrees: [], vines: 0 };
   function fruitStage(ft) { const d = ((L ? L.day + (L.hour || 0) / 24 : 0) + ft.off) % 6; return d < 2 ? 0 : d < 3.5 ? 1 : 2; }
   function setFruit(ft) { const st = fruitStage(ft), picked = L && L.nodes[ft.id] === L.day, d = ((L ? L.day + (L.hour || 0) / 24 : 0) + ft.off) % 6, drop = st === 2 ? Math.max(0, (d - 4.5) / 1.5) : 0, n = ft.hangs.length;
     q.setFromEuler(e.set(0, ft.rot, 0)); const base = new THREE.Matrix4().compose(v.set(ft.x, ft.y, ft.z), q, s.setScalar(ft.k));
-    for (let j = 0; j < n; j++) { const h = ft.hangs[j], keep = !(picked && j % 2 === 0) && !(drop > 0 && hash(j, ft.i) < drop); const sz = st === 0 ? .07 : st === 1 ? ft.F.r * .55 : ft.F.r;
+    for (let j = 0; j < n; j++) { const h = ft.hangs[j], keep = !(picked && j % 2 === 0) && !(drop > 0 && hash(j, ft.i) < drop) && !(CLIM && CLIM.look.bare > .3); const sz = st === 0 ? .07 : st === 1 ? ft.F.r * .55 : ft.F.r;
       m4.compose(v.copy(h), q.identity(), s.setScalar(keep ? sz / ft.k : 0)); m4.premultiply(base); ft.fruit.setMatrixAt(ft.i * n + j, m4); ft.fruit.setColorAt(ft.i * n + j, col.setHex(st === 0 ? ft.F.bloom : st === 1 ? ft.F.green : ft.F.col)); }
     for (let j = 0; j < 6; j++) { const a = j * 1.7 + ft.i, rr = .6 + (j % 3) * .7, x = ft.x + Math.cos(a) * rr, z = ft.z + Math.sin(a) * rr, on = st === 2 && hash(j + 3, ft.i) < drop + .15;
       m4.compose(v.set(x, groundY(x, z) + ft.F.r * .8, z), q.identity(), s.setScalar(on ? ft.F.r : 0)); ft.fallen.setMatrixAt(ft.i * 6 + j, m4); ft.fallen.setColorAt(ft.i * 6 + j, col.setHex(ft.F.col).offsetHSL(0, -.2, -.12)); }
@@ -3890,7 +4071,7 @@ const NATURE = { fruitTrees: [], vines: 0 };
   const drift = new THREE.Points(pg, new THREE.PointsMaterial({ map: leafDot, color: 0xb8a040, size: .16, transparent: true, alphaTest: .3, depthWrite: false })); drift.frustumCulled = false; scene.add(drift);
   for (let i = 0; i < PN; i++) pp[i * 3 + 1] = -999;
   NATURE.tick = (dt, t) => {
-    const g = .45 + .35 * Math.sin(t * .11) + .25 * Math.sin(t * .37 + 1) + .15 * Math.sin(t * 1.3); WIND.gust.value = Math.max(.05, g); WIND.t.value = t;
+    const g = .45 + .35 * Math.sin(t * .11) + .25 * Math.sin(t * .37 + 1) + .15 * Math.sin(t * 1.3); WIND.gust.value = Math.max(.05, g) * (CLIM ? CLIM.wind : 1); WIND.t.value = t;
     const inside = Math.abs(pos.x) > 350; gIM.visible = fIM.visible = drift.visible = !inside; if (inside) return;
     if (Math.hypot(pos.x - gx, pos.z - gz) > 7) NATURE.placeGrass();
     NATURE.fruitT -= dt; if (NATURE.fruitT <= 0) { NATURE.fruitT = 4; for (const ft of NATURE.fruitTrees) if (Math.hypot(ft.x - pos.x, ft.z - pos.z) < 160) setFruit(ft); }
