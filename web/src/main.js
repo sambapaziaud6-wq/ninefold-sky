@@ -355,28 +355,28 @@ function riverShape(x, z, h) { const d = riverDist(x, z); if (d > 16) return h; 
 const KINGDOMS = {
   varendell: { name: 'Kingdom of Varendell', ruler: 'King Aldous of Varenhold', law: ['Killing, assault and theft are crimes. The guards need a witness to arrest you, must tell you the charge, and you may stand trial.', 'Children under 12 cannot be charged with a crime; their family answers for them.', 'Anyone may travel the king\'s roads by day or night.', 'Nobles may carry swords in town. Commoners keep blades sheathed.'] },
   silverleaf: { name: 'the Silverleaf Concord', ruler: 'the Elder Council of Silverbough', law: ['Felling a living tree inside elven land is a crime.', 'Outsiders are welcome only between dawn and dusk.', 'Killing and theft are judged by the Elder Council.', 'Elves come of age at 12 for the lantern rule, but count as adults only at 100.'] },
-  ashmane: { name: 'the Ashmane clans', ruler: 'Aurelion, the Dragon King', law: ['Strength is respected: outsiders must be level 10 or stronger to enter a clan camp.', 'A duel agreed by both fighters is not a crime.', 'Theft is punished by exile from every clan camp.', 'Children run free from age 8.'] },
+  ashmane: { name: 'the Ashmane clans', ruler: 'Aurelion, the Dragon King', law: ['Strength is respected: outsiders must be level 10 or stronger to enter a clan camp.', 'A duel agreed by both fighters is not a crime.', 'Theft is punished by exile from every clan camp.', 'Children run free from age 5.'] },
   accord: { name: 'the Free City of Accord', ruler: 'the Council of Five Peoples', law: ['Every people is equal here: human, elf, beastkin, dwarf and spiritborn. Insulting another people is a fineable offence.', 'Each people holds one seat on the Council; the Speaker changes every year.', 'Killing, assault and theft are crimes, judged by a court with one judge from each people.', 'Beastkin may take beast form in the city, but not inside the market hall.'] },
-  cloudstep: { name: 'the Cloudstep Order', ruler: 'the Abbot of Cloudstep', law: ['The hermitage belongs to no king; it shelters anyone who comes in peace.', 'No blood may be spilled on the terraces.', 'Spiritborn novices stay on the terraces until they are 10.', 'Theft from a hermit is answered by banishment from every shrine.'] },
+  cloudstep: { name: 'the Cloudstep Order', ruler: 'the Abbot of Cloudstep', law: ['The hermitage belongs to no king; it shelters anyone who comes in peace.', 'No blood may be spilled on the terraces.', 'Spiritborn novices stay on the terraces until they are 5.', 'Theft from a hermit is answered by banishment from every shrine.'] },
   ironhold: { name: 'Ironhold Deeps', ruler: 'Forge-lord Thrain of Deepforge', law: ['Outsiders pay a 5-coin gate toll the first time they enter.', 'Fire magic is forbidden inside the halls.', 'Breaking a contract is a crime, as bad as theft.', 'Young dwarves may not leave the hold before 15: the tunnels are dangerous.'] },
 };
 const VILLAGES = [
-  { id: 'lanternleaf', name: 'Lanternleaf', kingdom: 'silverleaf', race: 1, x: -45, z: -235, r: 40, size: 'village', minAge: 12, guardName: 'Sentinel Faelan',
-    rules: ['Children of Lanternleaf stay inside the lantern ring until they are 12.', 'Outsiders may visit only by day (6:00 to 19:30).', 'Do not climb the giant trees without an elf to guide you.'],
+  { id: 'lanternleaf', name: 'Lanternleaf', kingdom: 'silverleaf', race: 1, x: -45, z: -235, r: 40, size: 'village', minAge: 5, guardName: 'Sentinel Faelan',
+    rules: ['Children of Lanternleaf stay inside the lantern ring until they are 5.', 'Outsiders may visit only by day (6:00 to 19:30).', 'Do not climb the giant trees without an elf to guide you.'],
     entry: () => (L.hour < 6 || L.hour > 19.5) ? 'The lanterns are lit. Outsiders wait until dawn.' : null, welcome: 'Walk softly, stranger. Read the rules at the lantern gate.',
     greet: 'Welcome under the old trees.', chiefLine: 'You were born under these lanterns. Stay inside them until your twelfth year.', guardLine: 'You may walk here by daylight. Mind the rules at the gate.',
     lore: 'We came from Silverbough, far to the south, four hundred years ago. Few elves are born, and each birth is a festival. That is why we guard our children so closely.' },
-  { id: 'ashmane', name: 'Ashmane Camp', kingdom: 'ashmane', race: 2, x: 215, z: -215, r: 34, size: 'camp', minAge: 8, guardName: 'Kesh',
-    rules: ['Clan children stay inside the palisade until they are 8.', 'Outsiders must be level 10 to enter.', 'Speak to the Chieftain before you trade.'],
+  { id: 'ashmane', name: 'Ashmane Camp', kingdom: 'ashmane', race: 2, x: 215, z: -215, r: 34, size: 'camp', minAge: 5, guardName: 'Kesh',
+    rules: ['Clan children stay inside the palisade until they are 5.', 'Outsiders must be level 10 to enter.', 'Speak to the Chieftain before you trade.'],
     entry: () => L.level < 10 ? `You are too weak to walk among us (level ${L.level}). Come back at level 10.` : null, welcome: 'You are strong enough. Enter, and respect the Chieftain.',
     greet: 'You smell of the road.', chiefLine: 'You were born a cub of this clan. Grow strong inside the palisade first.', guardLine: 'Strength earned you the gate. Do not waste it.',
     lore: 'The Ashmane are a war-clan of the plains. We follow the herds, fight the steppe wolves and answer to no king.' },
-  { id: 'deepforge', name: 'Deepforge', kingdom: 'ironhold', race: 3, x: -210, z: -60, r: 30, size: 'kingdom hold', minAge: 15, guardName: 'Gunna',
-    rules: ['Outsiders pay a 5-coin toll at the gate the first time.', 'Young dwarves stay in the hold until they are 15.', 'No fire magic near the forge.'],
+  { id: 'deepforge', name: 'Deepforge', kingdom: 'ironhold', race: 3, x: -210, z: -60, r: 30, size: 'kingdom hold', minAge: 5, guardName: 'Gunna',
+    rules: ['Outsiders pay a 5-coin toll at the gate the first time.', 'Young dwarves stay in the hold until they are 5.', 'No fire magic near the forge.'],
     entry: () => { if (L.liked.toll_deepforge) return null; if (L.coins < 5) return 'The toll is 5 coins. Come back when you have it.'; L.coins -= 5; L.liked.toll_deepforge = 1; toast('You pay the 5-coin gate toll.'); return null; }, welcome: 'Toll paid. Welcome to Deepforge, capital of the Ironhold Deeps.',
     greet: 'Hmph. A surface-dweller.', chiefLine: 'You were born under the mountain. The tunnels wait until you are fifteen.', guardLine: 'Mind your feet and your manners.',
     lore: 'Ironhold Deeps is the only dwarf kingdom. Deepforge is its capital and its heart. Most of our people live below; what you see is only the front door.' },
-  { id: 'brookhollow', name: 'Brookhollow', kingdom: 'varendell', race: 0, x: 48, z: -98, r: 24, size: 'hamlet', minAge: 0, guardName: 'Reeve Hanna',
+  { id: 'brookhollow', name: 'Brookhollow', kingdom: 'varendell', race: 0, x: 48, z: -98, r: 24, size: 'hamlet', minAge: 5, guardName: 'Reeve Hanna',
     rules: ['Open to all travellers.', 'Keep gates shut so the sheep do not wander.', 'Help with the harvest and you eat at the reeve\'s table.'],
     entry: () => null, welcome: 'Welcome to Brookhollow. Mind the sheep.',
     greet: 'A traveller! Come in, come in.', chiefLine: 'Born here and raised on our bread. Off you go and see the world when you want.', guardLine: 'All are welcome here.',
@@ -384,7 +384,7 @@ const VILLAGES = [
 ];
 // the wider world: more human villages close to Willowmere, the royal capital far down the king's road,
 // the elven capital deep in the old forest, and the Spiritborn hermitage on the eastern heights
-{ const V_ = o => VILLAGES.push(Object.assign({ entry: () => null, minAge: 0, greet: 'Welcome, traveller.', guardLine: 'Keep the peace and you are welcome.' }, o));
+{ const V_ = o => VILLAGES.push(Object.assign({ entry: () => null, minAge: 5, greet: 'Welcome, traveller.', guardLine: 'Keep the peace and you are welcome.' }, o));
   V_({ id: 'redbarrow', name: 'Redbarrow', kingdom: 'varendell', race: 0, x: -120, z: -150, r: 30, size: 'village', guardName: 'Sergeant Wulf',
     rules: ['Open to all travellers.', 'The Red Hart inn shuts its door at midnight.', 'No hunting in the reeve\'s woods without leave.'], welcome: 'Welcome to Redbarrow. The Red Hart serves till midnight.',
     chiefLine: 'Born in Redbarrow and raised on its bread. Go and see the world whenever you like.', lore: 'Redbarrow stands on old mounds of red earth. We fell timber for Deepforge and trade grain with Willowmere.' });
@@ -407,17 +407,17 @@ const VILLAGES = [
     entry: () => (L.hour >= 22 || L.hour < 5) ? 'The gates of Varenhold are shut for the night. Come back at dawn.' : null, welcome: 'Welcome to Varenhold, seat of King Aldous.',
     greet: 'You stand in the king\'s city.', chiefLine: 'You were born within the king\'s walls. The city is yours to grow up in.', guardLine: 'Keep your blade sheathed inside the walls.',
     lore: 'Varenhold is the royal capital of Varendell: thousands of people, the king\'s keep, the great market and the Royal Academy. Every village of the kingdom sends its taxes here.' });
-  V_({ id: 'silverbough', name: 'Silverbough', kingdom: 'silverleaf', race: 1, x: -190, z: -560, r: 65, size: 'elven capital', minAge: 12, guardName: 'Warden Aelindra',
-    rules: ['Outsiders may enter only by day, and only once they reach level 8.', 'Elf children stay inside the moon-lanterns until they are 12.', 'Never break a branch of the Moon Tree.'],
+  V_({ id: 'silverbough', name: 'Silverbough', kingdom: 'silverleaf', race: 1, x: -190, z: -560, r: 65, size: 'elven capital', minAge: 5, guardName: 'Warden Aelindra',
+    rules: ['Outsiders may enter only by day, and only once they reach level 8.', 'Elf children stay inside the moon-lanterns until they are 5.', 'Never break a branch of the Moon Tree.'],
     entry: () => (L.hour < 6 || L.hour > 19.5) ? 'Silverbough sleeps. Outsiders wait for the dawn.' : L.level < 8 ? `The wardens let only proven travellers in (level 8). You are level ${L.level}.` : null,
     welcome: 'The Elder Council permits your visit. Walk softly under the Moon Tree.', greet: 'Few outsiders see the Moon Tree.', chiefLine: 'Child of Silverbough, the lanterns are your boundary until your twelfth year.', guardLine: 'The Council watches. Behave.',
     lore: 'Silverbough is the heart of the Silverleaf Concord. The Elder Council meets beneath the Moon Tree, which was old before the first human kingdom.' });
-  V_({ id: 'cloudstep', name: 'Cloudstep Hermitage', kingdom: 'cloudstep', race: 4, x: 235, z: 90, r: 26, size: 'hermitage', minAge: 10, guardName: 'Brother Ishan',
+  V_({ id: 'cloudstep', name: 'Cloudstep Hermitage', kingdom: 'cloudstep', race: 4, x: 235, z: 90, r: 26, size: 'hermitage', minAge: 5, guardName: 'Brother Ishan',
     rules: ['Speak softly: the hermits are meditating.', 'No weapon may be drawn on the terraces.', 'Anyone may meditate on the cloud terrace.'], welcome: 'Peace on your path. Sit with us on the cloud terrace.',
     greet: 'The wind brought you here.', chiefLine: 'You were born among the clouds. Stay on the terraces until you are ten.', guardLine: 'Breathe slowly. You are among friends.',
     lore: 'The Spiritborn are born where the world\'s energy gathers. The hermits of Cloudstep raise them and teach them to hear their element.' });
 }
-const WILLOW = { id: 'willowmere', name: 'Willowmere', kingdom: 'varendell', race: 0, x: 0, z: 0, r: 46, size: 'village', minAge: 0, guardName: 'Captain Dorran',
+const WILLOW = { id: 'willowmere', name: 'Willowmere', kingdom: 'varendell', race: 0, x: 0, z: 0, r: 46, size: 'village', minAge: 5, guardName: 'Captain Dorran',
   rules: ['Open to all travellers.', 'The guild hall is open to anyone; registering costs 5 coins.', 'No fighting in the market square.'] };
 function villageFlat(x, z, h) { for (const V of VILLAGES) { const d = Math.hypot(x - V.x, z - V.z); if (d < V.r + 18) { const k = Math.min(1, Math.max(0, (d - V.r) / 18)); h *= k * k * (3 - 2 * k); } } return h; }
 // ================= TERRITORIES (Samba): the beastkin and the demons keep to their own lands =================
@@ -1683,7 +1683,7 @@ function showFate(lines) {
   const f = L.fate, R = RACES[L.race];
   $('fateText').innerHTML = `<p style="font-size:17px;margin:0 0 10px">You are born ${an(R.name.toLowerCase())} in <b>${esc(f.village)}</b>, in ${esc(f.realm)}, into <b>${esc(f.family)}</b>.</p>`
     + lines.map(l => `<p class="small" style="margin:4px 0">${esc(l)}</p>`).join('')
-    + (f.ward ? `<p class="small" style="margin-top:10px">At age 3 you are sent to Willowmere, a quiet human village, to be raised by Granny Lio. ${esc(f.village)} will remember you.</p>` : '<p class="small" style="margin-top:10px">You grow up in your guardian Granny Lio\'s house.</p>')
+    + `<p class="small" style="margin-top:10px">You begin inside your family's home in ${esc(f.village)}. Walk to the front door and tap <b>Go outside</b>. From age 5 you may leave the village and explore the world.</p>`
     + (L.weapon ? '' : '<p class="small" style="margin-top:10px">You own no weapon yet. Buy one from Brakka or Sable, or find one in the wild.</p>') + '<p class="small" style="opacity:.7;margin-top:10px">Your family never limits your power: only your level does. A new life rolls a new fate.</p>';
   show('fate');
 }
@@ -2270,7 +2270,7 @@ function villageTalk(n, d) { const V = VILLAGES.find(v => v.id === d.v), native 
   if (d.chief) return [{ line: home ? `${L.name}, child of ${V.name}. ${V.chiefLine}` : `${V.greet} I am ${d.name}, and ${V.name} lives by my word.`, opts: [['What are the rules here?', 1], ['Tell me about your people.', 2], ['Goodbye.']] },
     { line: `${KINGDOMS[V.kingdom].law[0]} And here in ${V.name}: ${V.rules.join(' ')}`, opts: [['I understand.', -1, () => gainXp(5, `learning the ways of ${V.name}`)]] }, { line: V.lore, opts: [['Thank you.', -1, () => gainXp(6, `${V.name} lore`)]] }];
   if (d.guard) return [{ line: native || home ? 'Walk safe, kin.' : V.guardLine, opts: [['Understood.']] }];
-  if (d.name === 'Aerin') return [{ line: L.age < 12 ? "Race you to the moon-stones! Elder Ysolde says we can't go past the lanterns until we're twelve." : "Are you from outside the lanterns? What's it like out there?", opts: [['Maybe one day.']] }];
+  if (d.name === 'Aerin') return [{ line: L.age < 12 ? "Race you to the moon-stones! Elder Ysolde says we can't go past the lanterns until we're five!" : "Are you from outside the lanterns? What's it like out there?", opts: [['Maybe one day.']] }];
   return [{ line: `Welcome to ${V.name}.${native ? '' : ' We do not see many of your kind here.'}`, opts: [['Goodbye.']] }]; }
 function spawnVillageNPCs() {
   for (const d of VNPCS) { const V = VILLAGES.find(v => v.id === d.v); const { holder, rig } = makeNPC(BASE[d.look], d.rules, d.h); const P = ([x, z]) => d.abs ? new THREE.Vector3(x, 0, z) : new THREE.Vector3(V.x + x, 0, V.z + z);
@@ -3178,7 +3178,7 @@ async function begin(life, restore) {
 }
 
 // ================= UI =================
-function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); }
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); const mb = $('medBtn'); if (mb) mb.style.display = 'none'; meditating = false; }
 function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('show')); }
 const anyOverlay = () => document.querySelector('.screen.show') || dialog || lightOpen || panel;
 function closeAll() { closePanel(); $('target').style.display = 'none'; dialog = null; $('dialog').style.display = 'none'; lightOpen = false; $('lightp').style.display = 'none'; hideScreens(); ['hud', 'keys', 'prompt', 'acts', 'cross', 'stick', 'touch', 'topbtn'].forEach(i => $(i).style.display = 'none'); }
@@ -3509,7 +3509,9 @@ const HOME_ROOMS = HOME_STYLE.map((S, k) => {
   mesh(worldUV(boxG(2.2, 1.6, .9), .6), std({ map: repTex(TEX.stone, 1, 1), color: 0x8a8078 }), -R.w / 2 + 1.2, .8, 2.2, g).rotation.y = Math.PI / 2; mesh(boxG(.3, 1.4, .5), std({ map: repTex(TEX.stone, 1, 1), color: 0x7a7068 }), -R.w / 2 + .3, 2.3, 2.2, g);
   const fire = mesh(new THREE.ConeGeometry(.28, .55, 8), new THREE.MeshBasicMaterial({ color: 0xff8a2a }), -R.w / 2 + 1.25, .5, 2.2, g, false); fire.userData.fire = true; SAILS.push(fire); fire.userData.float = 0;
   mesh(new THREE.SphereGeometry(.26, 12, 8, 0, 6.3, 0, 1.9), MAT.iron, -R.w / 2 + 1.25, 1.0, 2.2, g); addCol(WX - R.w / 2 + 1.2, WZ + 2.2, 1.2, 2.4, 1.6);
-  furnTable(g, -1.2, 2, 1.8, 1); addCol(WX - 1.2, WZ + 2, 1.8, 1, .8); for (const [x, z] of [[-2.4, 2], [0, 2], [-1.6, 3], [-.8, 3], [-1.6, 1], [-.8, 1]]) mesh(new THREE.CylinderGeometry(.18, .2, .45, 10), MAT.wood, x, .22, z, g);
+  furnTable(g, -1.2, 2, 1.8, 1); addCol(WX - 1.2, WZ + 2, 1.8, 1, .8); for (const [x, z] of [[-2.4, 2], [0, 2], [-1.6, 3], [-.8, 3], [-1.6, 1], [-.8, 1]]) { mesh(new THREE.CylinderGeometry(.18, .2, .45, 10), MAT.wood, x, .22, z, g); addCol(WX + x, WZ + z, .4, .4, .45); }
+  // the front door you leave by: a real door with a frame, a handle and daylight around it, so the way out is obvious
+  { const fd = new THREE.Group(); fd.position.set(0, 0, R.d / 2 - .11); g.add(fd); mesh(rbox(1.15, 2.15, .08, .02), MAT.darkwood, 0, 1.08, -.02, fd); for (const sx of [-1, 1]) mesh(boxG(.12, 2.3, .14), MAT.wood, sx * .64, 1.15, 0, fd); mesh(boxG(1.4, .14, .14), MAT.wood, 0, 2.3, 0, fd); mesh(new THREE.SphereGeometry(.04, 8, 6), MAT.iron, .4, 1.05, -.08, fd); mesh(boxG(1.0, .05, .02), std({ color: 0xfff0c8, emissive: 0xffe0a0, emissiveIntensity: 1.2 }), 0, .03, -.07, fd, false); const mat = mesh(boxG(1.3, .02, .8), MAT.cloth(0x7a3a2a), 0, .01, -.5, fd, false); }
   for (const [x, z] of [[-1.6, 2.1], [-.8, 1.9]]) { mesh(new THREE.CylinderGeometry(.13, .1, .04, 14), std({ color: 0xe8e0d0 }), x, .83, z, g); mesh(new THREE.SphereGeometry(.05, 8, 6), std({ color: 0xc08040 }), x, .86, z, g); }
   furnShelf(g, 1.5, R.d / 2 - .3, Math.PI, true); addCol(WX + 1.5, WZ + R.d / 2 - .3, 1.4, .4, 2);
   for (const [x, z] of [[R.w / 2 - .6, 3.6], [R.w / 2 - .6, 2.9]]) { mesh(new THREE.CylinderGeometry(.32, .3, .8, 14), MAT.wood, x, .4, z, g); addCol(WX + x, WZ + z, .6, .6, .8); }
@@ -3527,7 +3529,7 @@ const HOME_ROOMS = HOME_STYLE.map((S, k) => {
   hint(new THREE.Vector3(WX + 3.2, 0, WZ - R.d / 2 + 1.3), 1.3, () => curHome && curHome.mine() ? 'Open the family chest' : 'Open the chest (stealing)', () => { if (curHome && curHome.mine()) { toast('Spare clothes, a few coins your parents saved, and old toys.'); } else { const n = 3 + Math.floor(rnd() * 12); L.coins += n; toast(`You take ${n} coins from the chest.`); practice('stealth', 2); } });
   hint(new THREE.Vector3(WX - 1.2, 0, WZ + 3.1), 1.4, () => 'Sit at the table and eat', () => { if (!curHome || (!curHome.mine() && !curHome.guest)) { toast('Nobody offered you food here.'); return; } L.hp = Math.min(maxHp(L), L.hp + 25); L.energy = Math.min(100, L.energy + 30); toast(curHome.mine() ? 'You eat a warm bowl of stew from the pot. (+health, +energy)' : 'Your hosts share their bread and stew with you. (+health, +energy)'); });
   hint(new THREE.Vector3(WX - R.w / 2 + 2.2, 0, WZ + 2.2), 1.3, () => 'Warm your hands at the fire', () => { L.energy = Math.min(100, L.energy + 10); toast('The fire crackles. You feel warm and rested.'); });
-  hint(new THREE.Vector3(WX, 0, WZ + R.d / 2 - .6), 1.4, () => 'Go outside', () => { const H = curHome; if (!H) { fadeTo(() => { pos.set(VILLAGES[0].x, 0, VILLAGES[0].z); }); return; } leaveRoom(H); curHome = null; L.inside = null; });
+  hint(new THREE.Vector3(WX, 0, WZ + R.d / 2 - .6), 2.2, () => 'Go outside', () => { const H = curHome; if (!H) { fadeTo(() => { pos.set(VILLAGES[0].x, 0, VILLAGES[0].z); }); return; } leaveRoom(H); curHome = null; L.inside = null; });
   return R; });
 // every door that has no other use becomes a home
 const GHOMES = [];
@@ -3543,8 +3545,9 @@ DOORS.forEach((D, i) => { if (interactables.some(it => Math.hypot(it.pos.x - D.x
     swingDoor(D, 2.5); if (rnd() < .45) { toast(KNOCK_IN[Math.floor(rnd() * KNOCK_IN.length)]); setTimeout(() => enterHome(H, true), 900); } else toast(KNOCK_NO[Math.floor(rnd() * KNOCK_NO.length)]); }); });
 function enterHome(H, guest) { if (riding) dismount(); H.guest = guest; curHome = H; L.inside = H.id; const R = H.room; fadeTo(() => { setPose('stand'); pos.set(R.x + 3.5, 0, R.z + R.d / 2 - 1.3); vel.set(0, 0, 0); yaw = Math.PI; banner(H.mine() && L.home === H.id ? 'Your family\'s house' : H.label[0].toUpperCase() + H.label.slice(1)); }); }
 // your family's home: the house nearest where you were born; you begin your life inside it
-function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name === life.fate.village); if (!V || !NEW_BIRTH[V.id]) return null; const b = BIRTH[V.id], x = V.x + b[0], z = V.z + b[1];
-  let best = null, bd = 6; for (const H of GHOMES) { const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } return best; }
+function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name === life.fate.village); if (!V) return null; const b = BIRTH[V.id] || [0, 0], x = V.x + b[0], z = V.z + b[1];
+  let best = null, bd = 6; for (const H of GHOMES) { const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } }
+  if (!best) { bd = 1e9; for (const H of GHOMES) { if (H.V !== V) continue; const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
 window.__game = { maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
@@ -3932,7 +3935,18 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
   const okGround = (x, z) => Math.abs(x) < 340 && !blocked(x, z, .5, 0) && riverDist(x, z) > 5.5 && Math.hypot(x - 70, z - 60) > 22 && !VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r) && Math.hypot(x, z) > 40;
   function spawn(type, x, z, home, baby) { const B = BUILD[type](); B.g.position.set(x, groundY(x, z), z); B.g.rotation.y = Math.random() * 6.3; if (baby) B.g.scale.setScalar(.55); scene.add(B.g);
     const A = { kind: 'animal', type, S: SPEC[type], ...B, home: home || new THREE.Vector3(x, 0, z), goal: null, state: 'idle', st: 0, hunger: Math.random() * .4, stam: 1, hp: SPEC[type].hp, dead: 0, ph: Math.random() * 9, baby: baby ? 120 : 0, lv: 1 };
-    FAUNA.list.push(A); return A; }
+    FAUNA.list.push(A); dress(A); return A; }
+  // realistic animated bodies (Quaternius CC0 animals): skinned meshes with real gait cycles replace the blob bodies once loaded
+  const QM = {}; const _bx = new THREE.Box3();
+  function dress(A) { const key = A.type === 'deer' ? (A.stag ?? (A.stag = Math.random() < .4)) ? 'stag' : 'deer' : A.type; const M = QM[key]; if (!M || A.mx || A.dead) return;
+    const m = SkeletonUtils.clone(M.scene); m.scale.setScalar(M.k * (A.type === 'wolf' ? .92 + Math.random() * .16 : .9 + Math.random() * .2)); m.position.y = M.y0 * m.scale.x / M.k;
+    m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); A.body.visible = false; A.g.add(m); A.model = m;
+    const mx = new THREE.AnimationMixer(m), act = {}; for (const c of M.anims) act[c.name] = mx.clipAction(c);
+    A.mx = mx; A.act = act; A.cur = null; if (act.Death) { act.Death.setLoop(THREE.LoopOnce); act.Death.clampWhenFinished = true; } mx.update(Math.random() * 3); }
+  function play(A, name, fade = .25, rate = 1) { const a = A.act[name] || A.act.Idle; if (!a) return; a.timeScale = rate; if (A.cur === a) return; a.reset().fadeIn(fade).play(); if (A.cur) A.cur.fadeOut(fade); A.cur = a; }
+  (async () => { const AS = window.NINEFOLD_ASSETS || {}; for (const [key, file, h] of [['deer', 'q-deer', 1.55], ['stag', 'q-stag', 1.9], ['wolf', 'q-wolf', .9]]) {
+    try { const g = await loader.loadAsync(AS['q_' + key] || `assets/${file}.glb`); _bx.setFromObject(g.scene); const k = h / (_bx.max.y - _bx.min.y); QM[key] = { scene: g.scene, anims: g.animations, k, y0: -_bx.min.y * k };
+      for (const A of FAUNA.list) if (!A.dead && (A.type === key || (key !== 'wolf' && A.type === 'deer'))) dress(A); } catch (e) { console.warn('animal model', key, e); } } })();
   // populations by habitat: rabbits on meadows and forest edges, deer in open woods, two wolf packs in the deep forests
   const place = (n, type, cx, cz, R, pack) => { for (let i = 0, t = 0; i < n && t < n * 40; t++) { const a = Math.random() * 6.3, r = Math.sqrt(Math.random()) * R, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; if (!okGround(x, z)) continue; const A = spawn(type, x, z, new THREE.Vector3(cx, 0, cz)); A.R = R; if (pack) A.pack = pack; i++; } };
   place(14, 'rabbit', 10, 75, 45); place(10, 'rabbit', -70, 10, 40); place(10, 'rabbit', 110, 30, 50); place(8, 'rabbit', -40, -160, 60); place(8, 'rabbit', 60, -250, 60);
@@ -3945,7 +3959,7 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
     if (A.hp <= 0) { die(A, 'you'); L.hunted = (L.hunted || 0) + 1; const meat = A.type === 'rabbit' ? 1 : 3; give('meat', meat, true); give(A.type === 'wolf' ? 'pelt' : 'hide', 1, true); practice('hunting', 3); gainXp(A.type === 'deer' ? 14 : A.type === 'wolf' ? 22 : 5, `hunting a ${A.type}`); toast(`You bring down the ${A.type}. +${meat} raw meat, +1 ${A.type === 'wolf' ? 'wolf pelt' : 'hide'}.`); } };
   const boneM = mat(0xe8e0cc), rotM = mat(0x4a2a22);
   function die(A, by) { A.dead = 1; A.state = 'dead'; FAUNA.kills += by === 'wolf' ? 1 : 0; const c = { x: A.g.position.x, z: A.g.position.z, type: A.type, meat: A.type === 'rabbit' ? 1 : 3, age: 0, g: A.g, crows: [] };
-    A.g.rotation.z = Math.PI / 2 * (Math.random() < .5 ? 1 : -1); A.g.position.y = groundY(c.x, c.z) + A.S.size * .3; A.body.traverse(o => { if (o.material) o.material = rotM; }); A.g.visible = true; FAUNA.carcasses.push(c); return c; }
+    if (A.mx) { play(A, 'Death', .15); c.model = true; } else { A.g.rotation.z = Math.PI / 2 * (Math.random() < .5 ? 1 : -1); A.g.position.y = groundY(c.x, c.z) + A.S.size * .3; A.body.traverse(o => { if (o.material) o.material = rotM; }); } A.g.visible = true; FAUNA.carcasses.push(c); return c; }
   // flowers that grow where a carcass has returned to the soil
   const ringG = new THREE.IcosahedronGeometry(.08, 0), ringIM = new THREE.InstancedMesh(ringG, std({ color: 0xffffff, roughness: .6 }), 40 * 14); ringIM.count = 0; scene.add(ringIM); let rings = 0;
   function bloom(x, z) { const m4 = new THREE.Matrix4(), col = new THREE.Color(), base = (rings % 40) * 14; for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28 + Math.random() * .3, r = .4 + Math.random() * .9, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
@@ -3960,14 +3974,18 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
     let want = Math.atan2(_d.x, _d.z), cur = A.g.rotation.y, df = Math.atan2(Math.sin(want - cur), Math.cos(want - cur)); A.g.rotation.y = cur + df * Math.min(1, dt * (speed > 3 ? 6 : 3));
     const nx = A.g.position.x + Math.sin(A.g.rotation.y) * speed * dt, nz = A.g.position.z + Math.cos(A.g.rotation.y) * speed * dt;
     if (!blocked(nx, nz, A.S.size * .4, 0) && riverDist(nx, nz) > 4.8 && Math.abs(nx) < 345) { A.g.position.x = nx; A.g.position.z = nz; } else { A.g.rotation.y += 1.5 + Math.random(); A.goal = null; } return d; }
-  function animate(A, moving, speed, t) { const ph = (A.ph += (moving ? speed * 2.2 : 0) * .016 + .001);
+  function animate(A, moving, speed, t, dt) { if (A.mx) { // pick the gait from real speed so the feet don't slide: walk below ~3 m/s, gallop above
+      if (A.state === 'dead') {} else if (moving && speed > 3) play(A, 'Gallop', .2, speed / (A.type === 'wolf' ? 8 : 8.5)); else if (moving) play(A, 'Walk', .3, speed / (A.type === 'wolf' ? 1.6 : 1.4));
+      else if (A.state === 'graze' || A.state === 'eat') play(A, 'Eating', .4); else if (A.state === 'alert') play(A, A.type === 'wolf' ? 'Idle' : 'Idle_2', .3); else play(A, A.state === 'rest' && A.act.Idle_Headlow ? 'Idle_Headlow' : 'Idle', .4);
+      A.mx.update(dt); return; }
+    const ph = (A.ph += (moving ? speed * 2.2 : 0) * .016 + .001);
     if (A.type === 'rabbit') { A.body.position.y = moving ? Math.abs(Math.sin(ph * 2.2)) * (speed > 3 ? .22 : .08) : 0; A.legs.forEach((l, i) => l.rotation.x = moving ? Math.sin(ph * 2.2 + (i > 1 ? Math.PI : 0)) * .9 : 0); }
     else if (A.legs.length) A.legs.forEach((l, i) => l.rotation.x = moving ? Math.sin(ph * (speed > 3 ? 1.6 : 1) + [0, Math.PI, Math.PI * .5, Math.PI * 1.5][i]) * (speed > 3 ? .8 : .45) : 0);
     if (A.head) A.head.rotation.x = A.state === 'graze' ? 1.0 + Math.sin(t * 3 + A.ph) * .1 : A.state === 'alert' ? -.25 : 0;
     if (A.tail) A.tail.rotation.x = A.state === 'hunt' ? -.3 : .2 + Math.sin(t * 2) * .1; }
   let bfT = 0, logT = 0;
   FAUNA.tick = (dt, t) => { const inside = Math.abs(pos.x) > 350, night = L && (L.hour < 5.5 || L.hour > 21);
-    for (const A of FAUNA.list) { const dP = Math.hypot(A.g.position.x - pos.x, A.g.position.z - pos.z); A.g.visible = !inside && dP < 170 && (!A.dead || A.dead === 1); if (A.dead || dP > 240 || A.type === 'crow') continue;
+    for (const A of FAUNA.list) { const dP = Math.hypot(A.g.position.x - pos.x, A.g.position.z - pos.z); A.g.visible = !inside && dP < 170 && (!A.dead || A.dead === 1); if (A.dead && A.mx && dP < 120 && (A.dT = (A.dT || 0) + dt) < 4) A.mx.update(dt); if (A.dead || dP > 240 || A.type === 'crow') continue;
       const S = A.S; A.st -= dt; A.hunger = Math.min(1, A.hunger + dt * (S.pred ? .004 : .006)); if (A.baby > 0) { A.baby -= dt; A.g.scale.setScalar(.55 + .45 * (1 - A.baby / 120)); }
       let speed = 0, gx, gz;
       // fear: of predators (for prey) and of you
@@ -3992,7 +4010,7 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
             A.goal = new THREE.Vector3(tx, 0, tz); A.state = 'walk'; } }
         if (A.state === 'graze') A.hunger = Math.max(0, A.hunger - dt * .03); A.stam = Math.min(1, A.stam + dt * .05); }
       let moving = false; if (gx !== undefined && speed > 0) { steer(A, gx, gz, speed, dt); moving = true; }
-      if (dP < 120) animate(A, moving, speed, t); A.g.position.y = groundY(A.g.position.x, A.g.position.z) + (A.type === 'rabbit' ? 0 : 0); }
+      if (dP < 120) animate(A, moving, speed, t, dt); A.g.position.y = groundY(A.g.position.x, A.g.position.z) + (A.type === 'rabbit' ? 0 : 0); }
     // carcasses: crows arrive once the wolves have eaten, then it rots to bones, then flowers grow there
     for (let i = FAUNA.carcasses.length - 1; i >= 0; i--) { const c = FAUNA.carcasses[i]; c.age += dt * (timeSpeed || 1); const dP = Math.hypot(c.x - pos.x, c.z - pos.z);
       const wolvesOn = FAUNA.list.some(W => W.carcass === c && W.state === 'eat');
