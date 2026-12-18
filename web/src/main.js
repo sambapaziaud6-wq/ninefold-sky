@@ -1810,6 +1810,8 @@ function updateNPCs(dt, t) {
     let hg = null; if (HELPER && HELPER.n === n) { hg = helperGoal(n, dt); if (hg) { goal = hg; sp = 3.6; } else if (HELPER) goal = g.position; }
     n.chat = false; if (!hg && n.pal && n.meet && !n.guard && n.pal.dead <= 0 && leisure(n) && !(HELPER && HELPER.n === n)) { goal = n.meet; if (Math.hypot(g.position.x - n.meet.x, g.position.z - n.meet.z) < .6 && n.pal.g.position.distanceTo(g.position) < 1.8) n.chat = true; }
     if (n.guard && L.wanted && escapeT <= 0 && inVillage(pos) && (villageAt(pos) || WILLOW).id === (n.vid || 'willowmere')) { goal = pos; sp = 4.8; if (g.position.distanceTo(pos) < 1.5 && phase === 'play') arrest(n.name, n.lv); }
+    else if (n.watch > 0 && TRIB) { n.watch -= dt; goal = pos.clone().add(g.position.clone().sub(pos).setY(0).normalize().multiplyScalar(24)); sp = 2.6; }
+    else if (n.tremble > 0 && TRIB) { n.tremble -= dt; goal = g.position; }
     else if (n.fear > 0) { goal = g.position.clone().add(g.position.clone().sub(pos).setY(0).normalize().multiplyScalar(5)); sp = 3.6; }
     if (n.guard && L.bounty > 0 && !L.wanted && escapeT <= 0 && inVillage(pos) && (villageAt(pos) || WILLOW).id === (n.vid || 'willowmere') && g.position.distanceTo(pos) < 9) { L.wanted = true; banner('WANTED'); toast(`${n.name} recognises you from the wanted poster!`); }
     // a goal inside a building means: walk to its front door, open it and go in (like you do)
@@ -1830,6 +1832,7 @@ function updateNPCs(dt, t) {
     const dpl = g.position.distanceTo(pos), far = dpl > SIGHT.full && !(n.vidx !== undefined && (npcFrame + n.vidx) % 3 === 0 && dpl < SIGHT.people); // past full detail, people move only every third frame
     { const off = dpl > SIGHT.people; if (off !== !!n.lodOff) { n.lodOff = off; if (!n.form) n.rig.root.visible = !off; } }
     if (!n.chat && n.st.headYaw) n.st.headYaw *= .9;
+    if (n.tremble > 0 && TRIB) { n.st.headYaw = (Math.random() - .5) * .15; n.st.stoop = .35; }
     if (!far) animate(n.rig, n.st, t + n.st.phase * .1);
     g.visible = !asleep(n) && !far && !n.tiny;
     if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(L.age + 1)); }
@@ -1873,9 +1876,10 @@ MED_SPOTS.slice(1).forEach(buildMed);
 for (const m of MED_SPOTS) { const c = addPlat(m.x, m.z, m.mult < 2 ? 1.9 : 1.6, m.mult < 2 ? 1.9 : 1.6, -1, groundY(m.x, m.z) + Math.min(.45, m.y)); }
 const nearMed = () => MED_SPOTS.find(m => Math.hypot(pos.x - m.x, pos.z - m.z) < 2.4);
 function updateMedBtn() { const m = nearMed(), b = $('medBtn'); if (!m || (anyOverlay() && !meditating) || phase !== 'play') { b.style.display = 'none'; return; } b.style.display = 'block'; b.disabled = L.level < m.lv;
+  if (TRIB) { b.textContent = 'Enduring the tribulation…'; b.disabled = true; return; }
   b.textContent = L.level < m.lv ? `Meditation spot · needs level ${m.lv}` : atGate() ? 'Attempt breakthrough' : meditating ? 'Stop meditating' : `Meditate${m.mult > 1 ? ` · +${Math.round((m.mult - 1) * 100)}% XP` : ''}`; }
 function meditateBtn() { const m = nearMed(); if (!m) { toast('You can only meditate at a meditation spot.'); return; } if (L.level < m.lv) { toast(`The energy here is too strong for you. Reach level ${m.lv}.`); return; }
-  if (atGate()) { breakthrough(); return; } if (meditating) { setPose('stand'); return; } if (riding) dismount(); medSpot = m; setPose('sit', new THREE.Vector3(m.x, groundY(m.x, m.z) + m.y, m.z)); meditating = true; }
+  if (TRIB) return; if (atGate()) { if (!L.trial) { breakthrough(); return; } startTribulation(m); return; } if (meditating) { setPose('stand'); return; } if (riding) dismount(); medSpot = m; setPose('sit', new THREE.Vector3(m.x, groundY(m.x, m.z) + m.y, m.z)); meditating = true; }
 $('medBtn').onclick = () => { if (phase === 'play') meditateBtn(); };
 
 // ---- houses: every building has an inside; private ones are locked ----
@@ -3062,11 +3066,67 @@ function gainXp(n, why) {
 }
 // Breakthroughs (lore notes: power must be earned with deeds, not grind): at a realm's peak you need a TRIAL, a worthy
 // victory (a camp chief or a foe near your level). Then meditate at a stone. Each people's ceiling differs at the last wall.
-const CEILING = [.55, .75, .6, .65, .8]; // chance to break into the highest realm, by people
+const CEILING = [.55, .75, .6, .65, .8];
+// ---- HEAVENLY TRIBULATION (Samba): the last step into a great realm. You meditate, the sky answers with a storm that judges
+// you alone. Its strength grows with the realm you reach and with how far you defy heaven (rare bloodlines, great skills,
+// a king's death, fame). No one may help: anyone who steps in is struck and the strikes double. Fail and you die.
+const TRIB_GRADES = [ // by the realm you are entering
+  { name: 'Sky Baptism', bolts: 6, col: 0xeaf2ff, dmg: .6 },
+  { name: 'Trial of Nine Thunders', bolts: 9, col: 0xc8dcff, dmg: .66 },
+  { name: 'Violet Thunder Trial', bolts: 12, col: 0xc890ff, dmg: .72 },
+  { name: 'Crimson Sky Judgment', bolts: 15, col: 0xff6a5a, dmg: .78 } ];
+let TRIB = null;
+function defiance() { let d = 0; const why = [];
+  if (L.race === 2 && L.beast === 'dragon') { d += 2; why.push('dragon blood'); } else if (L.race === 2 && (L.beast === 'tiger' || L.beast === 'snake')) { d += 1; why.push('a high bloodline'); }
+  const sk = Object.values(L.sk || {}).filter(v => v >= 20).length; if (sk >= 3) { d += 1; why.push('mastered skills'); }
+  if (L.trial === 2) { d += 1; why.push('a slain king'); } if ((L.fame || 0) >= 80) { d += 1; why.push('great renown'); } if (L.age < 16) { d += 1; why.push('such youth'); }
+  return { d, why }; }
+function startTribulation(m) { const gi = Math.min(TRIB_GRADES.length - 1, realmIdx(L.level)), G = TRIB_GRADES[gi], D = defiance();
+  if (riding) dismount(); if (FORM) setForm(false, true); medSpot = m; setPose('sit', new THREE.Vector3(m.x, groundY(m.x, m.z) + m.y, m.z)); meditating = true;
+  const g = new THREE.Group(); g.position.set(pos.x, 46, pos.z); scene.add(g);
+  const cloudM = new THREE.MeshBasicMaterial({ color: 0x22242e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false });
+  const cloudM2 = cloudM.clone(); cloudM2.color.set(0x3a3c4c);
+  const rings = []; for (let i = 0; i < 9; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(10 + i * 20, 7 + i * 3, 6, 40), i % 3 === 1 ? cloudM2 : cloudM); r.rotation.x = Math.PI / 2; r.position.y = i * 3; r.scale.z = .4; g.add(r); rings.push(r); }
+  const eye = new THREE.Mesh(new THREE.CircleGeometry(16, 32), new THREE.MeshBasicMaterial({ color: G.col, transparent: true, opacity: 0, fog: false, side: THREE.DoubleSide })); eye.rotation.x = Math.PI / 2; eye.position.y = -2; g.add(eye);
+  const light = new THREE.PointLight(G.col, 0, 120, 1.2); scene.add(light);
+  TRIB = { G, gi, D, total: G.bolts + D.d * 3, left: G.bolts + D.d * 3, t: 0, next: 7, g, rings, eye, cloudM, light, bolts: [], dark: 0, mult: gi === TRIB_GRADES.length - 1 ? 1.6 - CEILING[L.race] * (L.race === 2 && L.beast === 'dragon' ? 1.3 : 1) : 1, helper: false, at: pos.clone(), hp0: L.hp };
+  banner(G.name); toast(`The sky answers your breakthrough: ${G.name}, ${TRIB.total} bolts${D.why.length ? `, made fiercer by ${D.why.join(', ')}` : ''}. Endure them alone. No one may help you.${L.hp < maxHp(L) * .9 ? ' You are not at full health: this could kill you.' : ''}`);
+  SFX.thunder(.5); }
+function boltMesh(from, to, col) { const pts = [], n = 14; for (let i = 0; i <= n; i++) { const k = i / n, j = i === 0 || i === n ? 0 : (1 - Math.abs(k - .5) * 2 + .4) * 2.4; pts.push(new THREE.Vector3(from.x + (to.x - from.x) * k + (Math.random() - .5) * j, from.y + (to.y - from.y) * k, from.z + (to.z - from.z) * k + (Math.random() - .5) * j)); }
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), 40, .1, 5); const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }));
+  const glow = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, .38, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); core.add(glow);
+  for (let b = 0; b < 3; b++) { const s0 = pts[3 + Math.floor(Math.random() * 8)], e = s0.clone().add(new THREE.Vector3((Math.random() - .5) * 14, -4 - Math.random() * 8, (Math.random() - .5) * 14)); core.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(s0, e), 4, .07, 4), glow.material)); }
+  scene.add(core); return core; }
+function updateTribulation(dt) { const T = TRIB; if (!T) return; T.t += dt; const fadeIn = Math.min(1, T.t / 6);
+  T.g.position.x += (pos.x - T.g.position.x) * dt * .3; T.g.position.z += (pos.z - T.g.position.z) * dt * .3;
+  T.rings.forEach((r, i) => { r.rotation.z += dt * (.25 - i * .03); }); T.cloudM.opacity = .82 * fadeIn * (T.end ? Math.max(0, 1 - T.end / 5) : 1); T.rings[1].material.opacity = T.cloudM.opacity * .9; T.eye.material.opacity = (.25 + Math.sin(T.t * 7) * .15) * fadeIn * (T.end ? 0 : 1);
+  T.dark = fadeIn * (T.end ? Math.max(0, 1 - T.end / 5) : 1);
+  for (let i = T.bolts.length - 1; i >= 0; i--) { const b = T.bolts[i]; b.t -= dt; b.m.visible = b.t > 0 && (b.t > .25 || Math.random() < .5); if (b.t <= -.05) { scene.remove(b.m); b.m.geometry.dispose(); T.bolts.splice(i, 1); } }
+  T.light.intensity = Math.max(0, T.light.intensity - dt * 400); T.light.position.set(pos.x, pos.y + 8, pos.z);
+  if (T.end) { T.end += dt; if (T.end > 5) { scene.remove(T.g); scene.remove(T.light); TRIB = null; } return; }
+  // the world reacts: animals flee, the weak tremble, the strong come to watch. Anyone who steps in is judged too.
+  if (Math.floor(T.t * 2) !== Math.floor((T.t - dt) * 2)) {
+    for (const A of FAUNA.list || []) { if (A.dead) continue; const d = A.g.position.distanceTo(pos); if (d < 160) { A.state = 'flee'; A.flee = 6; A.threat = pos.clone(); } }
+    for (const n of npcs) { if (n.dead > 0 || n.inside) continue; const d = n.g.position.distanceTo(pos); if (d > 120) continue;
+      if (n.lv >= L.level + 3 && !n.child) { n.watch = 20; } else { n.tremble = 1.5; } }
+    if (HELPER && HELPER.n.g.position.distanceTo(pos) < 30 && !T.helper) { T.helper = true; T.mult = 2; const h = HELPER.n; toast(`${h.name} rushes in to shield you. The heavens roar: interference! The storm locks onto both of you and its bolts double.`); setTimeout(() => { if (!TRIB) return; T.bolts.push({ m: boltMesh(new THREE.Vector3(h.g.position.x, 68, h.g.position.z), h.g.position.clone(), T.G.col), t: .5 }); SFX.thunder(1); h.dead = 1; h.g.visible = false; HELPER = null; toast(`The lightning reduces ${h.name} to ash.`); }, 1500); } }
+  if (pose !== 'sit' && !T.fled) { T.fled = true; T.mult *= 1.5; toast('You left your meditation. The heavens take it as defiance: the bolts grow stronger.'); }
+  T.next -= dt; if (T.next <= 0 && T.left > 0) { T.left--; const k = T.total - T.left, last = T.left === 0;
+    T.next = Math.max(1.2, 3.2 - k * .08) * (1 + Math.random() * .4);
+    const at = pos.clone().add(new THREE.Vector3(0, .9, 0)); T.bolts.push({ m: boltMesh(new THREE.Vector3(pos.x + (Math.random() - .5) * 6, 44, pos.z + (Math.random() - .5) * 6), at, T.G.col), t: .45 });
+    for (let j = 0; j < 2; j++) { const a = Math.random() * 6.28, r = 8 + Math.random() * 30, q = new THREE.Vector3(pos.x + Math.cos(a) * r, 0, pos.z + Math.sin(a) * r); q.y = groundY(q.x, q.z); T.bolts.push({ m: boltMesh(new THREE.Vector3(q.x, 44, q.z), q, T.G.col), t: .3 }); }
+    T.light.intensity = 450; SFX.thunder(1); hurt = .5;
+    // damage: a share of your health, softened by your foundation (level within the realm) and endurance, harder for the last bolts
+    const base = maxHp(L) * T.G.dmg / (T.G.bolts + .8) * (last ? 1.8 : 1) * (.85 + Math.random() * .3) * T.mult * (1 - Math.min(.25, (skill('evasion') + (L.sk && L.sk.magic || 0)) / 400));
+    L.hp -= Math.round(base); if (L.hp <= 0) { L.hp = 0; T.end = .01; toast('The final light of the storm burns through you. You fail the tribulation.'); die(`the ${T.G.name}`); return; }
+    if (k % 3 === 0 || last) toast(`${last ? 'The last bolt' : `Bolt ${k} of ${T.total}`} strikes you! (${Math.round(L.hp)}/${maxHp(L)} health)`); }
+  if (T.left <= 0 && T.next <= -1.5) { T.end = .01; L.trial = Math.max(1, L.trial || 1); L.tempered = (L.tempered || 0) + 1; const before = L.level; breakthrough(true); if (L.level > before) { L.hp = maxHp(L); toast(`The clouds part and a pillar of light falls on you. Your body is tempered by the ${T.G.name}.`); } } }
+// CEILING: chance-like ceiling per people; for the last realm it makes the storm fiercer
 function trialDone(e) { if (!L || !L.gateToast || L.trial) return; if (e.tier >= 1 || e.lv >= L.level - 3) { L.trial = e.tier >= 3 ? 2 : 1; banner('Trial passed'); toast(`Defeating the ${e.name.toLowerCase()} steadies your foundation. Meditate at a stone to break through.${L.trial === 2 ? ' A king fell to you: your breakthrough may carry you two levels.' : ''}`); } }
-function breakthrough() {
+function breakthrough(fromTrib) {
   if (!L.trial) { toast(`Your foundation is not ready. Win a trial first: defeat a camp chief, or a monster close to your level (${Math.max(1, L.level - 3)}+). Grinding weak foes cannot open the next realm.`); return; }
-  const last = realmIdx(L.level + 1) === REALMS.length - 1, ch = last ? CEILING[L.race] * (L.race === 2 && L.beast === 'dragon' ? 1.3 : 1) : .85;
+  if (!fromTrib) { toast('Meditate at a stone to call the tribulation.'); return; }
+  const last = realmIdx(L.level + 1) === REALMS.length - 1, ch = 1;
   if (Math.random() < ch) { const dbl = L.trial === 2 && Math.random() < .35 && L.level + 2 <= MAX_LEVEL; L.trial = 0; if (dbl) { L.level++; toast('Your power surges twice: a double breakthrough!'); } L.xp = 0; L.level++; L.hp = maxHp(L); L.gateToast = 0; pulse = 2; const R = REALMS[realmIdx(L.level)]; banner(`${R.name} realm`); toast(`Breakthrough! Lifespan is now ${lifespan(L)} years.${realmIdx(L.level) === 2 ? ' You can double jump.' : ''}`); }
   else { L.xp = Math.round(L.xp * .66); toast(last ? `The last wall holds. ${RACES[L.race].name}s rarely reach the highest realm; keep trying.` : 'The breakthrough failed. Your energy scatters, but you are unharmed.'); }
 }
@@ -3296,7 +3356,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateSkyMarks(); tickTails(t, dt); updateNPCForms(dt, t); updateMonsters(dt, t); updateSight(dt); lifeTick(dt); NATURE.tick(dt, t); FAUNA.tick(dt, t); SFX.tick(dt); CLIMB.tick(dt); BEASTS.tick(dt, t); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
+  updateSkyMarks(); tickTails(t, dt); updateNPCForms(dt, t); updateMonsters(dt, t); updateSight(dt); lifeTick(dt); updateTribulation(dt); NATURE.tick(dt, t); FAUNA.tick(dt, t); SFX.tick(dt); CLIMB.tick(dt); BEASTS.tick(dt, t); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
   for (const v of VGROUPS) v.g.visible = Math.abs(pos.x) < 350 && Math.hypot(pos.x - v.x, pos.z - v.z) < v.r + 260;
   for (const o of SAILS) { if (o.userData.float !== undefined) o.position.y += Math.sin(t * 1.3 + o.userData.float) * .004; else o.rotation.z -= dt * .6; } updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
@@ -3374,11 +3434,13 @@ function lighting(hour, t, dt) {
   moon.intensity = .8 * (1 - day) * brightness; moon.color.set(0x9fb4ff).multiply(tint);
   hemi.intensity = (.35 + .4 * day) * brightness; hemi.color.set(0xcfe3ff).lerp(tmpC.set(0x2a3a70), 1 - day).multiply(tint);
   hemi.groundColor.set(0x5a6a3a).lerp(tmpC.set(0x101820), 1 - day);
+  if (TRIB && TRIB.dark > 0) { const k = 1 - TRIB.dark * .8; sun.intensity *= k; moon.intensity *= k; hemi.intensity *= .35 + .65 * k; }
   renderer.toneMappingExposure = (.75 + .2 * day) * brightness;
   sky.visible = sy > -.25;
   scene.background = sy > -.25 ? null : tmpC.set(0x060914).clone().multiply(tint);
   const fogC = new THREE.Color(0x0a1022).lerp(tmpC.set(0xa8c0d8), day).lerp(tmpC.set(0xe0a080), duskK * .5).multiply(tint);
   scene.fog.color.copy(fogC); scene.fog.density = 1.6 / SIGHT.far + (1 - day) * .004;
+  if (TRIB && TRIB.dark > 0) { const k = TRIB.dark; renderer.toneMappingExposure *= 1 - .5 * k; scene.fog.color.lerp(tmpC.set(0x1a1c26), k * .85); scene.fog.density += .012 * k; }
   moonDisc.position.copy(camera.position).addScaledVector(sunDir, -800); moonDisc.visible = sy < .1;
   stars.material.opacity = Math.max(0, 1 - day * 1.6); stars.position.copy(camera.position);
   // reflections/ambient from the sky, refreshed as the hour changes
@@ -3485,7 +3547,7 @@ function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name ===
   let best = null, bd = 6; for (const H of GHOMES) { const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
-window.__game = { breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
@@ -3596,6 +3658,8 @@ const SFX = (() => {
     arrow() { if (!ac) return; tone('triangle', 220, 110, .12, .2); noise(.25, .12, 'highpass', 3000, 6000, 1); },
     hit(big) { if (!ac) return; tone('sine', 160, 50, .18, .5); noise(.1, .35, 'lowpass', 1800, 300, 1); if (big) tone('square', 90, 40, .25, .08); },
     hurt() { if (!ac) return; tone('sine', 220, 90, .2, .3); noise(.15, .25, 'bandpass', 1200, 400, 2); },
+    // thunder: a sharp crack, then a long low rumble rolling away
+    thunder(near = 1) { if (!ac) return; const t = now(); noise(.18, .9 * near, 'highpass', 1800, 900, .7, fx, t); noise(3.2, .7 * near, 'lowpass', 420, 60, .8, fx, t + .05, .02); noise(2.4, .4 * near, 'lowpass', 160, 40, 1, fx, t + .4, .3); },
     // a roar: a growling throat tone that falls in pitch, with breath noise, bigger and lower for bigger beasts
     roar(big = 1, p) { if (!ac) return; const v = near(p); if (v <= 0) return; const t = now(); for (const [f0, ty, pk] of [[170 / big, 'sawtooth', .22], [118 / big, 'square', .1]]) { const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter(), lf = ac.createOscillator(), lg = ac.createGain(); o.type = ty; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * .45, t + 1.4); lf.frequency.value = 23; lg.gain.value = f0 * .12; lf.connect(lg); lg.connect(o.frequency); lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(260, t + 1.5); env(g, t, .12, pk * v, 1.5); o.connect(lp); lp.connect(g); g.connect(fx); o.start(t); lf.start(t); o.stop(t + 1.8); lf.stop(t + 1.8); } noise(1.3, .25 * v, 'bandpass', 600, 220, 1.2, fx, t, .1); },
     claw() { if (!ac) return; const t = now(); for (let i = 0; i < 3; i++) noise(.07, .3, 'highpass', 2500, 5000, 1, fx, t + i * .06); },
