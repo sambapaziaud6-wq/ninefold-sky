@@ -92,12 +92,17 @@ const WEAPONS = {
   longbow: { name: 'Yew longbow', kind: 'bow', pow: 1.3, price: 100 },
   focus: { name: 'Focus crystal', kind: 'focus', pow: .9, price: 25 },
   spirit_focus: { name: 'Spirit crystal', kind: 'focus', pow: 1.3, price: 95 },
+  iron_dagger: { name: 'Iron dagger', kind: 'dagger', pow: .7, price: 35 },
+  willow_wand: { name: 'Willow wand', kind: 'wand', pow: .95, price: 40 },
+  moon_mirror: { name: 'Moonlit mirror', kind: 'focus', pow: 1.2, price: 160 },
 };
+// what you can hold in the second hand: a dagger to strike twice, or a focus (wand, mirror, crystal) to make spells stronger
+const OFF_KINDS = ['dagger', 'wand', 'focus'], FOCUS_KINDS = ['staff', 'focus', 'wand'];
 const CLASS_KIND = ['staff', 'sword', 'fist', 'focus'];
 // a Weapon Master is the fighter who can pick up any weapon: each kind is its own skill that grows the more you use it
 const PATH_KINDS = [['staff'], ['sword', 'spear', 'bow'], ['fist'], ['focus']], suits = (c, k) => PATH_KINDS[c].includes(k);
 const STARTER = ['apprentice_staff', 'practice_sword', 'wraps', 'focus'], HEIRLOOM = ['oak_staff', 'iron_sword', 'gauntlets', 'spirit_focus'];
-const SKILLS = { sword: 'Swordplay', spear: 'Spear', bow: 'Archery', fist: 'Fist fighting', magic: 'Spellcasting', mining: 'Mining', herbalism: 'Herbalism', alchemy: 'Alchemy', smithing: 'Smithing', riding: 'Riding', persuasion: 'Persuasion', stealth: 'Stealth', hunting: 'Hunting', evasion: 'Evasion' };
+const SKILLS = { dagger: 'Dagger', sword: 'Swordplay', spear: 'Spear', bow: 'Archery', fist: 'Fist fighting', magic: 'Spellcasting', mining: 'Mining', herbalism: 'Herbalism', alchemy: 'Alchemy', smithing: 'Smithing', riding: 'Riding', persuasion: 'Persuasion', stealth: 'Stealth', hunting: 'Hunting', evasion: 'Evasion' };
 const MED_SPOTS = [{ name: 'the rune stone', x: 4, z: -4, lv: 1, mult: 1, y: .45 }, { name: 'the lake shrine stone', x: 51, z: 66, lv: 5, mult: 1.5, y: .3 }, { name: 'the ember vent', x: -48, z: 4, lv: 10, mult: 2, y: .3 }];
 const WARREN = { x: -26, z: 46 };
 const NODE_SPOTS = [
@@ -1027,6 +1032,8 @@ function makeWeapon(id, elemColor = 0x9fd0ff) {
     const a = 1.5 / 2, h = Math.sin(a) * arc; const str = new THREE.Mesh(new THREE.CylinderGeometry(.002, .002, h * 2, 4), std({ color: 0xeeeadc })); str.position.x = arc * .73 - Math.cos(a) * arc; weapon.add(str);
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .1, 8), std({ color: 0x3a2014 })); grip.position.x = arc * .73 - arc; weapon.add(grip); weapon.children.forEach(c => c.position.x -= arc * .73 - arc); }
   if (W.kind === 'focus') { weapon = new THREE.Mesh(new THREE.IcosahedronGeometry(strong ? .055 : .04, 1), std({ color: elemColor, emissive: elemColor, emissiveIntensity: strong ? 2.8 : 1.4 })); weapon.userData.float = true; }
+  if (W.kind === 'dagger') { weapon = makeWeapon('iron_sword'); weapon.scale.setScalar(.45); }
+  if (W.kind === 'wand') { weapon = makeWeapon('apprentice_staff'); weapon.scale.setScalar(.28); }
   if (W.kind === 'fist') { weapon = new THREE.Group();
     const m = std({ color: strong ? 0x8a8f98 : 0xe8dcc0, metalness: strong ? .9 : 0, roughness: strong ? .3 : .9 }); const w = new THREE.Mesh(new THREE.CylinderGeometry(.045, .042, .07, 12, 1, true), m); w.rotation.z = Math.PI / 2; weapon.add(w); }
   return weapon;
@@ -1052,8 +1059,10 @@ function mountWeapon(rig, elemColor) {
 }
 const SWORD_ROT = [-.1, .119, -1.745]; // measured: the blade points forward and a little up from the fist, the way a fighter holds it
 function remountWeapon() { if (!pv) return; if (pv.weapon) { if (pv.weapon.userData.pair) pv.weapon.userData.pair.parent.remove(pv.weapon.userData.pair); pv.weapon.parent.remove(pv.weapon); pv.extras = pv.extras.filter(e => e !== pv.weapon); }
-  const el = L.elem >= 0 ? ELEMENTS[L.elem][1] : 0x9fd0ff; pv.weapon = mountWeapon(pv.rig, el); if (pv.weapon) pv.extras.push(pv.weapon); }
-function drawWeapon() { drawT = 8; if (!L.weapon || drawn) return; drawn = true; remountWeapon(); }
+  const el = L.elem >= 0 ? ELEMENTS[L.elem][1] : 0x9fd0ff; pv.weapon = mountWeapon(pv.rig, el); if (pv.weapon) pv.extras.push(pv.weapon);
+  if (pv.offW) { pv.offW.parent && pv.offW.parent.remove(pv.offW); pv.extras = pv.extras.filter(e => e !== pv.offW); pv.offW = null; }
+  if (L.off && WEAPONS[L.off] && pv.rig.b.leftHand) { const o = makeWeapon(L.off, el); if (o) { if (drawn) { pv.rig.b.leftHand.add(o); o.position.set(.06, -.01, .02); if (WEAPONS[L.off].kind === 'dagger') o.rotation.set(SWORD_ROT[0], -SWORD_ROT[1], -SWORD_ROT[2]); if (WEAPONS[L.off].kind === 'wand') o.rotation.set(0, 0, -Math.PI / 2); } else { (pv.rig.b.hips).add(o); o.position.set(-.15, .02, .05); o.rotation.set(Math.PI + .3, 0, .2); } pv.offW = o; pv.extras.push(o); } } }
+function drawWeapon() { drawT = 8; if ((!L.weapon && !L.off) || drawn) return; drawn = true; remountWeapon(); }
 function sheathe(quiet) { drawT = 0; if (!drawn) return; drawn = false; remountWeapon(); if (!quiet && L.weapon) toast(`You put your ${WEAPONS[L.weapon].name.toLowerCase()} away. Your hands are free.`); }
 function equipWeapon(id) {
   L.weapon = id; drawn = false; if (!pv) return;
@@ -1297,11 +1306,13 @@ function smithShop() {
     const buy = (label, sub, price0, owned, act) => { const price = Math.round(price0 * priceMul()); rows.push({ label, sub: `${price} coins · ${sub}`, btn: owned ? 'Owned' : 'Buy', off: owned || L.coins < price, act: () => { L.coins -= price; act(); } }); };
     buy('Pickaxe', 'breaks ore rocks', 40, L.tools.pickaxe, () => { L.tools.pickaxe = 1; toast('You buy a sturdy iron pickaxe.'); });
     buy('Sickle', 'cuts herbs without killing the plant', 25, L.tools.sickle, () => { L.tools.sickle = 1; toast('You buy a small curved sickle.'); });
-    for (const id of ['practice_sword', 'iron_sword', 'wooden_spear', 'iron_spear', 'hunting_bow', 'longbow', 'wraps', 'gauntlets']) { const W = WEAPONS[id], own = L.weapons.includes(id); rows.push({ label: W.name, sub: `${W.price} coins · ${W.kind} weapon, power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); toast(`You buy the ${W.name}.${L.weapon === id ? ' You hold it now.' : ' Equip it from your bag.'}`); } }); }
+    for (const id of ['practice_sword', 'iron_sword', 'iron_dagger', 'wooden_spear', 'iron_spear', 'hunting_bow', 'longbow', 'wraps', 'gauntlets']) { const W = WEAPONS[id], own = L.weapons.includes(id); rows.push({ label: W.name, sub: `${W.price} coins · ${W.kind} weapon, power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); toast(`You buy the ${W.name}.${L.weapon === id ? ' You hold it now.' : ' Equip it from your bag.'}`); } }); }
     buy('Mining lesson', 'learn to find the seam in a rock', 30, L.skills.mining, () => { L.skills.mining = 1; gainXp(20, 'a mining lesson'); toast('Brakka shows you where to strike. You can now mine ore.'); });
     if (g < 5) { const u0 = UPG[g + 1], half = L.fate && L.fate.secret === 3, u1 = half ? { coins: Math.ceil(u0.coins / 2), ore: Object.fromEntries(Object.entries(u0.ore).map(([k, n]) => [k, Math.ceil(n / 2)])) } : u0, dw = L.race === 3, u = dw ? { coins: Math.ceil(u1.coins * .6 * priceMul()), ore: Object.fromEntries(Object.entries(u1.ore).map(([k, n]) => [k, Math.max(1, n - 1)])) } : { coins: Math.ceil(u1.coins * priceMul()), ore: u1.ore }; rows.push({ label: `Upgrade your ${w} to +${g + 1}`, sub: `${u.coins} coins + ${costText(u.ore)} · each step adds ${dw ? '32% damage (you work the anvil beside Brakka: dwarf hands waste less ore)' : '25% damage'}${repTag()}`, btn: 'Forge', off: L.coins < u.coins || !canPay(u.ore),
       act: () => { L.coins -= u.coins; for (const [k, n] of Object.entries(u.ore)) take(k, n); L.gear = g + 1; practice('smithing', dw ? 10 : 4); toast(dw ? `You and Brakka fold the steel together. Your ${w} is +${g + 1}, dwarf-forged.` : `Brakka hammers your ${w} to +${g + 1}. It hits harder now.`); } }); }
     else rows.push({ label: `Your ${w} is +5`, sub: 'Brakka has nothing left to teach this steel.' });
+    rows.push(...forgeRows());
+    for (const t of TECHS.filter(t => t.skill !== 'magic')) { const own = (L.techs || {})[t.id] !== undefined, price = Math.round(t.price * priceMul()); rows.push({ label: `Scroll: ${t.name}`, sub: `${price} coins · ${GRADES[t.grade]}-grade ${t.el} ${SKILLS[t.skill].toLowerCase()} technique${t.realm ? ` · needs the ${REALMS[t.realm].name} realm to study` : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < price, act: () => { L.coins -= price; (L.techs ||= {})[t.id] = 0; toast(`You buy the ${t.name}. Study it from your bag, once a day.`); } }); }
     rows.push(...sellRows(k => ['copper', 'iron', 'starsilver', 'tusk'].includes(k)));
     return { head: `<div>You have <b>${L.coins}</b> coins. Your ${w} is +${g}. Brakka buys ore and goblin tusks.</div>`, rows }; });
 }
@@ -1322,15 +1333,81 @@ function meritShop() {
     { label: 'Azure Pine robe', sub: `${OUTFITS.sect.merit} merit · ${OUTFITS.sect.note}`, btn: L.wardrobe.includes('sect') ? 'Owned' : 'Exchange', off: L.wardrobe.includes('sect') || L.merit < OUTFITS.sect.merit, act: () => { L.merit -= OUTFITS.sect.merit; L.wardrobe.push('sect'); toast('You receive a blue disciple robe. It is in your closet at home.'); } },
     { label: 'Pine-breath manual', sub: '80 merit · +25% XP while meditating', btn: L.manual ? 'Learned' : 'Exchange', off: L.manual || L.merit < 80, act: () => { L.merit -= 80; L.manual = true; toast('You memorize the Pine-breath manual. Meditation is faster now.'); } }] }));
 }
-function weaponRows() { const r = L.weapons.map(id => { const W = WEAPONS[id], m = suits(L.cls, W.kind); return { label: W.name, col: '#f1c86a', sub: `${W.kind} weapon · power ×${W.pow}${m ? ' · suits your path' : ' · not your path (60% power)'}`, btn: L.weapon === id ? 'Holding' : 'Equip', off: L.weapon === id, act: () => equipWeapon(id) }; });
+
+// ================= ARTIFACTS: grades, the realm gate, forging, spirits and the natal bond =================
+// Our own ladder for the Ninefold Sky. Weapons and treasures share these names with materials and herbs, so rarity reads the same.
+const GRADES = ['Mortal', 'Dawn', 'Dusk', 'Earthbound', 'Skyward', 'Hallowed', 'Sovereign', 'Starfallen', 'Ninefold'];
+const GRADE_MUL = [1, 1.15, 1.3, 1.5, 1.9, 2.5, 3.3, 4.4, 6];
+const GRADE_GATE = [0, 0, 1, 1, 2, 3, 4, 5, 5]; // the realm you need to wake its true power (realms 0-4 exist in chapter one)
+const SUBTIER = { 3: ['Low', 'Middle', 'High'], 4: ['Low', 'Middle', 'High'], 5: ['Low', 'Middle', 'High', 'Peak'], 7: ['Low', 'Middle', 'High'] };
+const QUENCH = [[1, 'single-fold', 1], [10, 'tenfold', 1.08], [50, 'fiftyfold', 1.16], [100, 'hundredfold', 1.26], [200, 'two-hundredfold', 1.36]]; // folds of quenching and refining
+const MATERIALS = { wood: ['Seasoned wood', .9, 0], copper: ['Copper', .92, 0], iron: ['Pig iron', 1, 0], steel: ['Bloom steel', 1.1, 0], pattern: ['Patterned steel', 1.22, 1], starsilver: ['Starsilver', 1.35, 2], skyiron: ['Sky-iron (no longer mined)', 1.5, 3] }; // [name, power, smith realm needed]
+const ART_BASE = { // the starting state of each weapon you can own
+  practice_sword: { g: 0, q: 0, m: 'wood' }, rusty_sword: { g: 3, sub: 0, q: 3, m: 'skyiron', ancient: 1, spirit: 'dormant', hidden: 1 }, iron_sword: { g: 0, q: 1, m: 'iron' },
+  wraps: { g: 0, q: 0, m: 'wood' }, gauntlets: { g: 0, q: 1, m: 'iron' }, apprentice_staff: { g: 0, q: 0, m: 'wood' }, oak_staff: { g: 1, q: 1, m: 'wood' },
+  wooden_spear: { g: 0, q: 0, m: 'wood' }, iron_spear: { g: 0, q: 1, m: 'iron' }, hunting_bow: { g: 0, q: 0, m: 'wood' }, longbow: { g: 1, q: 1, m: 'wood' },
+  focus: { g: 0, q: 0, m: 'wood' }, spirit_focus: { g: 2, q: 0, m: 'wood' }, iron_dagger: { g: 0, q: 1, m: 'iron' }, willow_wand: { g: 1, q: 0, m: 'wood' }, moon_mirror: { g: 2, q: 1, m: 'steel' } };
+function art(id) { L.arts ||= {}; if (!L.arts[id]) L.arts[id] = Object.assign({ kills: 0, spirit: 'none' }, ART_BASE[id] || { g: 0, q: 0, m: 'iron' }); return L.arts[id]; }
+function gradeName(a) { const sub = SUBTIER[a.g]; return GRADES[a.g] + (sub ? ' ' + sub[Math.min(sub.length - 1, a.sub || 0)] : '') + ' grade'; }
+const senseCap = () => 1 + realmIdx(L.level) * 2 + (L.race === 1 || L.race === 4 ? 1 : 0); // divine sense: how many artifact grades you can keep awake at once
+const senseCost = id => id && WEAPONS[id] ? art(id).g : 0;
+// the true power of one weapon in your hands right now
+function weaponPower(id) { const W = WEAPONS[id]; if (!W) return { pow: 0 }; const a = art(id), M = MATERIALS[a.m] || MATERIALS.iron, Q = QUENCH[a.q || 0];
+  const hiddenNow = !!a.hidden && skill(FOCUS_KINDS.includes(W.kind) ? 'magic' : W.kind) < 25;
+  const g = hiddenNow ? 0 : a.g, gated = realmIdx(L.level) < GRADE_GATE[g];
+  let pow = W.pow * (hiddenNow ? 1 : M[1] * Q[2]) * (gated && !a.force ? 1 : GRADE_MUL[g] * (1 + .05 * (a.sub || 0)));
+  if (a.spirit === 'awake') pow *= 1.15 + Math.min(.3, (a.kills || 0) / 2000);
+  if (L.natal === id) pow *= 1.2;
+  const used = senseCost(L.weapon) + senseCost(L.off), cap = senseCap(); if (used > cap) pow *= Math.max(.5, cap / used); // too many awake artifacts: they share your divine sense
+  return { pow, gated, hiddenNow, g }; }
+function focusMul() { let best = 0; for (const id of [L.weapon, L.off]) { const W = WEAPONS[id]; if (W && FOCUS_KINDS.includes(W.kind)) best = Math.max(best, weaponPower(id).pow); } return best || .55; } // spells cast without a focus in hand are weaker
+function artNote(id) { const W = WEAPONS[id], a = art(id), P = weaponPower(id);
+  if (P.hiddenNow) return `${W.kind} · looks worthless... but something stirs inside it. (Train ${W.kind === 'sword' ? 'swordplay' : 'its skill'} to 25 to understand it.)`;
+  return `${W.kind} · ${gradeName(a)} · ${QUENCH[a.q || 0][1]} ${MATERIALS[a.m] ? MATERIALS[a.m][0].toLowerCase() : ''}${a.ancient ? ' · ancient' : ''}${a.spirit === 'awake' ? ' · spirit awake' : a.spirit === 'dormant' ? ' · a sleeping spirit' : ''}${L.natal === id ? ' · natal bond' : ''} · power ×${P.pow.toFixed(2)}${P.gated ? ` · <span style="color:#ff9a7a">sealed: needs the ${REALMS[GRADE_GATE[P.g]].name} realm${a.force ? ', forced (backlash!)' : ''}</span>` : ''}`; }
+function artKill(id) { if (!id) return; const a = art(id); a.kills = (a.kills || 0) + 1;
+  if (a.hidden && !weaponPower(id).hiddenNow && !a.revealed) { a.revealed = 1; banner('An ancient blade'); toast(`Now you understand it: your ${WEAPONS[id].name.toLowerCase()} is an ancient ${gradeName(a)} artifact of sky-iron, folded a hundred times by smiths whose methods are lost.`); }
+  if (a.spirit === 'dormant' && a.kills >= 40 && realmIdx(L.level) >= 1 && !weaponPower(id).hiddenNow) { a.spirit = 'awake'; banner('Artifact spirit awakens'); toast(`Your ${WEAPONS[id].name.toLowerCase()} hums. A spirit that slept for ages wakes inside it and grows with every battle.`); } }
+// ---- technique scrolls: how you fight. Graded like artifacts, each with an element; you study them, and your species and class set how fast ----
+const TECHS = [
+  { id: 'leaf_sword', name: 'Drifting Leaf Sword Art', grade: 1, el: 'Wood', skill: 'sword', mul: 1.15, price: 60 },
+  { id: 'river_spear', name: 'Rising River Spear Form', grade: 1, el: 'Water', skill: 'spear', mul: 1.15, price: 60 },
+  { id: 'hawk_eye', name: 'Hawk-Eye Archery', grade: 1, el: 'Wind', skill: 'bow', mul: 1.15, price: 60 },
+  { id: 'iron_body', name: 'Iron Bell Body', grade: 1, el: 'Metal', skill: 'fist', mul: 1.15, price: 60 },
+  { id: 'ember_palm', name: 'Ember Palm Incantation', grade: 1, el: 'Fire', skill: 'magic', mul: 1.15, price: 70 },
+  { id: 'twin_fang', name: 'Twin Fang Dagger Steps', grade: 1, el: 'Wind', skill: 'dagger', mul: 1.2, price: 55 },
+  { id: 'thunder_edge', name: 'Nine Thunder Edge', grade: 2, el: 'Lightning', skill: 'sword', mul: 1.3, price: 220, realm: 1 },
+  { id: 'moon_tide', name: 'Moon Tide Mantra', grade: 2, el: 'Yin', skill: 'magic', mul: 1.3, price: 240, realm: 1 } ];
+// materials and herbs use the same grade names as artifacts, so you can compare rarity at a glance
+const MAT_GRADE = { copper: 0, iron: 0, dewleaf: 0, berries: 0, browncap: 0, redcap: 0, tusk: 0, moonpetal: 1, silverfern: 1, emberroot: 1, healpill: 1, starsilver: 2, foxcore: 2, spiritpill: 2 };
+function techMul(sk) { let m = 1; for (const t of TECHS) if ((L.techs || {})[t.id] >= 100 && t.skill === sk) m = Math.max(m, t.mul); return m; }
+function studyTech(t) { L.techs ||= {}; const key = 'study_' + t.id; if (L.liked[key] === L.day) { toast('Your mind is full. Study again tomorrow.'); return; }
+  if (t.realm && realmIdx(L.level) < t.realm) { toast(`The words swim on the page. You need the ${REALMS[t.realm].name} realm to grasp this ${GRADES[t.grade]}-grade art.`); return; }
+  L.liked[key] = L.day; const gain = Math.round(22 * learnRate(t.skill) / (1 + t.grade * .3)); L.techs[t.id] = Math.min(100, (L.techs[t.id] || 0) + gain); L.energy = Math.max(0, L.energy - 15);
+  toast(L.techs[t.id] >= 100 ? `You master the ${t.name}! Your ${SKILLS[t.skill].toLowerCase()} strikes ${Math.round((t.mul - 1) * 100)}% harder.` : `You study the ${t.name}: ${L.techs[t.id]}% understood.`); }
+function techRows() { const own = TECHS.filter(t => (L.techs || {})[t.id] !== undefined); return own.map(t => ({ label: `${t.name} (${GRADES[t.grade]} grade, ${t.el})`, sub: `${SKILLS[t.skill]} technique · ${L.techs[t.id] >= 100 ? `mastered: +${Math.round((t.mul - 1) * 100)}%` : `${L.techs[t.id]}% understood · one study a day`}`, btn: L.techs[t.id] >= 100 ? 'Mastered' : 'Study', off: L.techs[t.id] >= 100, act: () => studyTech(t) })); }
+// a weapon with Brakka: fold it more times (quench and refine) or reforge it in a better metal. Harder metals need a stronger smith.
+function forgeRows() { const rows = [], id = L.weapon; if (!id) return rows; const W = WEAPONS[id], a = art(id); if (a.ancient || W.wood || ['staff', 'focus', 'wand'].includes(W.kind)) return rows;
+  const smithRealm = Math.max(1, Math.floor(skill('smithing') / 30)); // Brakka is Awakened Vein; your own smithing can carry it further
+  if ((a.q || 0) < 4) { const nq = (a.q || 0) + 1, need = nq >= 3 ? 1 : 0, cost = [0, 25, 60, 120, 220][nq], ore = nq >= 3 ? { iron: nq } : { copper: nq + 1 };
+    rows.push({ label: `Fold your ${W.name.toLowerCase()} ${QUENCH[nq][0]} times (${QUENCH[nq][1]})`, sub: `${cost} coins + ${costText(ore)} · quenched and refined again and again: harder and tougher (×${QUENCH[nq][2]})${need > smithRealm ? ' · needs a smith of the Awakened Vein realm' : ''}`, btn: 'Fold', off: L.coins < cost || !Object.entries(ore).every(([k, n]) => count(k) >= n) || need > smithRealm,
+      act: () => { L.coins -= cost; for (const [k, n] of Object.entries(ore)) take(k, n); a.q = nq; practice('smithing', 3 + nq); toast(`The hammer rings for hours. Your ${W.name.toLowerCase()} is now ${QUENCH[nq][1]}.`); } }); }
+  for (const [m, ore, cost] of [['steel', { iron: 3 }, 60], ['pattern', { iron: 5 }, 140], ['starsilver', { starsilver: 3 }, 260]]) { if ((MATERIALS[a.m] || MATERIALS.iron)[1] >= MATERIALS[m][1]) continue; const M = MATERIALS[m];
+    rows.push({ label: `Reforge it in ${M[0].toLowerCase()}`, sub: `${cost} coins + ${costText(ore)} · power ×${M[1]}${M[2] > smithRealm ? ` · too hard for this forge: needs a smith of the ${REALMS[M[2]].name} realm` : ''}${m === 'starsilver' ? ' · conducts qi: the blade can be raised a grade' : ''}`, btn: 'Reforge', off: L.coins < cost || !Object.entries(ore).every(([k, n]) => count(k) >= n) || M[2] > smithRealm,
+      act: () => { L.coins -= cost; for (const [k, n] of Object.entries(ore)) take(k, n); a.m = m; if (m === 'starsilver' && a.g < 2) a.g++; practice('smithing', 8); toast(`Your ${W.name.toLowerCase()} is reborn in ${M[0].toLowerCase()}.${m === 'starsilver' ? ` It rises to ${gradeName(a)}.` : ''}`); } }); break; }
+  return rows; }
+function weaponRows() { const r = []; for (const id of L.weapons) { const W = WEAPONS[id], a = art(id), offOk = OFF_KINDS.includes(W.kind) && L.weapon !== id;
+    r.push({ label: W.name + (L.off === id ? ' (second hand)' : ''), col: '#f1c86a', sub: artNote(id), btn: L.weapon === id ? 'Holding' : 'Main hand', off: L.weapon === id, act: () => { if (L.off === id) L.off = null; equipWeapon(id); } });
+    if (offOk) r.push({ label: `↳ ${W.name} in your second hand`, sub: W.kind === 'dagger' ? 'Strike twice: the dagger follows every blow.' : 'A focus in hand makes every spell stronger.', btn: L.off === id ? 'Take back' : 'Second hand', act: () => { L.off = L.off === id ? null : id; remountWeapon(); toast(L.off ? `You hold the ${W.name.toLowerCase()} in your other hand.` : 'Your second hand is free.'); } });
+    const P = weaponPower(id); if (P.gated && !P.hiddenNow) r.push({ label: `↳ Force the ${W.name.toLowerCase()}'s power`, sub: 'Your realm is too low to wake it. Forcing it gives full power, but every strike hurts you too.', btn: a.force ? 'Stop forcing' : 'Force it', act: () => { a.force = !a.force; } });
+    if (a.g >= 1 && L.natal !== id && !P.hiddenNow) r.push({ label: `↳ Bond the ${W.name.toLowerCase()} as your natal artifact`, sub: `Only one at a time. +20% power and it leaps to your hand instantly. Costs 40 energy${L.natal ? `; breaks your bond with the ${WEAPONS[L.natal].name.toLowerCase()}` : ''}.`, btn: 'Bond', off: L.energy < 40, act: () => { L.energy -= 40; L.natal = id; banner('Natal bond'); toast(`You pour your blood and qi into the ${W.name.toLowerCase()}. It is part of you now.`); } }); }
   if (L.heirloom && !L.weapons.includes(L.heirloom)) { const W = WEAPONS[L.heirloom], ok = L.age >= (L.heirAge || 16); r.push({ label: `Family weapon: ${W.name}`, sub: ok ? 'Your family says you are ready. It is yours.' : `Your family keeps it until you are ${L.heirAge || 16}.`, btn: ok ? 'Take it' : 'Wait', off: !ok, act: () => { L.weapons.push(L.heirloom); toast(`Your family hands you the ${W.name}. Equip it from your bag.`); } }); }
   if (L.weapon) r.push({ label: 'Put your weapon away', sub: 'Fight bare-handed', btn: 'Unequip', act: () => equipWeapon(null) }); if (!L.weapons.length) r.push({ label: 'No weapon', sub: 'Buy one from Brakka (swords, spears, bows, fist weapons) or Sable (staffs, crystals), or find one in the wild.' }); return r; }
 function skillRow() { const s = Object.keys(SKILLS).filter(k => skill(k) > 0).map(k => `${SKILLS[k]} ${skill(k)}`); return { label: 'Skills (grow with practice)', sub: s.length ? s.join(' · ') : 'None yet. Fight, gather, ride and talk to improve.' }; }
 function relRow() { const known = Object.keys(L.rel).sort((a, b) => rel(b) - rel(a)).slice(0, 8); return { label: 'People you know', sub: known.length ? known.map(n => `${esc(n)}: ${relName(n)}`).join(' · ') : 'Talk to people to get to know them.' }; }
 function openBag() {
   openPanel('Your bag', () => {
-    const rows = [...weaponRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
-      const r = { label: `${it.name} ×${n}`, col: TIERCOL[it.tier], sub: it.tier ? `${it.tier}${it.note ? ' · ' + it.note : ''}${it.price ? ` · sells for ${it.price} coins` : ''}` : 'Job item' };
+    const rows = [...weaponRows(), ...techRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
+      const r = { label: `${it.name} ×${n}`, col: TIERCOL[it.tier], sub: it.tier ? `${MAT_GRADE[k] !== undefined ? GRADES[MAT_GRADE[k]] + '-grade material · ' : ''}${it.tier}${it.note ? ' · ' + it.note : ''}${it.price ? ` · sells for ${it.price} coins` : ''}` : 'Job item' };
       if (it.use) { r.btn = it.use; r.act = () => usePill(k); } return r; })];
     const tools = [L.tools.pickaxe && 'pickaxe', L.tools.sickle && 'sickle'].filter(Boolean).join(', ') || 'none';
     const skills = [L.skills.mining && 'mining', L.skills.alchemy && 'alchemy'].filter(Boolean).join(', ') || 'none';
@@ -1715,7 +1792,24 @@ function familySkill() {
 // ================= LIVING WORLD: skills, people, guild reception, houses, law, horses, meditation =================
 // ---- skills that grow with practice (0 to 100) ----
 const skill = k => Math.floor((L && L.sk[k]) || 0);
-function practice(k, amt) { amt *= (L.race === 0 ? 1.25 : 1) * (L.race === 3 && ['mining', 'smithing', 'alchemy'].includes(k) ? 1.5 : 1); const before = skill(k); L.sk[k] = Math.min(100, (L.sk[k] || 0) + amt * .3 / (1 + (L.sk[k] || 0) / 15)); const now = skill(k); if (now > before && (now <= 3 || now % 5 === 0)) toast(`${SKILLS[k]} skill rose to ${now}.`); }
+
+// ================= LEARNING SPEED: species first, class second (Samba, 2026-12-18) =================
+// Your species sets how fast you learn each kind of skill; your class multiplies on top of that and sets how far you can go.
+// So an elf swordsman still learns magic faster than a human swordsman, but a human mage beats both at spells.
+const SKILL_KIND = { sword: 'weapon', spear: 'weapon', bow: 'weapon', dagger: 'weapon', fist: 'body', magic: 'magic', mining: 'craft', smithing: 'craft', alchemy: 'craft', herbalism: 'craft', riding: 'body', evasion: 'body', stealth: 'body', hunting: 'body', persuasion: 'social' };
+const SPECIES_LEARN = [ // human, elf, beastkin, dwarf, spiritborn
+  { weapon: 1.25, magic: 1.25, body: 1.25, craft: 1.25, social: 1.3 },   // humans: quick at everything, short lives
+  { weapon: .9, magic: 1.5, body: 1, craft: .95, social: 1, bow: 1.35 }, // elves: born to magic and the bow
+  { weapon: 1.15, magic: .7, body: 1.45, craft: .85, social: .9 },       // beastkin: bodies first
+  { weapon: 1.05, magic: .85, body: .9, craft: 1.6, social: .85 },       // dwarves: the forge and the mine
+  { weapon: .9, magic: 1.35, body: 1, craft: 1, social: 1.1 } ];         // spiritborn: close to the world's energy
+const CLASS_LEARN = [ // mage, weapon master, martial artist, elementalist
+  { weapon: .7, magic: 1.35, body: .9, craft: 1, social: 1 }, { weapon: 1.4, magic: .65, body: 1.05, craft: 1, social: 1 },
+  { weapon: .9, magic: .7, body: 1.4, craft: 1, social: 1 }, { weapon: .75, magic: 1.3, body: .9, craft: 1, social: 1 } ];
+const CLASS_CAP = [ { weapon: 60, magic: 100, body: 80 }, { weapon: 100, magic: 55, body: 90 }, { weapon: 75, magic: 55, body: 100 }, { weapon: 60, magic: 100, body: 80 } ];
+function learnRate(k) { const c = SKILL_KIND[k] || 'body', S = SPECIES_LEARN[L.race] || SPECIES_LEARN[0]; return (S[k] || S[c] || 1) * ((CLASS_LEARN[L.cls] || {})[c] || 1); }
+function skillCap(k) { const c = SKILL_KIND[k] || 'body', base = (CLASS_CAP[L.cls] || {})[c] ?? 100, S = SPECIES_LEARN[L.race] || SPECIES_LEARN[0]; return Math.min(100, base + ((S[k] || S[c] || 1) >= 1.3 ? 15 : 0)); }
+function practice(k, amt) { amt *= learnRate(k); const before = skill(k); L.sk[k] = Math.min(skillCap(k), (L.sk[k] || 0) + amt * .3 / (1 + (L.sk[k] || 0) / 15)); const now = skill(k); if (now > before && (now <= 3 || now % 5 === 0)) toast(`${SKILLS[k]} skill rose to ${now}.`); }
 // ---- relationships ----
 const REL_START = { 'Granny Lio': 80, 'Tomo': 40 };
 const rel = name => L.rel[name] ?? (REL_START[name] ?? 5);
@@ -1806,7 +1900,7 @@ function roleTalk(n) {
   return [{ line: 'Good day.', opts: [['Goodbye.']] }];
 }
 function mageShop() {
-  openPanel("Sable's satchel", () => ({ head: `<div>You have <b>${L.coins}</b> coins.</div>`, rows: ['apprentice_staff', 'oak_staff', 'focus', 'spirit_focus'].map(id => { const W = WEAPONS[id], own = L.weapons.includes(id);
+  openPanel("Sable's satchel", () => ({ head: `<div>You have <b>${L.coins}</b> coins.</div>`, rows: ['apprentice_staff', 'oak_staff', 'willow_wand', 'focus', 'spirit_focus', 'moon_mirror'].map(id => { const W = WEAPONS[id], own = L.weapons.includes(id);
     return { label: W.name, sub: `${W.price} coins · ${W.kind} · power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); else toast(`You buy the ${W.name}. Equip it from your bag.`); } }; }) }));
 }
 function pimShop() {
@@ -2774,7 +2868,7 @@ addEventListener('keydown', e => {
   if (k === 'escape') { e.preventDefault(); escapeKey(); return; }
   if (anyOverlay()) { if (k === 'l' && lightOpen) toggleLight(); if (k === 'i' && panel) closePanel(); return; }
   if (k === 'v') toggleCam(); if (k === 'i') openBag(); if (k === 'e') useNearest(); if (k === 't') toggleTorch(); if (k === 'l') toggleLight();
-  if (phase === 'play' && !anyOverlay()) { if (k === 'c') setStance('crouch'); if (k === 'z') setStance('prone'); if (k === 'x') setStance('kneel'); if (k === 'f') dodgeRoll(); if (k === 'g') climbBtn(); }
+  if (phase === 'play' && !anyOverlay()) { if (k === 'c') setStance('crouch'); if (k === 'z') setStance('prone'); if (k === 'x') setStance('kneel'); if (k === 'f') dodgeRoll(); if (k === 'g') climbBtn(); if (k === 'k') castSpell(); }
   if (k === 'r' && riding) dismount(); else if (k === 'r' && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   if (k === ' ') { e.preventDefault(); jump(); }
   if (k === 'q') familySkill();
@@ -2832,7 +2926,7 @@ cv.addEventListener('wheel', e => { dist = Math.max(1.4, Math.min(12, dist + Mat
   cv.addEventListener('pointerup', e => { if (e.pointerId === lid) lid = null; });
   $('touch').addEventListener('pointerdown', e => { e.preventDefault(); const k = e.target.dataset.k; if (!k || phase !== 'play' || anyOverlay()) return;
     if (k === 'e') useNearest(); if (k === 'bag') openBag(); if (k === 'med') meditateBtn(); if (k === 'jump') jump(); if (k === 'atk') attack(); if (k === 'v') toggleCam(); if (k === 'l') toggleLight(); if (k === 'form') toggleForm();
-    if (k === 'crouch') setStance('crouch'); if (k === 'prone') setStance('prone'); if (k === 'kneel') setStance('kneel'); if (k === 'climb') climbBtn(); if (k === 'roll') dodgeRoll();
+    if (k === 'crouch') setStance('crouch'); if (k === 'prone') setStance('prone'); if (k === 'kneel') setStance('kneel'); if (k === 'climb') climbBtn(); if (k === 'roll') dodgeRoll(); if (k === 'spell') castSpell();
     if (k === 'run') { touchRun = !touchRun; e.target.classList.toggle('on', touchRun); } });
 }
 
@@ -2913,19 +3007,30 @@ function attack() {
   const R = RACES[L.race], C = CLASSES[L.cls];
   let power = C.magic ? R.mag : R.phy; if (C.name === 'Elementalist' && R.name === 'Spiritborn') power *= 1.5;
   if (L.race === 2 && BLOODLINES[L.beast]) power *= .7 + .3 * BLOODLINES[L.beast].mult; // the blood shows even in human shape
-  const match = W && suits(L.cls, W.kind), wmul = W ? (match ? W.pow : W.pow * .6) : (C.name === 'Martial Artist' ? .8 : .45);
-  const skn = C.magic ? 'magic' : (W && SKILLS[W.kind] ? W.kind : 'fist'); practice(skn, 1); const bow = !C.magic && W && W.kind === 'bow';
-  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * (L.race === 3 ? .32 : .25) : 0)), reach = C.magic ? Math.min(70, 9 + L.level * .9) : bow ? Math.min(70, 18 + L.level * 1.2) : (W && W.kind === 'spear' ? 3.8 : 3) + Math.min(1.5, L.level * .03);
+  // any class may use any weapon (Samba): a mage holding a sword swings it; magic needs a focus in hand (staff, wand, crystal, mirror) to be strong
+  const caster = C.magic && (!W || FOCUS_KINDS.includes(W.kind)); if (C.magic && !caster) power = R.phy;
+  const WP = W ? weaponPower(L.weapon) : null, match = W && suits(L.cls, W.kind), wmul = caster ? focusMul() : W ? WP.pow * (match ? 1 : .85) : (C.name === 'Martial Artist' ? .8 : .45);
+  const skn = caster ? 'magic' : (W && SKILLS[W.kind] ? W.kind : 'fist'); practice(skn, 1); const bow = !caster && W && W.kind === 'bow';
+  if (W && WP.gated && art(L.weapon).force && !caster) { L.hp = Math.max(1, L.hp - Math.ceil(maxHp(L) * .04)); hurt = .2; if (!L.forceTold) { L.forceTold = 1; toast('The sealed power tears at your meridians as you strike.'); } }
+  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * (L.race === 3 ? .32 : .25) : 0)) * techMul(skn), reach = caster ? Math.min(70, 9 + L.level * .9) : bow ? Math.min(70, 18 + L.level * 1.2) : (W && W.kind === 'spear' ? 3.8 : 3) + Math.min(1.5, L.level * .03);
   const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), aim = aimDir();
   let best = null, bd = reach;
-  for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > (C.magic || bow ? .8 : .3)) { best = f; bd = d; } }
+  for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > (caster || bow ? .8 : .3)) { best = f; bd = d; } }
   punchSide = -punchSide;
-  if (!best) { let vn = null, vd = C.magic ? 8 : 2.4; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const to = n.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < vd && to.normalize().dot(fwd) > .5) { vn = n; vd = d; } }
+  if (!best) { let vn = null, vd = caster ? 8 : 2.4; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const to = n.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < vd && to.normalize().dot(fwd) > .5) { vn = n; vd = d; } }
     // a crime needs intent: the first press only warns you; attacking a person takes a second, deliberate press
     if (vn && bow) vn = null; if (vn) { const now = performance.now(); if (!(aimVillager && aimVillager.n === vn && now - aimVillager.t < 6000)) { aimVillager = { n: vn, t: now }; swing = 0; atkCd = .2; L.energy += 1.5; toast(`${vn.name} is a person, not an enemy. Attacking them is assault, a crime. Press Attack again to really do it.`); return; } best = vn; aimVillager = null; } }
-  if (C.magic || bow) castBolt(best, dmg, aim, bow); else if (best) hitEnemy(best, dmg); else { const T = treeAhead(fwd, W && W.kind === 'spear' ? 2.8 : W && W.kind === 'sword' ? 2.2 : 1.6); if (T) damageTree(T, dmg * (W && W.kind === 'sword' ? .8 : W && W.kind === 'spear' ? .5 : .45), fwd, null); }
+  if (caster || bow) castBolt(best, dmg, aim, bow); else if (best) { hitEnemy(best, dmg); if (L.off && WEAPONS[L.off] && WEAPONS[L.off].kind === 'dagger') { practice('dagger', .6); setTimeout(() => { if (best.dead <= 0) hitEnemy(best, dmg * .45 * weaponPower(L.off).pow * (1 + skill('dagger') / 100)); }, 180); } if (best.dead > 0) artKill(L.weapon); } else { const T = treeAhead(fwd, W && W.kind === 'spear' ? 2.8 : W && W.kind === 'sword' ? 2.2 : 1.6); if (T) damageTree(T, dmg * (W && W.kind === 'sword' ? .8 : W && W.kind === 'spear' ? .5 : .45), fwd, null); }
 }
 let punchSide = 1;
+
+// cast a spell whatever you hold: a focus in either hand makes it strong; with only weapons in hand it comes out weaker; non-mages have little mana for it
+function castSpell() { if (!L || FORM) return; if (atkCd > 0) return; if (L.energy < 4) { toast('Too tired to cast.'); return; }
+  const R = RACES[L.race], C = CLASSES[L.cls]; atkCd = .6; swing = .3; L.energy -= C.magic ? 2 : 4; drawT = 8; practice('magic', C.magic ? 1 : .5);
+  const fm = focusMul(); if (fm <= .55 && !L.spellTold) { L.spellTold = 1; toast('With no wand, staff or crystal in hand, your spell comes out weaker.'); }
+  const dmg = (8 + L.level * 3) * R.mag * (C.magic ? 1 : .55) * fm * (1 + skill('magic') / 100) * techMul('magic'), fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+  let best = null, bd = Math.min(70, 9 + L.level * .9); for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > .8) { best = f; bd = d; } }
+  castBolt(best, dmg, aimDir(), false); }
 // ---- sight: how far you can see grows with your realm (the cultivator's divine sense). Like big games, detail is
 // tiered by distance: people in full detail close by, moving less often further out, hidden beyond; the haze
 // thins as you grow stronger. Web distances are about a quarter of the PC ones so phones stay smooth.
@@ -3688,7 +3793,7 @@ function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name ===
   if (!best) { bd = 1e9; for (const H of GHOMES) { if (H.V !== V) continue; const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
-window.__game = { get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
