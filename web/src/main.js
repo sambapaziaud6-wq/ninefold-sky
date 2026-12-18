@@ -1,7 +1,9 @@
 // Ascension of the Ninefold Sky — Chapter One browser preview.
 // Bundled with esbuild into web/game.js (see web/build.mjs).
 import { makeDragon, updateDragon, breathe } from './dragon.js';
-import { raceLook, ageLook, tickTails, RACE_CLOTH, BEAST_KEYS, BEAST_LINES } from './races.js';
+import { raceLook, ageLook, tickTails, RACE_CLOTH, BEAST_KEYS, BEAST_LINES, BLOODLINES, rollBloodline } from './races.js';
+import { makeMonster, MONSTER_KINDS } from './monsters.js';
+import { makeQuad, makeSerpent, makeWyvernForm, makeEagleForm, transformFX, DRAGON_KINDS } from './beastforms.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -17,9 +19,9 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const SEC_PER_YEAR = 600, SEC_PER_DAY = 1440, START_AGE = 3, ADULT_AGE = 20, MAX_LEVEL = 50;
 const RACES = [
   { name: 'Human', strong: 'Balanced; levels up 10% faster', weak: 'No special affinity', h: 1.75, life: 80, xp: 1.1, mag: 1, phy: 1, hp: 1, spd: 1 },
-  { name: 'Elf', strong: '+30% spell power, +25% mana', weak: '-15% physical strength', h: 1.85, life: 400, xp: 1, mag: 1.3, phy: .85, hp: 1, spd: 1, ears: 'elf' },
-  { name: 'Beastkin', strong: '+30% strength, +20% speed', weak: '-20% mana', h: 1.9, life: 90, xp: 1, mag: .8, phy: 1.3, hp: 1, spd: 1.2, ears: 'beast' },
-  { name: 'Dwarf', strong: 'Earth magic and defence; +30% health', weak: '-15% speed', h: 1.35, life: 250, xp: 1, mag: 1, phy: 1, hp: 1.3, spd: .85 },
+  { name: 'Elf', strong: '+30% spell power, +25% mana; by far the best danger sense; see farther', weak: '-15% physical strength', h: 1.85, life: 400, xp: 1, mag: 1.3, phy: .85, hp: 1, spd: 1, ears: 'elf' },
+  { name: 'Beastkin', strong: '+30% strength, +20% speed; see much farther', weak: '-20% mana', h: 1.9, life: 90, xp: 1, mag: .8, phy: 1.3, hp: 1, spd: 1.2, ears: 'beast' },
+  { name: 'Dwarf', strong: 'Best crafters (cheaper, stronger forging); earth magic; +30% health', weak: '-15% speed', h: 1.35, life: 250, xp: 1, mag: 1, phy: 1, hp: 1.3, spd: .85 },
   { name: 'Spiritborn', strong: 'One chosen element at +50%', weak: '-30% to the opposite element', h: 1.7, life: 150, xp: 1, mag: 1.15, phy: 1, hp: 1, spd: 1, halo: true },
 ];
 const CLASSES = [
@@ -93,7 +95,7 @@ const CLASS_KIND = ['staff', 'sword', 'fist', 'focus'];
 // a Weapon Master is the fighter who can pick up any weapon: each kind is its own skill that grows the more you use it
 const PATH_KINDS = [['staff'], ['sword', 'spear', 'bow'], ['fist'], ['focus']], suits = (c, k) => PATH_KINDS[c].includes(k);
 const STARTER = ['apprentice_staff', 'practice_sword', 'wraps', 'focus'], HEIRLOOM = ['oak_staff', 'iron_sword', 'gauntlets', 'spirit_focus'];
-const SKILLS = { sword: 'Swordplay', spear: 'Spear', bow: 'Archery', fist: 'Fist fighting', magic: 'Spellcasting', mining: 'Mining', herbalism: 'Herbalism', alchemy: 'Alchemy', smithing: 'Smithing', riding: 'Riding', persuasion: 'Persuasion', stealth: 'Stealth', hunting: 'Hunting' };
+const SKILLS = { sword: 'Swordplay', spear: 'Spear', bow: 'Archery', fist: 'Fist fighting', magic: 'Spellcasting', mining: 'Mining', herbalism: 'Herbalism', alchemy: 'Alchemy', smithing: 'Smithing', riding: 'Riding', persuasion: 'Persuasion', stealth: 'Stealth', hunting: 'Hunting', evasion: 'Evasion' };
 const MED_SPOTS = [{ name: 'the rune stone', x: 4, z: -4, lv: 1, mult: 1, y: .45 }, { name: 'the lake shrine stone', x: 51, z: 66, lv: 5, mult: 1.5, y: .3 }, { name: 'the ember vent', x: -48, z: 4, lv: 10, mult: 2, y: .3 }];
 const WARREN = { x: -26, z: 46 };
 const NODE_SPOTS = [
@@ -353,7 +355,7 @@ function riverShape(x, z, h) { const d = riverDist(x, z); if (d > 16) return h; 
 const KINGDOMS = {
   varendell: { name: 'Kingdom of Varendell', ruler: 'King Aldous of Varenhold', law: ['Killing, assault and theft are crimes. The guards need a witness to arrest you, must tell you the charge, and you may stand trial.', 'Children under 12 cannot be charged with a crime; their family answers for them.', 'Anyone may travel the king\'s roads by day or night.', 'Nobles may carry swords in town. Commoners keep blades sheathed.'] },
   silverleaf: { name: 'the Silverleaf Concord', ruler: 'the Elder Council of Silverbough', law: ['Felling a living tree inside elven land is a crime.', 'Outsiders are welcome only between dawn and dusk.', 'Killing and theft are judged by the Elder Council.', 'Elves come of age at 12 for the lantern rule, but count as adults only at 100.'] },
-  ashmane: { name: 'the Ashmane clans', ruler: 'the Chieftain of the Ashmane', law: ['Strength is respected: outsiders must be level 10 or stronger to enter a clan camp.', 'A duel agreed by both fighters is not a crime.', 'Theft is punished by exile from every clan camp.', 'Children run free from age 8.'] },
+  ashmane: { name: 'the Ashmane clans', ruler: 'Aurelion, the Dragon King', law: ['Strength is respected: outsiders must be level 10 or stronger to enter a clan camp.', 'A duel agreed by both fighters is not a crime.', 'Theft is punished by exile from every clan camp.', 'Children run free from age 8.'] },
   cloudstep: { name: 'the Cloudstep Order', ruler: 'the Abbot of Cloudstep', law: ['The hermitage belongs to no king; it shelters anyone who comes in peace.', 'No blood may be spilled on the terraces.', 'Spiritborn novices stay on the terraces until they are 10.', 'Theft from a hermit is answered by banishment from every shrine.'] },
   ironhold: { name: 'Ironhold Deeps', ruler: 'Forge-lord Thrain of Deepforge', law: ['Outsiders pay a 5-coin gate toll the first time they enter.', 'Fire magic is forbidden inside the halls.', 'Breaking a contract is a crime, as bad as theft.', 'Young dwarves may not leave the hold before 15: the tunnels are dangerous.'] },
 };
@@ -1043,7 +1045,8 @@ async function buildPlayerBody() {
   const holder = new THREE.Group(); holder.add(vrm.scene); player.add(holder);
   const rig = new Rig(vrm.scene, humanBoneNames(vrm));
   const ex = attachExtras(rig, R, C, elemColor);
-  if (L.race === 2 && !BEAST_LINES[L.beast]) L.beast = BEAST_KEYS[Math.floor(Math.random() * BEAST_KEYS.length)];
+  if (L.race === 2 && !BLOODLINES[L.beast]) { L.beast = rollBloodline(Math.random()); L.bornBeast = Math.random() < .25; if (L.beast === 'dragon') L.dragonKind = ['storm', 'fire', 'frost'][Math.floor(Math.random() * 3)]; const B = BLOODLINES[L.beast];
+    setTimeout(() => toast(`You are of the ${B.rank === 1 ? DRAGON_KINDS[L.dragonKind].title : B.title} bloodline (rank ${B.rank} of 5${B.rank === 1 ? ', the blood of the Dragon King' : ''}). ${L.bornBeast ? `You were born in beast shape; you can take human shape at level ${B.formLv}.` : `At level ${B.formLv} you can take ${B.title.toLowerCase()} form.`}`), 4500); }
   const RL = raceLook({ root: vrm.scene, rig, race: L.race, seed: fhash(L.name || 'me'), beast: L.beast, elem: elemColor, female: look === 1, beard: look !== 1, robe: 0x6f9a78, cape: 0x2e4a3a, hair: 0x8a4a22 });
   const aura = new THREE.Mesh(new THREE.SphereGeometry(.7, 24, 16), new THREE.MeshBasicMaterial({ color: C.magic ? 0x9a8aff : 0xffc860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   aura.position.y = .85; aura.scale.y = 1.4; holder.add(aura);
@@ -1051,6 +1054,7 @@ async function buildPlayerBody() {
   torchFlame.position.set(.06, .02, .02);
   pv = { vrm, rig, holder, modelHeight: base.height, aura, ...ex, st: { phase: 0 }, blinkT: 2, raceParts: RL };
   pv.body = measureBody(); applyOutfit();
+  if (FORM) setForm(false, true); if (L.race === 2 && (L.form === 'beast' || (L.bornBeast && L.level < (BLOODLINES[L.beast] || {}).formLv))) setForm(true, true);
 }
 
 // Villagers
@@ -1211,7 +1215,7 @@ function completeQuest(a) {
   const q = questDef(a.id);
   if (q.type === 'gather') take(q.target, q.need);
   L.quests = L.quests.filter(x => x !== a); (L.doneDay ||= {})[q.id] = L.day;
-  if (q.coins) L.coins += q.coins; if (q.merit) L.merit += q.merit;
+  if (q.coins) L.coins += q.coins; if (q.merit) L.merit += q.merit; deed(4 + (q.rank || 0) * 2, `finished the job "${q.title}"`);
   gainXp(Math.round(q.xp * (q.board === 'sect' && L.outfit === 'sect' ? 1.1 : 1)), q.title);
   toast(`Reward collected: ${reward(q)}.`);
   if (q.board === 'guild') { L.guild.jobs++; const nx = RANKS[L.guild.rank + 1];
@@ -1252,13 +1256,13 @@ function openCloset() {
 }
 function smithShop() {
   openPanel("Brakka's smithy", () => { const rows = [], g = L.gear || 0; const w = L.weapon ? WEAPONS[L.weapon].name.toLowerCase() : 'weapon';
-    const buy = (label, sub, price, owned, act) => rows.push({ label, sub: `${price} coins · ${sub}`, btn: owned ? 'Owned' : 'Buy', off: owned || L.coins < price, act: () => { L.coins -= price; act(); } });
+    const buy = (label, sub, price0, owned, act) => { const price = Math.round(price0 * priceMul()); rows.push({ label, sub: `${price} coins · ${sub}`, btn: owned ? 'Owned' : 'Buy', off: owned || L.coins < price, act: () => { L.coins -= price; act(); } }); };
     buy('Pickaxe', 'breaks ore rocks', 40, L.tools.pickaxe, () => { L.tools.pickaxe = 1; toast('You buy a sturdy iron pickaxe.'); });
     buy('Sickle', 'cuts herbs without killing the plant', 25, L.tools.sickle, () => { L.tools.sickle = 1; toast('You buy a small curved sickle.'); });
     for (const id of ['practice_sword', 'iron_sword', 'wooden_spear', 'iron_spear', 'hunting_bow', 'longbow', 'wraps', 'gauntlets']) { const W = WEAPONS[id], own = L.weapons.includes(id); rows.push({ label: W.name, sub: `${W.price} coins · ${W.kind} weapon, power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); toast(`You buy the ${W.name}.${L.weapon === id ? ' You hold it now.' : ' Equip it from your bag.'}`); } }); }
     buy('Mining lesson', 'learn to find the seam in a rock', 30, L.skills.mining, () => { L.skills.mining = 1; gainXp(20, 'a mining lesson'); toast('Brakka shows you where to strike. You can now mine ore.'); });
-    if (g < 5) { const u0 = UPG[g + 1], half = L.fate && L.fate.secret === 3, u = half ? { coins: Math.ceil(u0.coins / 2), ore: Object.fromEntries(Object.entries(u0.ore).map(([k, n]) => [k, Math.ceil(n / 2)])) } : u0; rows.push({ label: `Upgrade your ${w} to +${g + 1}`, sub: `${u.coins} coins + ${costText(u.ore)} · each step adds 25% damage`, btn: 'Forge', off: L.coins < u.coins || !canPay(u.ore),
-      act: () => { L.coins -= u.coins; for (const [k, n] of Object.entries(u.ore)) take(k, n); L.gear = g + 1; practice('smithing', 4); toast(`Brakka hammers your ${w} to +${g + 1}. It hits harder now.`); } }); }
+    if (g < 5) { const u0 = UPG[g + 1], half = L.fate && L.fate.secret === 3, u1 = half ? { coins: Math.ceil(u0.coins / 2), ore: Object.fromEntries(Object.entries(u0.ore).map(([k, n]) => [k, Math.ceil(n / 2)])) } : u0, dw = L.race === 3, u = dw ? { coins: Math.ceil(u1.coins * .6 * priceMul()), ore: Object.fromEntries(Object.entries(u1.ore).map(([k, n]) => [k, Math.max(1, n - 1)])) } : { coins: Math.ceil(u1.coins * priceMul()), ore: u1.ore }; rows.push({ label: `Upgrade your ${w} to +${g + 1}`, sub: `${u.coins} coins + ${costText(u.ore)} · each step adds ${dw ? '32% damage (you work the anvil beside Brakka: dwarf hands waste less ore)' : '25% damage'}${repTag()}`, btn: 'Forge', off: L.coins < u.coins || !canPay(u.ore),
+      act: () => { L.coins -= u.coins; for (const [k, n] of Object.entries(u.ore)) take(k, n); L.gear = g + 1; practice('smithing', dw ? 10 : 4); toast(dw ? `You and Brakka fold the steel together. Your ${w} is +${g + 1}, dwarf-forged.` : `Brakka hammers your ${w} to +${g + 1}. It hits harder now.`); } }); }
     else rows.push({ label: `Your ${w} is +5`, sub: 'Brakka has nothing left to teach this steel.' });
     rows.push(...sellRows(k => ['copper', 'iron', 'starsilver', 'tusk'].includes(k)));
     return { head: `<div>You have <b>${L.coins}</b> coins. Your ${w} is +${g}. Brakka buys ore and goblin tusks.</div>`, rows }; });
@@ -1267,7 +1271,7 @@ function herbShop() {
   openPanel("Mira's herb shop", () => { const rows = [], al = L.skills.alchemy;
     rows.push({ label: 'Salve treatment', sub: '5 coins · heals you fully', btn: 'Heal', off: L.coins < 5, act: () => { L.coins -= 5; L.hp = maxHp(L); toast("Mira's salve heals you fully."); } });
     rows.push({ label: 'Alchemy lesson', sub: '50 coins · learn to brew pills from herbs', btn: al ? 'Learned' : 'Learn', off: al || L.coins < 50, act: () => { L.coins -= 50; L.skills.alchemy = 1; gainXp(30, 'an alchemy lesson'); toast('Mira teaches you to read the heat of a pill furnace.'); } });
-    for (const [k, c] of [['healpill', { dewleaf: 2 }], ['spiritpill', { moonpetal: 2, emberroot: 1 }]]) rows.push({ label: `Brew: ${ITEMS[k].name}`, sub: `${costText(c)}${al ? '' : ' · needs the alchemy lesson'}`, btn: 'Brew', off: !al || !canPay(c), act: () => { for (const [i, n] of Object.entries(c)) take(i, n); give(k, rnd() < skill('alchemy') / 120 ? 2 : 1); practice('alchemy', 3); gainXp(10, 'alchemy'); } });
+    for (const [k, c] of [['healpill', { dewleaf: 2 }], ['spiritpill', { moonpetal: 2, emberroot: 1 }]]) rows.push({ label: `Brew: ${ITEMS[k].name}`, sub: `${costText(c)}${al ? '' : ' · needs the alchemy lesson'}`, btn: 'Brew', off: !al || !canPay(c), act: () => { for (const [i, n] of Object.entries(c)) take(i, n); give(k, rnd() < skill('alchemy') / 120 + (L.race === 3 ? .35 : 0) ? 2 : 1); practice('alchemy', L.race === 3 ? 6 : 3); gainXp(10, 'alchemy'); } });
     rows.push(...sellRows(k => ['dewleaf', 'moonpetal', 'emberroot', 'foxcore', 'redcap', 'browncap', 'berries', 'silverfern'].includes(k)));
     return { head: `<div>You have <b>${L.coins}</b> coins. Mira buys herbs, mushrooms and fox spirit cores.</div>`, rows }; });
 }
@@ -1296,6 +1300,8 @@ function openBag() {
     return { head: `<div class="bl"><span><b>${L.coins}</b> coins${L.sect ? ` · <b>${L.merit}</b> merit` : ''}</span><span>${L.weapon ? esc(WEAPONS[L.weapon].name) + ' +' + (L.gear || 0) : 'No weapon'}</span></div>
       <div class="bl"><span>Guild: ${L.guild ? RANKS[L.guild.rank].name + ' rank' : 'not registered'}</span><span>Sect: ${L.sect ? 'Azure Pine disciple' : 'none'}</span></div>
       <div class="bl"><span>Tools: ${tools}</span><span>Skills: ${skills}</span></div>
+      <div class="bl"><span>Standing here: ${(() => { const V = villageAt(pos) || nearestVillage(pos); return V ? esc(V.name) + ' sees you as ' + repName(repAt(V.id)).toLowerCase() : '—'; })()}</span><span>Fame ${Math.round(L.fame || 0)} · Infamy ${Math.round(L.infamy || 0)}${L.title ? ' · ' + esc(L.title) : ''}</span></div>
+      <div class="bl"><span>Sight ${Math.round(SIGHT.far)} m</span><span>Danger sense ${Math.round(senseRange())} m</span></div>
       <div class="bl"><span>Wearing: ${OUTFITS[L.outfit].name}</span><span>${L.house ? 'Owns the east cottage' : 'Lives with Granny Lio'}</span></div>${quests ? '<div style="margin-top:4px;color:var(--gold)">Jobs</div>' + quests : ''}`, rows };
   });
 }
@@ -1576,9 +1582,9 @@ function killGoblin(e) {
   if (e.boss) { L.dun.boss = true; give('tusk', 3, true); banner('Gnarltooth defeated'); toast(`Gnarltooth falls. You take his key and ${c} coins. His chest is by the throne.`); questKill('boss'); }
   else { if (rnd() < .6) give('tusk', 1, true); toast(`The goblin collapses. You find ${c} coins${count('tusk') ? ' and a tusk' : ''}.`); questKill('goblin'); }
 }
-const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable());
+const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable(), MONSTERS.filter(m => m.dead <= 0 && m.g.visible));
 let target = null;
-function hitEnemy(e, dmg) { if (e.kind === 'animal') { FAUNA.hit(e, dmg); return; } if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
+function hitEnemy(e, dmg) { if (e.kind === 'animal') { FAUNA.hit(e, dmg); return; } if (e.kind === 'monster') { hitMonster(e, dmg); return; } if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
 function killFox(f) { f.dead = 45; f.g.visible = false; const c = 4 + f.lv; L.coins += c; gainXp(25 + f.lv * 8, 'defeated a spirit fox'); const core = rnd() < .5; if (core) give('foxcore', 1, true);
   toast(`The spirit fox fades into mist. You find ${c} coins${core ? ' and a glowing spirit core' : ''}.`); questKill('fox'); }
 function updateGoblins(dt, t) {
@@ -1679,12 +1685,13 @@ function relName(name) { const r = rel(name); return r < -30 ? 'Enemy' : r < 0 ?
 function meetNPC(n) { const k = 'talk_' + n.name; if (L.liked[k] !== L.day) { L.liked[k] = L.day; addRel(n.name, 2); practice('persuasion', 1); } }
 function withSocial(n, nodes) {
   const o = nodes[0].opts, extra = [];
-  if (n.teach && rel(n.name) >= 0) extra.push([n.teach.ask || `Can you teach me ${SKILLS[n.teach.skill].toLowerCase()}?`, -1, () => teachMe(n)]);
+  if (n.teach && rel(n.name) >= 0 && repAt(n.vid) > -20) extra.push([n.teach.ask || `Can you teach me ${SKILLS[n.teach.skill].toLowerCase()}?`, -1, () => teachMe(n)]);
   const gift = ['foxcore', 'moonpetal', 'emberroot', 'silverfern', 'berries', 'browncap'].find(k => count(k));
   if (gift) extra.push([`Give a gift: ${ITEMS[gift].name}`, -1, () => { take(gift); addRel(n.name, ['berries', 'browncap'].includes(gift) ? 4 : 8); practice('persuasion', 2); toast(`${n.name} accepts your gift. You are now: ${relName(n.name)}.`); }]);
   const H = n.house && HOUSES.find(h => h.id === n.house);
   if (H && !L.keys.includes(H.id)) { extra.push([`Could I borrow the key to ${H.label}?`, -1, () => askKey(n, H)]); extra.push([`Sell me a key to ${H.label} (${H.price} coins)`, -1, () => buyKey(n, H)]); }
   if (n.guard && L.bounty > 0) extra.push([`Pay my bounty (${L.bounty} coins)`, -1, payBounty]);
+  if (repAt(n.vid) >= 35 && !n.guard && !n.child && L.quests.length && n.lv >= 4 && !HELPER) extra.push([`Will you help me with my job? (${L.quests.length} active)`, -1, () => askHelp(n)]);
   o.splice(Math.max(0, o.length - 1), 0, ...extra); return nodes;
 }
 function teachMe(n) {
@@ -1776,6 +1783,8 @@ function updateNPCs(dt, t) {
     if (n.route) { if (n.guard || working) { goal = n.route[n.ri]; if (Math.hypot(g.position.x - goal.x, g.position.z - goal.z) < .4) { n.wait -= dt; if (n.wait <= 0) { n.ri = (n.ri + 1) % n.route.length; n.wait = 2 + rnd() * 5; } } } else goal = n.home; }
     else goal = working ? n.work : n.home;
     n.fear = Math.max(0, (n.fear || 0) - dt);
+    let hg = null; if (HELPER && HELPER.n === n) { hg = helperGoal(n, dt); if (hg) { goal = hg; sp = 3.6; } else if (HELPER) goal = g.position; }
+    n.chat = false; if (!hg && n.pal && n.meet && !n.guard && n.pal.dead <= 0 && leisure(n) && !(HELPER && HELPER.n === n)) { goal = n.meet; if (Math.hypot(g.position.x - n.meet.x, g.position.z - n.meet.z) < .6 && n.pal.g.position.distanceTo(g.position) < 1.8) n.chat = true; }
     if (n.guard && L.wanted && escapeT <= 0 && inVillage(pos) && (villageAt(pos) || WILLOW).id === (n.vid || 'willowmere')) { goal = pos; sp = 4.8; if (g.position.distanceTo(pos) < 1.5 && phase === 'play') arrest(n.name, n.lv); }
     else if (n.fear > 0) { goal = g.position.clone().add(g.position.clone().sub(pos).setY(0).normalize().multiplyScalar(5)); sp = 3.6; }
     if (n.guard && L.bounty > 0 && !L.wanted && escapeT <= 0 && inVillage(pos) && (villageAt(pos) || WILLOW).id === (n.vid || 'willowmere') && g.position.distanceTo(pos) < 9) { L.wanted = true; banner('WANTED'); toast(`${n.name} recognises you from the wanted poster!`); }
@@ -1790,10 +1799,13 @@ function updateNPCs(dt, t) {
     if (mv) { to.normalize(); const step = sp * dt, near = g.position.distanceTo(pos) < 90; let dir = to;
       if (near) dir = npcSteer(n, to, step); if (dir) { g.position.addScaledVector(dir, step); g.rotation.y = Math.atan2(dir.x, dir.z); }
       const D = near && doorNear(g.position.x, g.position.z, 1.2); if (D && wantIn) swingDoor(D); }
+    else if (n.chat && !talking) { const want = Math.atan2(n.pal.g.position.x - g.position.x, n.pal.g.position.z - g.position.z); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, 3 * dt); n.st.headYaw = Math.sin(t * 1.3 + n.st.phase) * .18; }
     else if (talking || g.position.distanceTo(pos) < 4) { const want = Math.atan2(pos.x - g.position.x, pos.z - g.position.z); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, 3 * dt); }
     g.position.y = groundY(g.position.x, g.position.z) + (n.flash > 0 ? .06 : 0); if (n.flash > 0) n.flash -= dt;
     n.st.walk = (n.st.walk || 0) + ((mv ? 1 : 0) - (n.st.walk || 0)) * Math.min(1, dt * 6); n.st.run = mv && sp > 3; n.st.runK = Math.max(0, Math.min(1, (sp - 2.2) / 1.5)); if (mv) n.st.phase += sp * dt / (.62 + .4 * n.st.runK) * Math.PI; n.st.stoop = n.old ? .25 : 0;
-    const far = g.position.distanceTo(pos) > 75;
+    const dpl = g.position.distanceTo(pos), far = dpl > SIGHT.full && !(n.vidx !== undefined && (npcFrame + n.vidx) % 3 === 0 && dpl < SIGHT.people); // past full detail, people move only every third frame
+    { const off = dpl > SIGHT.people; if (off !== !!n.lodOff) { n.lodOff = off; if (!n.form) n.rig.root.visible = !off; } }
+    if (!n.chat && n.st.headYaw) n.st.headYaw *= .9;
     if (!far) animate(n.rig, n.st, t + n.st.phase * .1);
     g.visible = !asleep(n) && !far && !n.tiny;
     if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(L.age + 1)); }
@@ -1924,7 +1936,7 @@ function crime(type, victim) {
   const wit = npcs.filter(n => n.dead <= 0 && n !== victim && !asleep(n) && n.g.position.distanceTo(pos) < 22 && Math.abs(n.g.position.x - pos.x) < 200);
   if (victim && victim.dead <= 0) wit.push(victim);
   if (!wit.length) { toast('No one saw it. Without a witness, the guards have no grounds to arrest you.'); return; }
-  wit.forEach(w => addRel(w.name, -20));
+  wit.forEach(w => addRel(w.name, -20)); deed(-({ assault: 8, murder: 25, theft: 10 }[type] || 8), type === 'murder' ? `killed ${victim ? victim.name : 'a villager'}` : type === 'theft' ? 'stole from a villager' : `attacked ${victim ? victim.name : 'a villager'}`);
   // age of criminal responsibility: young children are scolded by their family, not charged
   if (L.age < 12) { toast(`${wit[0].name} saw it. You are too young to be charged with a crime (under 12), but your family will hear about this.`); addRel('Granny Lio', -10); return; }
   const what = { assault: 'assault on', murder: 'the killing of', theft: 'theft from' }[type];
@@ -2199,6 +2211,7 @@ const VNPCS = [
   { v: 'ashmane', name: 'Chieftain Garruk', role: 'chieftain of the Ashmane clan', look: 0, rules: M0(0x5a3a20, 0x6a3a2a), h: 2.05, lv: 36, chief: true, guard: true, prop: 'spear', route: [[0, 5.5], [3, 5]], home: [0, 0], teach: { skill: 'fist', line: '"Strike with your whole body. A fist alone is only a hand."' } },
   { v: 'ashmane', name: 'Kesh', role: 'gate warrior', look: 1, rules: M1(0x3a2a1a, 0x7a4a2a, 0x4a3020), h: 1.95, lv: 20, guard: true, prop: 'spear', route: [[-19, -17], [-15, -21]], home: [-16, -16] },
   { v: 'ashmane', name: 'Old Tarra', role: 'clan healer', look: 1, rules: M1(0xd8d8d0, 0x8a6a4a, 0x5a4030), h: 1.7, lv: 12, old: true, route: [[7, 1], [5, 4]], home: [14, 8], teach: { skill: 'alchemy', line: '"Emberroot for fever, moonpetal for the mind. Never both."' } },
+  { v: 'ashmane', name: 'Aurelion, the Dragon King', role: 'Dragon King of all beastfolk', look: 0, rules: M0(0xe8eef4, 0x2a3a6a), h: 2.15, lv: 80, guard: true, beast: 'dragon', dragonKind: 'storm', king: true, route: [[5, 7], [9, 8]], home: [6, 6] },
   { v: 'ashmane', name: 'Brask', role: 'hunter', look: 0, rules: M0(0x2a1a10, 0x5a4a30), h: 1.98, lv: 15, prop: 'bow', route: [[-6, 10], [-2, 10]], home: [-12, 8], teach: { skill: 'stealth', line: '"Downwind. Always downwind."' } },
   { v: 'deepforge', name: 'Forge-lord Thrain', role: 'chief of Deepforge', look: 0, rules: M0(0xa04020, 0x5a4a3a), h: 1.4, lv: 34, chief: true, abs: true, route: [[-401.5, 552], [-398.5, 552.5]], home: [-396, 553], teach: { skill: 'smithing', line: '"Heat, fold, quench. Then do it a hundred times more."' } },
   { v: 'deepforge', name: 'Gunna', role: 'gate keeper', look: 1, rules: M1(0x8a4a20, 0x6a6a72, 0x3a3a40), h: 1.35, lv: 17, guard: true, prop: 'spear', route: [[20, -2], [20, 2]], home: [12, 6] },
@@ -2471,7 +2484,39 @@ function dressFolk(n) { if (n.dressed || !n.rig || !n.rig.root) return; n.dresse
   let hair = null, female = false; n.rig.root.traverse(m => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) { if (/hair/i.test(mt.name) && mt.color && hair === null) hair = mt.color.getHex(); if (/Tops/i.test(mt.name)) female = true; } });
   const er = ELF_ROBES[Math.floor(sd * 97) % ELF_ROBES.length];
   try { n.look = raceLook({ root: n.rig.root, rig: n.rig, race, seed: sd, beast: n.info && n.info.beast, guard: n.guard, female, hair: hair !== null ? hair : 0x6a3a1a, robe: er[0], cape: er[1], cap: DW_CAPS[Math.floor(sd * 31) % DW_CAPS.length], beard: !female }); } catch (e) { console.warn('raceLook', e); }
-  if (n.old) { ageLook(n.rig.root, true); n.greyed = true; } }
+  if (n.old) { ageLook(n.rig.root, true); n.greyed = true; }
+  if (race === 2 && n.look) { n.blood = n.look.beast; n.dragonKind = (n.info && n.info.dragonKind) || ['storm', 'fire', 'frost'][Math.floor(sd * 300) % 3];
+    if (n.crowd && !n.child && !/child/.test(n.role)) n.lv = 1 + Math.floor(fhash(n.key + '#lv') * 34);
+    const B = BLOODLINES[n.blood]; if (B && !/child/.test(n.role) && n.lv < B.formLv && fhash(n.key + '#born') < .25 && !n.info?.chief) n.beastPerm = true; } }
+// ---- beastfolk villagers in beast form: the beast-born young (until they learn human shape) and strong ones who change now and then ----
+const NFORMS = []; let nformT = 6, kingFlight = null, kingT = 25;
+function npcBeast(n, flyKing) { const B = BLOODLINES[n.blood]; if (!B) return null; const kind = B.form, dk = n.dragonKind || 'storm';
+  const beast = kind === 'dragon' ? (dk === 'storm' || flyKing ? makeSerpent('dragon', flyKing ? 1.4 : 1) : makeWyvernForm(dk, 1)) : kind === 'snake' ? makeSerpent('snake', 1) : kind === 'eagle' ? makeEagleForm(1) : makeQuad(kind);
+  scene.add(beast.g); if (beast.serpent) beast.reset(n.g.position.clone(), new THREE.Vector3(Math.sin(n.g.rotation.y), 0, Math.cos(n.g.rotation.y))); return beast; }
+function npcShift(n, on, fx) { if (fx) { const B = BLOODLINES[n.blood]; const F = transformFX(scene, n.g.position.clone(), B && B.form === 'dragon' ? 0xdcefff : 0xffd8a0, B && B.form === 'dragon' ? 1.6 : .8); BURSTS.push(F); SFX.roar(1, n.g.position); }
+  if (on && !n.form) { const b = npcBeast(n); if (!b) return; n.form = { beast: b, last: n.g.position.clone() }; n.rig.root.visible = false; NFORMS.push(n); }
+  if (!on && n.form) { scene.remove(n.form.beast.g); n.form = null; n.rig.root.visible = true; const i = NFORMS.indexOf(n); if (i >= 0) NFORMS.splice(i, 1); } }
+const BURSTS = [];
+function updateNPCForms(dt, t) {
+  for (let i = BURSTS.length - 1; i >= 0; i--) if (BURSTS[i].update(dt)) BURSTS.splice(i, 1);
+  const inside = pos.x < -350;
+  for (const n of npcs) { if (n.race !== 2 || n.dead > 0) { if (n.form) npcShift(n, false); continue; } const d = Math.hypot(n.g.position.x - pos.x, n.g.position.z - pos.z);
+    if (n.beastPerm) { const B = BLOODLINES[n.blood]; if (B && n.lv >= B.formLv) n.beastPerm = false; if (n.beastPerm && !inside && d < 70 && !n.form) npcShift(n, true); if (n.form && (d > 90 || inside)) npcShift(n, false); continue; }
+    if (n.form && n.formUntil && (t > n.formUntil || d > 110 || inside)) { npcShift(n, false, d < 60 && !inside); n.formUntil = 0; } }
+  nformT -= dt; if (nformT <= 0 && !inside) { nformT = 18 + Math.random() * 20; const c = npcs.filter(n => n.race === 2 && !n.form && !n.beastPerm && !n.info?.king && n.dead <= 0 && n.g.visible && n.lv >= (BLOODLINES[n.blood] || { formLv: 99 }).formLv && n.g.position.distanceTo(pos) < 45 && !(dialog && dialog.n === n));
+    if (c.length && NFORMS.filter(n => n.formUntil).length < 2) { const n = c[Math.floor(Math.random() * c.length)]; npcShift(n, true, true); n.formUntil = t + 30 + Math.random() * 30; } }
+  for (const n of NFORMS) { const b = n.form.beast; b.g.visible = n.g.visible; if (!n.g.visible) continue; const sp = n.g.position.distanceTo(n.form.last) / Math.max(dt, 1e-3); n.form.last.copy(n.g.position);
+    const fwd = new THREE.Vector3(Math.sin(n.g.rotation.y), 0, Math.cos(n.g.rotation.y));
+    if (b.serpent) b.update(dt, n.g.position.clone().add(new THREE.Vector3(0, b.height * .5 + (b.fly ? 1.5 : 0), 0)).addScaledVector(fwd, b.height), fwd, t, Math.min(sp, 6));
+    else { b.g.position.copy(n.g.position); if (b.wyvern) b.g.position.y += b.bird ? 1.2 : 3; b.g.rotation.y = n.g.rotation.y; b.update(dt, Math.min(sp, 6), t, n.g.rotation.y); } }
+  // the Dragon King now and then takes his true shape and flies over his camp
+  const K = npcs.find(n => n.info && n.info.king); if (!K) return; const V = VILLAGES.find(v => v.id === 'ashmane'), dk = Math.hypot(V.x - pos.x, V.z - pos.z);
+  if (!kingFlight) { kingT -= dt; if (kingT <= 0 && dk < 160 && !inside && K.dead <= 0) { kingT = 150 + Math.random() * 90; BURSTS.push(transformFX(scene, K.g.position.clone(), 0xdcefff, 2)); SFX.roar(1.6, K.g.position);
+      const b = npcBeast(K, true); kingFlight = { b, t: 0, a: Math.atan2(K.g.position.x - V.x, K.g.position.z - V.z) }; K.rig.root.visible = false; toast('A great silver dragon rises from the camp: Aurelion, the Dragon King, has taken his true shape.'); } }
+  else { const F = kingFlight; F.t += dt; const up = Math.min(1, F.t / 6), down = F.t > 40 ? Math.min(1, (F.t - 40) / 6) : 0, alt = 2 + 26 * up * (1 - down), r = 8 + 32 * up * (1 - down); F.a += dt * (.12 + .2 * up);
+    const hp = new THREE.Vector3(V.x + Math.sin(F.a) * r, groundY(V.x, V.z) + alt, V.z + Math.cos(F.a) * r), dir = new THREE.Vector3(Math.cos(F.a), 0, -Math.sin(F.a));
+    F.b.update(dt, hp, dir, t, 9); if (F.t > 46) { BURSTS.push(transformFX(scene, K.g.position.clone(), 0xdcefff, 1.5)); scene.remove(F.b.g); kingFlight = null; K.rig.root.visible = true; } }
+}
 function folkAge(n) { return n.bornYr !== undefined ? worldYears() - n.bornYr : n.age0 + worldYears(); }
 function folkBody(n) { if (n.child || !n.key) return; const age = n.curAge = folkAge(n);
   n.g.scale.setScalar(n.s0 * kidGrowth(age) / kidGrowth(n.bornYr !== undefined ? 18 : n.age0)); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(Math.max(1, age)));
@@ -2502,7 +2547,7 @@ function updateLives(dt) { livesT -= dt; if (livesT > 0 || phase !== 'play') ret
       const p1 = fertile[Math.floor(fhash(vid + lastYr + 'a') * fertile.length)], p2 = fertile.find(n => n !== p1) , girl = fhash(vid + lastYr + 'g') < .5, names = BABY_NAMES[race];
       const b = { vid, yr: lastYr, n: L.babies.length, girl, name: names[(L.babies.length + Math.floor(fhash(vid + lastYr) * 97)) % names.length], parents: `${p1.name} and ${p2.name}` };
       L.babies.push(b); spawnBaby(b); folkBody(babyNPCs[babyNPCs.length - 1]);
-      if (here && here.id === vid || L.fate && (L.fate.village || '').toLowerCase().startsWith(vid.slice(0, 5))) toast(`${b.parents} of ${(vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === vid)).name} had a baby ${girl ? 'girl' : 'boy'}, ${b.name}.`); } } }
+      if (lastYr === yr && (here && here.id === vid || L.fate && (L.fate.village || '').toLowerCase().startsWith(vid.slice(0, 5)))) toast(`${b.parents} of ${(vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === vid)).name} had a baby ${girl ? 'girl' : 'boy'}, ${b.name}.`); } } }
 // ---- the rules at each boundary: age limits for children, entry rules for outsiders ----
 let ruleT = 0, ruleMsgT = 0, lastInside = null;
 function updateVillageRules(dt) {
@@ -2648,6 +2693,7 @@ addEventListener('keydown', e => {
   if (k === 'r' && riding) dismount(); else if (k === 'r' && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   if (k === ' ') { e.preventDefault(); jump(); }
   if (k === 'q') familySkill();
+  if (k === 'b') toggleForm();
   if (k === 'm') meditateBtn();
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -2700,10 +2746,10 @@ cv.addEventListener('wheel', e => { dist = Math.max(1.4, Math.min(12, dist + Mat
   cv.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; yaw -= (e.clientX - lx) * .007 * SENS; pitch = Math.max(fp ? -1.3 : -.85, Math.min(1.3, pitch + (e.clientY - ly) * .007 * SENS)); lx = e.clientX; ly = e.clientY; });
   cv.addEventListener('pointerup', e => { if (e.pointerId === lid) lid = null; });
   $('touch').addEventListener('pointerdown', e => { e.preventDefault(); const k = e.target.dataset.k; if (!k || phase !== 'play' || anyOverlay()) return;
-    if (k === 'e') useNearest(); if (k === 'bag') openBag(); if (k === 'med') meditateBtn(); if (k === 'jump') jump(); if (k === 'atk') attack(); if (k === 'v') toggleCam(); if (k === 'l') toggleLight();
+    if (k === 'e') useNearest(); if (k === 'bag') openBag(); if (k === 'med') meditateBtn(); if (k === 'jump') jump(); if (k === 'atk') attack(); if (k === 'v') toggleCam(); if (k === 'l') toggleLight(); if (k === 'form') toggleForm();
     if (k === 'run') { touchRun = !touchRun; e.target.classList.toggle('on', touchRun); } });
 }
-function jump() { if (pose !== 'stand') { setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null); return; } const maxJ = realmIdx(L.level) >= 2 ? 2 : 1; if (jumps < maxJ) { vel.y = Math.sqrt(2 * 9.81 * (1.0 + L.level * .02)); jumps++; } }
+function jump() { if (FORM && FORM.beast.fly) { FORM.altT = Math.min(70, FORM.altT + 8); return; } if (pose !== 'stand') { setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null); return; } const maxJ = realmIdx(L.level) >= 2 ? 2 : 1; if (jumps < maxJ) { vel.y = Math.sqrt(2 * 9.81 * (1.0 + L.level * .02)); jumps++; } }
 function toggleCam() { fp = !fp; if (!fp && document.pointerLockElement) document.exitPointerLock(); $('cross').style.display = fp ? 'block' : 'none'; toast(fp ? 'First-person view' : 'Third-person view'); }
 function toggleTorch() { torchOn = !torchOn; $('lpTorch').classList.toggle('on', torchOn); }
 let lightOpen = false;
@@ -2715,7 +2761,7 @@ function nearby(max = 3) { const out = []; for (const it of interactables) { if 
 const actLabel = p => p.replace(/^(E or R|E|R|M)\s*:\s*/, '');
 let actsKey = '', actsList = [];
 function updateActs() { const box = $('acts'); let list = [];
-  if (phase === 'play' && !anyOverlay()) { if (riding) list = [{ label: 'Get off the horse', use: dismount }]; else { list = nearby().map(o => ({ label: actLabel(o.p), use: o.it.use })); if (pose !== 'stand' && !meditating) list.push({ label: 'Get up', use: jump }); if (drawn && L.weapon) list.push({ label: `Put the ${WEAPONS[L.weapon].kind} away`, use: () => sheathe() }); } }
+  if (phase === 'play' && !anyOverlay()) { if (riding) list = [{ label: 'Get off the horse', use: dismount }]; else if (FORM && FORM.beast.fly && FORM.altT > 2.5) list = [{ label: FORM.altT > 12 ? 'Fly lower' : 'Land', use: () => { FORM.altT = FORM.altT > 12 ? FORM.altT - 10 : 0; } }]; else { list = nearby().map(o => ({ label: actLabel(o.p), use: o.it.use })); if (pose !== 'stand' && !meditating) list.push({ label: 'Get up', use: jump }); if (drawn && L.weapon) list.push({ label: `Put the ${WEAPONS[L.weapon].kind} away`, use: () => sheathe() }); } }
   const key = list.map(o => o.label).join('|'); actsList = list; if (key === actsKey) return; actsKey = key; box.innerHTML = '';
   const kb = !matchMedia('(pointer:coarse)').matches;
   list.forEach((o, i) => { const b = document.createElement('button'); if (kb && i === 0) { const k = document.createElement('kbd'); k.textContent = 'E'; b.appendChild(k); } b.appendChild(document.createTextNode(o.label));
@@ -2727,13 +2773,15 @@ function attack() {
   if (!L) return;
   const near = nearest(); if (near && near.prompt().includes('dummy')) { near.use(); return; }
   if (L.energy < 2) { toast('Too tired to fight.'); return; }
+  if (FORM) { beastAttack(); return; }
   if (atkCd > 0) return; const W = WEAPONS[L.weapon]; if (W && !drawn && W.kind !== 'fist') { drawWeapon(); atkCd = .25; } drawT = 8;
   atkCd = Math.max(atkCd, W && W.kind === 'bow' ? .8 : W && W.kind === 'spear' ? .6 : .5); swing = .3; L.energy -= 1.5;
   const R = RACES[L.race], C = CLASSES[L.cls];
   let power = C.magic ? R.mag : R.phy; if (C.name === 'Elementalist' && R.name === 'Spiritborn') power *= 1.5;
+  if (L.race === 2 && BLOODLINES[L.beast]) power *= .7 + .3 * BLOODLINES[L.beast].mult; // the blood shows even in human shape
   const match = W && suits(L.cls, W.kind), wmul = W ? (match ? W.pow : W.pow * .6) : (C.name === 'Martial Artist' ? .8 : .45);
   const skn = C.magic ? 'magic' : (W && SKILLS[W.kind] ? W.kind : 'fist'); practice(skn, 1); const bow = !C.magic && W && W.kind === 'bow';
-  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * .25 : 0)), reach = C.magic ? Math.min(70, 9 + L.level * .9) : bow ? Math.min(70, 18 + L.level * 1.2) : (W && W.kind === 'spear' ? 3.8 : 3) + Math.min(1.5, L.level * .03);
+  const dmg = (8 + L.level * 3) * power * wmul * (1 + skill(skn) / 100) * (1 + (W ? (L.gear || 0) * (L.race === 3 ? .32 : .25) : 0)), reach = C.magic ? Math.min(70, 9 + L.level * .9) : bow ? Math.min(70, 18 + L.level * 1.2) : (W && W.kind === 'spear' ? 3.8 : 3) + Math.min(1.5, L.level * .03);
   const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), aim = aimDir();
   let best = null, bd = reach;
   for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > (C.magic || bow ? .8 : .3)) { best = f; bd = d; } }
@@ -2744,6 +2792,170 @@ function attack() {
   if (C.magic || bow) castBolt(best, dmg, aim, bow); else if (best) hitEnemy(best, dmg); else { const T = treeAhead(fwd, W && W.kind === 'spear' ? 2.8 : W && W.kind === 'sword' ? 2.2 : 1.6); if (T) damageTree(T, dmg * (W && W.kind === 'sword' ? .8 : W && W.kind === 'spear' ? .5 : .45), fwd, null); }
 }
 let punchSide = 1;
+// ---- sight: how far you can see grows with your realm (the cultivator's divine sense). Like big games, detail is
+// tiered by distance: people in full detail close by, moving less often further out, hidden beyond; the haze
+// thins as you grow stronger. Web distances are about a quarter of the PC ones so phones stay smooth.
+const SIGHT = { full: 40, people: 140, far: 330, cur: 0 }; let npcFrame = 0;
+const SIGHT_TIERS = [[25, 90, 260], [40, 140, 330], [60, 190, 450], [85, 250, 600], [120, 330, 850], [160, 420, 1200]]; // [full detail, people shown, see up to] for child/elder, then realms 0..4
+function updateSight(dt) { if (!L) return; npcFrame++;
+  let k = realmIdx(L.level) + 1; if (L.age < 12 || L.age > lifespan(L) * .85) k = Math.min(k, 0) || 0; if (FORM && FORM.beast.fly) k = Math.min(5, k + 1);
+  // species eyes (Samba): humans and dwarves see a normal distance, elves a little farther, spiritborn a touch, beastkin much farther (eagles most)
+  const eye = L.race === 2 ? (L.beast === 'eagle' ? 1.8 : 1.5) : L.race === 1 ? 1.15 : L.race === 4 ? 1.1 : 1; SIGHT.eye = eye;
+  const T = SIGHT_TIERS[k]; SIGHT.full += (T[0] - SIGHT.full) * Math.min(1, dt); SIGHT.people += (T[1] * eye - SIGHT.people) * Math.min(1, dt); SIGHT.far += (T[2] * eye - SIGHT.far) * Math.min(1, dt * .5);
+  if (camera.far !== Math.round(SIGHT.far * 1.6)) { camera.far = Math.round(SIGHT.far * 1.6); camera.updateProjectionMatrix(); sky.scale.setScalar(camera.far * 1.1); } }
+// ---- monsters: camps of the monster peoples in the wild, each led by a chief, the strongest by a king ----
+const MON_CAMPS = [
+  { kind: 'goblin', x: 95, z: 70, n: 7, boss: 2 }, { kind: 'slime', x: 90, z: -175, n: 6, boss: 1 }, { kind: 'kobold', x: -160, z: 40, n: 6, boss: 2 },
+  { kind: 'skeleton', x: -255, z: -170, n: 6, boss: 2 }, { kind: 'lizard', x: -110, z: -390, n: 5, boss: 2 }, { kind: 'orc', x: 245, z: -60, n: 6, boss: 3 },
+  { kind: 'troll', x: -270, z: -320, n: 3, boss: 2 }, { kind: 'ogre', x: 255, z: -340, n: 3, boss: 2 }, { kind: 'minotaur', x: -60, z: -540, n: 2, boss: 3 }, { kind: 'imp', x: 250, z: -500, n: 5, boss: 3 },
+];
+const MONSTERS = [];
+function spawnMonsters() { for (const C of MON_CAMPS) { const S = MONSTER_KINDS[C.kind];
+    if (VILLAGES.some(V => Math.hypot(V.x - C.x, V.z - C.z) < V.r + 55) || Math.hypot(C.x, C.z) < 90) continue; C.ok = true;
+    // a camp: a ring of stones round a fire pit, a crude totem, and a banner of the kind
+    const cg = new THREE.Group(); cg.position.set(C.x, groundY(C.x, C.z), C.z); scene.add(cg); C.g = cg;
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; const st = new THREE.Mesh(new THREE.DodecahedronGeometry(.25), std({ color: 0x5a554e })); st.position.set(Math.cos(a) * 1.1, .1, Math.sin(a) * 1.1); cg.add(st); }
+    const fire = new THREE.Mesh(new THREE.ConeGeometry(.4, 1, 7), new THREE.MeshBasicMaterial({ color: C.kind === 'slime' ? 0x60e0ff : C.kind === 'skeleton' ? 0x60a0ff : 0xff7a20, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false })); fire.position.y = .5; cg.add(fire);
+    const tot = new THREE.Mesh(new THREE.CylinderGeometry(.15, .2, 3, 7), MAT.bark); tot.position.set(2.5, 1.5, 0); cg.add(tot); const sk = new THREE.Mesh(new THREE.SphereGeometry(.25, 10, 8), std({ color: 0xe8e0c8 })); sk.position.set(2.5, 3.1, 0); cg.add(sk);
+    for (let i = 0; i < C.n; i++) { const tier = i === 0 ? C.boss : Math.random() < .25 ? 1 : 0, M = makeMonster(C.kind, tier), a = Math.random() * 6.28, r = 3 + Math.random() * 9;
+      const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r; M.g.position.set(x, groundY(x, z), z); scene.add(M.g);
+      const lv = S.lv[0] + Math.floor(Math.random() * (S.lv[1] - S.lv[0] + 1)) + tier * 4, max = Math.round((30 + lv * 14) * (1 + tier * .8) * (C.kind === 'slime' ? .6 : 1));
+      MONSTERS.push({ kind: 'monster', mk: C.kind, tier, M, g: M.g, name: M.name, lv, hp: max, max, dead: 0, cd: 0, camp: C, home: new THREE.Vector3(x, 0, z), goal: null, wait: Math.random() * 4, angry: 0, last: M.g.position.clone() }); } } }
+function hitMonster(e, dmg) { e.hp -= dmg; e.angry = 12; e.M.hurt = .25; target = { e, t: 5 }; if (e.hp > 0) return;
+  const S = MONSTER_KINDS[e.mk]; e.dead = 120 + Math.random() * 60; e.g.visible = false; const c = Math.round(S.coins * (1 + e.tier * 1.5) * (1 + Math.random())); L.coins += c;
+  gainXp(Math.round(S.xp * (1 + e.tier) * (1 + e.lv * .05)), `defeated a ${e.name.toLowerCase()}`); toast(`The ${e.name.toLowerCase()} falls. You find ${c} coins.`); { const V = nearestVillage(e.camp); if (V && Math.hypot(V.x - e.camp.x, V.z - e.camp.z) < 260) deed(e.tier >= 2 ? 3 : 1, `cut down a ${e.name.toLowerCase()} raiding near ${V.name}`, V); } if (e.mk === 'goblin') questKill('goblin'); }
+// ---- reputation: every village remembers what you did, and word of it travels ----
+// Our own take on what the best RPGs do: witnessed deeds change how one village sees you at once (as in Kingdom Come),
+// the news then travels to other villages day by day, farther and faster the worse your record is (gossip, like Fable's renown),
+// and standing changes prices, who will talk or teach, who offers help, and at the top an invitation from the crown.
+function nearestVillage(p) { let best = null, bd = 1e9; for (const V of VILLAGES) { const d = Math.hypot(V.x - p.x, V.z - p.z); if (d < bd) { bd = d; best = V; } } return best; }
+const oneOf = a => a[Math.floor(Math.random() * a.length)];
+function repAt(vid) { return Math.max(-100, Math.min(100, (L && L.rep && L.rep[vid]) || 0)); }
+function repHere() { const V = villageAt(pos) || nearestVillage(pos); return V ? repAt(V.id) : 0; }
+function deed(amt, what, V) { if (!L) return; V = V || villageAt(pos) || nearestVillage(pos); if (!V) return; L.rep ||= {}; L.news ||= [];
+  L.rep[V.id] = Math.max(-100, Math.min(100, (L.rep[V.id] || 0) + amt)); if (amt > 0) L.fame = (L.fame || 0) + amt; else L.infamy = (L.infamy || 0) - amt;
+  L.news.push({ amt, from: V.id, what, day: L.day }); if (L.news.length > 30) L.news.shift();
+  const r = L.rep[V.id], was = r - amt, band = x => x <= -45 ? 0 : x <= -10 ? 1 : x < 30 ? 2 : x < 60 ? 3 : 4;
+  if (band(r) !== band(was)) toast(`${V.name} now sees you as ${repName(r).toLowerCase()}.`); }
+function repName(r) { return r <= -45 ? 'A villain' : r <= -10 ? 'Distrusted' : r < 10 ? 'A stranger' : r < 30 ? 'Known' : r < 60 ? 'Well liked' : 'A hero'; }
+function priceMul() { const r = repHere(); return r >= 60 ? .8 : r >= 30 ? .9 : r <= -30 ? 1.25 : r <= -10 ? 1.1 : 1; }
+function repTag() { const m = priceMul(); return m < 1 ? ` · friends' price (−${Math.round((1 - m) * 100)}%)` : m > 1 ? ` · they overcharge you (+${Math.round((m - 1) * 100)}%)` : ''; }
+function repLine(n, nodes) { const r = repAt(n.vid); if (!nodes.length || n.guard && L.wanted) return nodes;
+  const pre = r >= 60 ? oneOf([`${L.name}! Everyone's talking about you. `, `It's an honour, ${L.name}. `, `Our hero! `]) : r >= 30 ? oneOf([`Good to see you, ${L.name}. `, `Ah, the one who helps out. `]) : r <= -10 ? oneOf(['…What do you want? ', '(keeps a careful distance) ', 'I heard about you. Make it quick. ']) : '';
+  if (pre) nodes[0] = { ...nodes[0], line: pre + nodes[0].line }; return nodes; }
+function animalWary() { const h = (L && L.hunted) || 0; return h === 0 && L && (L.fame || 0) > 40 ? .75 : 1 + Math.min(1.2, h / 25); }
+// a villager who likes you enough will walk with you and fight beside you for a while
+let HELPER = null;
+function askHelp(n) { if (n.lv < 4) return; if (rel(n.name) < 0 && repAt(n.vid) < 50) { toast(`${n.name}: "Sorry, I don't know you well enough."`); return; }
+  HELPER = { n, t: 420, cd: 0 }; addRel(n.name, 3); toast(`${n.name} (level ${n.lv}) grabs ${n.guard ? 'a spear' : 'a cudgel'} and comes with you for a while.`); }
+function helperGoal(n, dt) { const H = HELPER; H.t -= dt; H.cd -= dt;
+  if (H.t <= 0 || n.dead > 0 || pos.x < -350 || pos.x > 350) { toast(`${n.name} heads back home. "Call on me again."`); HELPER = null; return null; }
+  let foe = null, fd = 12; for (const e of MONSTERS) { if (e.dead > 0 || !e.g.visible) continue; const d = e.g.position.distanceTo(n.g.position); if (d < fd && e.g.position.distanceTo(pos) < 16) { fd = d; foe = e; } }
+  if (foe) { if (fd < 1.8 && H.cd <= 0) { H.cd = 1.6; const dm = Math.round(4 + n.lv * 2.2); foe.hp -= dm; foe.angry = 12; foe.M.hurt = .25; if (foe.hp <= 0) { foe.hp = 1; hitMonster(foe, 1); } } return foe.g.position; }
+  return pos.distanceTo(n.g.position) > 3 ? pos.clone().add(new THREE.Vector3(-1.6, 0, -1.2)) : null; }
+// ---- villagers with lives of their own: a best friend, a time to meet, levels that grow, gossip you can overhear ----
+const LIFE = { day: null, greetT: 10, gossipT: 0, events: [], ready: false };
+function lifeInit() { LIFE.ready = true; const by = {};
+  for (const n of npcs) { if (n.guard || n.child || n.info?.king || n.tiny) continue; (by[n.vid] ||= []).push(n); }
+  for (const [vid, list] of Object.entries(by)) { const V = VILLAGES.find(v => v.id === vid); if (!V) continue; list.sort((a, b) => fhash(a.name + vid) - fhash(b.name + vid));
+    for (let i = 0; i + 1 < list.length; i += 2) { const a = list[i], b = list[i + 1]; let P = null;
+      for (let k = 0; k < 12 && !P; k++) { const ang = fhash(a.name + k) * 6.28, rr = V.r * (.15 + .5 * fhash(b.name + k)), x = V.x + Math.cos(ang) * rr, z = V.z + Math.sin(ang) * rr; if (!blocked(x, z, .9)) P = new THREE.Vector3(x, 0, z); }
+      if (!P) continue; const o = new THREE.Vector3(.55, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), fhash(vid + i) * 6.28);
+      a.pal = b; b.pal = a; a.meet = P.clone().add(o); b.meet = P.clone().sub(o); a.meetH = b.meetH = fhash(a.name + b.name) < .45 ? 12 : 18; } } }
+function leisure(n) { const h = L.hour; return n.meetH === 12 ? h >= 12 && h < 13.2 : h >= 18 && h < 20.5; }
+function dailyLife() { // villagers train and work; news of you travels
+  for (const n of npcs) { if (n.dead > 0 || n.info?.king || n.child) continue; const r = n.role || '', cap = n.guard ? 45 : /hunt|warrior|guard|captain|chief|smith|mage/i.test(r) ? 40 : 25;
+    if (n.lv < cap && Math.random() < (n.guard ? .3 : /hunt|warrior/i.test(r) ? .25 : .12)) { n.lv++; n.max = n.hp = 40 + n.lv * (n.guard ? 25 : 10); if (Math.random() < .3) LIFE.events.push({ vid: n.vid, line: `${n.name} has been training. ${oneOf(['Level', 'Up to level', 'Reached level'])} ${n.lv} now.` }); } }
+  if (LIFE.events.length > 40) LIFE.events.splice(0, LIFE.events.length - 40);
+  if (!L.news) return; const loud = 1 + Math.min(2, (L.infamy || 0) / 60);
+  for (const N of L.news) { if (N.spread) continue; N.spread = 1; const F = VILLAGES.find(v => v.id === N.from); if (!F) continue;
+    for (const W of VILLAGES) { if (W === F) continue; const d = Math.hypot(W.x - F.x, W.z - F.z); let k = (W.kingdom === F.kingdom ? .55 : .25) * Math.exp(-d / 520); if (N.amt < 0) k *= loud; const add = N.amt * Math.min(.9, k);
+      if (Math.abs(add) >= .3) { L.rep[W.id] = Math.max(-100, Math.min(100, (L.rep[W.id] || 0) + add)); if (Math.abs(add) >= 1.5) (N.heard ||= []).push(W.id); } } }
+  for (const k in L.rep) if (L.rep[k] < 0) L.rep[k] *= .97; // grudges fade, slowly
+  if ((L.infamy || 0) > 40 && Math.random() < .5) toast('Word of your deeds is spreading. People in other villages have started to hear your name.'); }
+const CAPITAL = { varendell: 'varenhold', silverleaf: 'silverbough', ashmane: 'ashmane', ironhold: 'deepforge', cloudstep: 'cloudstep' };
+function lifeTick(dt) { if (!L || phase !== 'play') return; if (!LIFE.ready && npcs.length > 20) lifeInit();
+  if (LIFE.day === null) LIFE.day = L.day; if (L.day !== LIFE.day) { const k = Math.min(3, L.day - LIFE.day); LIFE.day = L.day; for (let i = 0; i < k; i++) dailyLife(); }
+  // passers-by react to who you are
+  LIFE.greetT -= dt; LIFE.gossipT -= dt; const inside = pos.x < -350 || pos.x > 350;
+  if (LIFE.greetT <= 0 && !inside && !dialog) { LIFE.greetT = 6; let n = null, nd = 5; for (const m of npcs) { if (m.dead > 0 || !m.g.visible || m.child) continue; const d = m.g.position.distanceTo(pos); if (d < nd) { nd = d; n = m; } }
+    if (n) { const r = repAt(n.vid); L.greeted ||= {};
+      if (r >= 30 && L.greeted[n.name] !== L.day) { L.greeted[n.name] = L.day; LIFE.greetT = 22;
+        if (r >= 50 && Math.random() < .35) { const g = oneOf([['berries', 2], ['meat', 1], ['healpill', 1]]); if (ITEMS[g[0]]) { give(g[0], g[1], true); toast(`${n.name} presses something into your hands: "For you, ${L.name}. Thank you for everything." +${g[1]} ${ITEMS[g[0]].name}.`); } }
+        else toast(`${n.name} ${oneOf(['waves at you', 'smiles and nods', 'calls out your name'])}: "${oneOf(['Good day!', 'Safe roads!', 'Come by later!', 'Thank you again!'])}"`); }
+      else if (r <= -25 && L.greeted[n.name] !== L.day) { L.greeted[n.name] = L.day; LIFE.greetT = 22; n.fear = 2.5; toast(`${n.name} ${oneOf(['pulls a child out of your way', 'steps back and mutters something', 'glares and crosses to the other side'])}.`); } } }
+  // overhear friends chatting
+  if (LIFE.gossipT <= 0 && !inside) { LIFE.gossipT = 3; for (const n of npcs) { if (!n.chat || !n.pal || n.dead > 0 || n.g.position.distanceTo(pos) > 7) continue; LIFE.gossipT = 45;
+      const V = VILLAGES.find(v => v.id === n.vid), heard = (L.news || []).filter(N => N.from === n.vid || (N.heard || []).includes(n.vid)).slice(-3), ev = LIFE.events.filter(e => e.vid === n.vid);
+      let line; if (heard.length && Math.random() < .6) { const N = oneOf(heard), where = VILLAGES.find(v => v.id === N.from); line = N.amt < 0 ? `Did you hear? Someone ${N.what}${where && where.id !== n.vid ? ' over in ' + where.name : ''}. ${oneOf(['Lock your door tonight.', 'The guards are asking around.', 'I hope they never come here.'])}` : `They say a ${RACES[L.race].name.toLowerCase()} ${N.what}${where && where.id !== n.vid ? ' near ' + where.name : ''}. ${oneOf(['We need more people like that.', 'Good people still exist.', 'The chief should reward them.'])}`; }
+      else if (ev.length && Math.random() < .5) line = oneOf(ev).line;
+      else line = oneOf([`The ${/farm/i.test(n.role || '') ? 'wheat' : 'stew'} won't be ready till sundown.`, 'Monsters were seen past the old road again.', `My knees ache. Rain by tomorrow, I tell you.`, `Have you seen how strong ${n.pal.name} has gotten?`, `${V ? V.name : 'This place'} hasn't been this busy in years.`, 'I traded three hides for a good knife today.']);
+      toast(`You overhear ${n.name} talking with ${n.pal.name}: "${line}"`); break; } }
+  // the crown takes notice
+  if (!L.royal && (L.fame || 0) >= 80) { let best = null, bv = 20; for (const K of Object.keys(CAPITAL)) { const r = repAt(CAPITAL[K]); if (r >= bv) { bv = r; best = K; } }
+    if (best) { L.royal = { k: best, state: 'invited' }; banner('A royal invitation'); toast(`A herald rides up with a sealed letter: ${KINGDOMS[best].ruler} has heard of your deeds and invites you to ${VILLAGES.find(v => v.id === CAPITAL[best]).name} to be honoured.`); } }
+  if (L.royal && L.royal.state === 'invited') { const V = VILLAGES.find(v => v.id === CAPITAL[L.royal.k]); if (V && Math.hypot(pos.x - V.x, pos.z - V.z) < V.r * .6) { L.royal.state = 'honoured'; const c = 400 + L.level * 10; L.coins += c; gainXp(250, 'a royal audience'); L.title = `Friend of ${KINGDOMS[L.royal.k].name}`; banner(L.title); toast(`${KINGDOMS[L.royal.k].ruler} receives you before the court and rewards you with ${c} coins and the title "${L.title}".`); } } }
+// ---- danger sense (Samba): elves feel attacks coming far better than anyone; it grows with level for every race ----
+const SENSE_BASE = [1, 3, 1.5, .8, 1.3];
+function senseLv() { return L ? SENSE_BASE[L.race] * (1 + L.level / 20) * (L.race === 2 && L.beast === 'snake' ? 1.4 : 1) : 0; }
+function senseRange() { return Math.min(45, 6 + senseLv() * 7); }
+let dangerEl = null;
+function dangerCue(from, strong) { if (!dangerEl) { dangerEl = document.createElement('div'); dangerEl.style.cssText = 'position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:30'; dangerEl.innerHTML = '<div style="position:absolute;left:-40px;top:-46vh;width:80px;height:22px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,40,30,.85),rgba(255,40,30,0));"></div>'; document.body.appendChild(dangerEl); }
+  const dx = from.x - camera.position.x, dz = from.z - camera.position.z, f = new THREE.Vector3(); camera.getWorldDirection(f); const a = Math.atan2(dx, dz) - Math.atan2(f.x, f.z);
+  dangerEl.style.transform = `rotate(${-a}rad)`; dangerEl.style.transition = 'none'; dangerEl.style.opacity = strong ? 1 : .7; requestAnimationFrame(() => { dangerEl.style.transition = 'opacity 1.2s'; dangerEl.style.opacity = 0; }); }
+function sideOf(from) { const f = new THREE.Vector3(); camera.getWorldDirection(f); let a = Math.atan2(from.x - pos.x, from.z - pos.z) - Math.atan2(f.x, f.z); a = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(a) < .6 ? 'ahead' : Math.abs(a) > 2.4 ? 'behind you' : a > 0 ? 'your left' : 'your right'; }
+let senseT = 0;
+function updateMonsters(dt, t) { senseT -= dt; if (!L || phase !== 'play') return; const inside = pos.x < -350 || pos.x > 350;
+  for (const e of MONSTERS) { const g = e.g, d = Math.hypot(g.position.x - pos.x, g.position.z - pos.z);
+    if (e.dead > 0) { e.dead -= dt; if (e.dead <= 0 && d > 40) { e.hp = e.max; g.position.set(e.home.x, groundY(e.home.x, e.home.z), e.home.z); g.visible = true; } else e.dead = Math.max(e.dead, .01); continue; }
+    g.visible = !inside && d < SIGHT.people * 1.2; if (!g.visible) continue;
+    const S = MONSTER_KINDS[e.mk];
+    // danger sense: you feel a hunter fix on you before it arrives, if your sense reaches that far
+    const hunting = (d < ((e.mk === 'slime' ? 6 : 12) + e.tier * 3) || e.angry > 0); if (hunting && !e.sensed && d < senseRange() && L.hp > 0) { e.sensed = 1; e.quiet = 0; dangerCue(g.position, d > 10); if (d > 7 && senseT <= 0) { senseT = 5; } else e.quiet = 1; if (d > 7 && !e.quiet) toast(`Danger sense: ${/^[aeiou]/i.test(e.name) ? 'an' : 'a'} ${e.name.toLowerCase()} is coming at you from ${sideOf(g.position)}.`); } if (!hunting && d > 30) e.sensed = 0;
+    const aggro = (e.mk === 'slime' ? 6 : 12) + e.tier * 3, fromHome = Math.hypot(g.position.x - e.camp.x, g.position.z - e.camp.z);
+    e.cd -= dt; e.angry = Math.max(0, e.angry - dt); let goal = null, sp = 1.1;
+    if ((d < aggro || e.angry > 0) && fromHome < 45 && L.hp > 0 && pose !== 'lie') { goal = pos; sp = (e.mk === 'slime' ? 1.6 : e.mk === 'troll' || e.mk === 'ogre' ? 2.6 : 3.2) * (1 + e.tier * .05);
+      if (d < e.M.reach + .4 && e.cd <= 0) { e.cd = e.mk === 'slime' ? 1.4 : 1.8 - e.tier * .15; e.M.swing(); if (senseLv() >= 2) dangerCue(g.position, true); setTimeout(() => { if (e.dead > 0 || !L) return; if (Math.hypot(e.g.position.x - pos.x, e.g.position.z - pos.z) < e.M.reach + .9) { if (Math.random() < Math.min(.5, senseLv() * .08)) { toast(`You feel the ${e.name.toLowerCase()}'s blow coming and slip aside.`); SKILLS.evasion && practice('evasion', 1); return; } const dm = Math.round((3 + e.lv * 1.6) * (1 + e.tier * .35) * (FORM ? .7 : 1)); damage(dm, `a ${e.name.toLowerCase()}`); SFX.hit && SFX.hit(); toast(`The ${e.name.toLowerCase()} hits you for ${dm}.`); } }, 330); } }
+    else if (fromHome > 16) { goal = new THREE.Vector3(e.camp.x, 0, e.camp.z); sp = 1.6; }
+    else { e.wait -= dt; if (!e.goal || e.wait <= 0) { const a = Math.random() * 6.28, r = 2 + Math.random() * 10; e.goal = new THREE.Vector3(e.camp.x + Math.cos(a) * r, 0, e.camp.z + Math.sin(a) * r); e.wait = 5 + Math.random() * 8; } goal = Math.hypot(e.goal.x - g.position.x, e.goal.z - g.position.z) > .6 ? e.goal : null; }
+    if (goal) { const to = new THREE.Vector3(goal.x - g.position.x, 0, goal.z - g.position.z), L2 = to.length(); if (L2 > (goal === pos ? e.M.reach : .3)) { to.normalize(); const nx = g.position.x + to.x * sp * dt, nz = g.position.z + to.z * sp * dt; if (!blocked(nx, nz, .4, g.position.y)) { g.position.x = nx; g.position.z = nz; } }
+      let dr = Math.atan2(to.x, to.z) - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * Math.min(1, dt * 6); }
+    g.position.y = groundY(g.position.x, g.position.z); const v = Math.hypot(g.position.x - e.last.x, g.position.z - e.last.z) / Math.max(dt, 1e-3); e.last.copy(g.position);
+    if (d < SIGHT.full * 1.5 || (npcFrame % 3 === 0)) e.M.update(d < SIGHT.full * 1.5 ? dt : dt * 3, v, t); } }
+// ---- beastfolk bloodlines: beast form and human form ----
+let FORM = null, FX = null;
+function bloodOf() { return L && L.race === 2 ? BLOODLINES[L.beast] || null : null; }
+function toggleForm() { const B = bloodOf(); if (!B || FX) return;
+  const lockedBeast = L.bornBeast && L.level < B.formLv;
+  if (FORM && lockedBeast) { toast(`You were born in beast shape. You can take human shape at level ${B.formLv}.`); return; }
+  if (!FORM && L.level < B.formLv) { toast(`Your ${B.title} blood stirs, but you can't take beast form until level ${B.formLv}.`); return; }
+  if (pos.x < -350) { toast('Too cramped in here to change shape. Go outside first.'); return; }
+  if (!FORM && L.energy < 15) { toast('You need more energy (15) to change shape.'); return; }
+  if (riding) dismount(); if (drawn) sheathe(true); if (pose !== 'stand') setPose('stand');
+  FX = transformFX(scene, new THREE.Vector3(pos.x, FORM && FORM.beast.fly ? groundY(pos.x, pos.z) : pos.y, pos.z), B.form === 'dragon' ? (DRAGON_KINDS[L.dragonKind] || DRAGON_KINDS.storm).col : B.form === 'snake' ? 0xb8ffb0 : 0xffd8a0, B.form === 'dragon' ? 2 : 1); FX.going = !FORM; SFX.spell && SFX.spell(); }
+function setForm(on, quiet) { const B = bloodOf();
+  if (FORM) { if (FORM.beast.g.parent) FORM.beast.g.parent.remove(FORM.beast.g); FORM = null; } if (pv) pv.holder.visible = true;
+  if (on && B) { if (B.form === 'dragon' && !DRAGON_KINDS[L.dragonKind]) L.dragonKind = 'storm'; const sc = (.45 + .55 * growth(L.age)) * (L.level >= 30 ? 1.2 : 1), kind = B.form, dk = L.dragonKind, beast = kind === 'dragon' ? (dk === 'storm' ? makeSerpent('dragon', sc) : makeWyvernForm(dk, sc)) : kind === 'snake' ? makeSerpent(kind, sc) : kind === 'eagle' ? makeEagleForm(sc) : makeQuad(kind);
+    if (beast.serpent) { scene.add(beast.g); beast.reset(pos.clone(), new THREE.Vector3(Math.sin(player.rotation.y), 0, Math.cos(player.rotation.y))); } else { player.add(beast.g); if (!beast.wyvern) beast.g.scale.setScalar(sc); }
+    FORM = { beast, kind, sc, alt: 0, altT: beast.fly ? 3 : 0 }; if (pv) pv.holder.visible = false; }
+  L.form = FORM ? 'beast' : 'human'; if (!quiet) hud(); }
+function updateForm(dt, t, st) {
+  if (FX) { if (!FX.swapped && FX.t >= FX.swapAt) { FX.swapped = true; setForm(FX.going); const B = bloodOf(); if (FX.going) { if (FORM && FORM.beast.roar) SFX.roar(FORM.kind === 'dragon' ? 1.6 : FORM.kind === 'bear' ? 1.3 : 1); else SFX.growl(); toast(`${B.title} form! Tap Human (or B) to change back. It uses energy while you hold it.`); } } if (FX.update(dt)) FX = null; }
+  if (!FORM) return; const B = bloodOf(), bt = FORM.beast;
+  if (pos.x < -350) { setForm(false); toast('You take human shape to fit through the door.'); return; }
+  if (!(L.bornBeast && L.level < B.formLv) && L.level < 30) { L.energy = Math.max(0, L.energy - dt * (FORM.kind === 'dragon' ? .7 : .35)); if (L.energy < 2 && !FX) { toast('Your strength runs out and you fall back into human shape.'); toggleForm(); } }
+  if (bt.serpent) { const fwd = new THREE.Vector3(Math.sin(player.rotation.y), 0, Math.cos(player.rotation.y)), gy = groundY(pos.x, pos.z);
+    if (bt.fly) { FORM.alt += (FORM.altT - FORM.alt) * Math.min(1, dt * 1.2); pos.y = Math.max(floorAt(pos.x, pos.z, .15, pos.y + 1) , gy) + FORM.alt; vel.y = 0; }
+    bt.update(dt, new THREE.Vector3(pos.x, pos.y + bt.height * .5, pos.z).addScaledVector(fwd, bt.height), fwd, t, mspeed); }
+  else if (bt.wyvern) { FORM.alt += (FORM.altT - FORM.alt) * Math.min(1, dt * 1.2); pos.y = Math.max(floorAt(pos.x, pos.z, .15, pos.y + 1), groundY(pos.x, pos.z)) + Math.max((bt.bird ? .9 : 2.2) * FORM.sc, FORM.alt); vel.y = 0; bt.update(dt, mspeed, t, player.rotation.y); }
+  else { FORM.sc = (.45 + .55 * growth(L.age)) * (L.level >= 30 ? 1.2 : 1); bt.g.scale.setScalar(FORM.sc); bt.update(dt, mspeed, t); }
+}
+function beastAttack() { if (atkCd > 0) return; const B = bloodOf(), bt = FORM.beast; atkCd = bt.fly ? .7 : .55; L.energy -= 2; bt.pounce(); practice('fist', 1);
+  const dmg = (8 + L.level * 3) * 1.6 * B.mult * FORM.sc, fwd = new THREE.Vector3(Math.sin(player.rotation.y), 0, Math.cos(player.rotation.y));
+  if (bt.fly || FORM.kind === 'snake') { let best = null, bd = bt.fly ? 45 : 14; const aim = aimDir(); for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); const d = to.length(); if (d < bd && to.normalize().dot(aim) > .8) { best = f; bd = d; } }
+    castBolt(best, dmg * (bt.fly ? 1.3 : .9), aim, false); if (bt.fly) { castBolt(null, dmg * .5, aim.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), .12), false); castBolt(null, dmg * .5, aim.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -.12), false); } SFX.growl(); return; }
+  let best = null, bd = bt.reach * FORM.sc; for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; const to = f.g.position.clone().sub(pos); to.y = 0; const d = to.length(); if (d < bd && to.normalize().dot(fwd) > .3) { best = f; bd = d; } }
+  SFX.claw(); if (best) hitEnemy(best, dmg); else { const T = treeAhead(fwd, bt.reach * FORM.sc); if (T) damageTree(T, dmg, fwd); } }
 // where you are looking: the camera's line of sight, so you can aim up at something flying or down at the ground
 function aimDir() { const d = new THREE.Vector3(); camera.getWorldDirection(d); if (!fp) d.y += .12; return d.normalize(); }
 // trees: every tree has strength; attacks chip it, a strong enough blow fells it, and a very strong one carries on through
@@ -2874,7 +3086,8 @@ function openDialog(n) {
   const dq = L.quests.find(a => questDef(a.id).type === 'deliver' && a.to === n.name && !a.have);
   if (dq) { dq.have = 1; take('parcel'); toast(`You hand the parcel to ${n.name}. Report it at the guild reception.`); }
   if (L.outfit === 'festival' && L.liked[n.name] !== L.day) { L.liked[n.name] = L.day; gainXp(4, `${n.name} likes your festival silks`); }
-  dialog = { n, nodes: withSocial(n, n.talk()), i: 0 }; meetNPC(n); renderDialog(); $('dialog').style.display = 'block'; if (document.pointerLockElement) document.exitPointerLock(); }
+  const rp = repAt(n.vid); if (rp <= -45 && !n.guard && rel(n.name) < 40) { toast(`${n.name} turns away. "${oneOf(['I know what you did. Leave me be.', 'Go away. We heard all about you.', 'I have nothing to say to someone like you.'])}"`); n.fear = 2; return; }
+  dialog = { n, nodes: withSocial(n, repLine(n, n.talk())), i: 0 }; meetNPC(n); renderDialog(); $('dialog').style.display = 'block'; if (document.pointerLockElement) document.exitPointerLock(); }
 function closeDialog() { dialog = null; $('dialog').style.display = 'none'; }
 function renderDialog() { const node = dialog.nodes[dialog.i]; $('dWho').textContent = `${dialog.n.name}, ${dialog.n.role} · ${relName(dialog.n.name)}`; $('dLine').textContent = node.line; $('dOpts').innerHTML = node.opts.map((o, i) => `<button data-i="${i}">${esc(o[0])}</button>`).join(''); }
 $('dOpts').onclick = e => { const i = e.target.dataset.i; if (i === undefined) return; const o = dialog.nodes[dialog.i].opts[+i]; if (o[2]) o[2](); if (o[1] === undefined || o[1] < 0) closeDialog(); else { dialog.i = o[1]; renderDialog(); } };
@@ -2889,11 +3102,12 @@ const fmtHour = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.fl
 let hudMin = localStorage.getItem('ninefold.hudMin') === '1';
 $('hud').addEventListener('pointerdown', e => { e.stopPropagation(); hudMin = !hudMin; localStorage.setItem('ninefold.hudMin', hudMin ? '1' : '0'); $('hud').classList.toggle('min', hudMin); hud(); });
 function hud() {
+  { const fb = $('formBtn'), B = bloodOf(); if (fb) { fb.style.display = B && (FORM || L.level >= B.formLv) ? '' : 'none'; fb.textContent = FORM ? 'Human' : 'Beast'; } }
   const R = RACES[L.race], C = CLASSES[L.cls], ri = realmIdx(L.level), need = xpToNext(L.level);
   const bar = (v, c) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%;background:${c}"></i></div>`;
   $('hud').classList.toggle('min', hudMin);
   if (hudMin) { $('hud').innerHTML = bar(L.hp / maxHp(L), '#d8473a') + bar(L.energy / 100, '#4aa8e8') + bar(L.xp / need, '#f1a640'); updateTracker(); return; }
-  $('hud').innerHTML = `<div class="hudx">▴ hide</div><b>${esc(L.name)}</b> · ${R.name} ${C.name}${L.elem >= 0 ? ` (${ELEMENTS[L.elem][0]})` : ''}${L.fate ? `<div class="bl" style="opacity:.8"><span>From ${esc(L.fate.village)}, ${esc(L.fate.family)}</span></div>` : ''}
+  $('hud').innerHTML = `<div class="hudx">▴ hide</div><b>${esc(L.name)}</b> · ${R.name}${L.race === 2 && BLOODLINES[L.beast] ? ` (${L.beast === 'dragon' && DRAGON_KINDS[L.dragonKind] ? DRAGON_KINDS[L.dragonKind].title : BLOODLINES[L.beast].title} blood)` : ''} ${C.name}${FORM ? ' · beast form' : ''}${L.elem >= 0 ? ` (${ELEMENTS[L.elem][0]})` : ''}${L.fate ? `<div class="bl" style="opacity:.8"><span>From ${esc(L.fate.village)}, ${esc(L.fate.family)}</span></div>` : ''}
    <div class="bl" style="margin-top:4px"><span>Age <b>${L.age.toFixed(1)}</b> / ${lifespan(L)}</span><span>Height ${heightOf(L).toFixed(2)} m</span></div>
    <div class="bl" style="margin-top:4px;color:var(--gold)"><span><b>Level ${L.level}</b> · ${REALMS[ri].name}</span><span>${L.xp}/${need} XP</span></div>${bar(L.xp / need, '#f1c86a')}
    <div class="bl"><span>Health</span><span>${Math.ceil(L.hp)}/${Math.round(maxHp(L))}</span></div>${bar(L.hp / maxHp(L), '#d8473a')}
@@ -2929,7 +3143,7 @@ function update(dt, t) {
   const mlen = Math.hypot(mx, mz);
   if (mlen > .1 && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   const running = (keys.shift || touchRun || pad.run) && L.energy > 1;
-  const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (riding ? rideSpeed() : 1) * (running ? 1.9 : 1) * (.7 + .3 * growth(L.age)) * (pos.x > -350 && pos.x < 350 && groundY(pos.x, pos.z) < -.3 ? .5 : 1); // wading through the river is slow
+  const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (riding ? rideSpeed() : 1) * (running ? 1.9 : 1) * (FORM ? FORM.beast.spd : 1) * (.7 + .3 * growth(L.age)) * (pos.x > -350 && pos.x < 350 && groundY(pos.x, pos.z) < -.3 ? .5 : 1); // wading through the river is slow
   // Locomotion the way action games do it: the stick sets a target velocity, the body accelerates toward it
   // and brakes to a stop (momentum, no instant starts), the facing turns at a limited rate, and the legs are
   // driven by the distance actually covered so the feet don't skate.
@@ -2951,7 +3165,7 @@ function update(dt, t) {
   // resting brings your breath back: standing still recovers energy, sitting or lying faster; walking recovers a little, running spends it
   if (!moving) L.energy = Math.min(100, L.energy + dt * (pose === 'stand' ? 1.2 : 3)); else if (!running) L.energy = Math.min(100, L.energy + dt * .25);
   if (fp) player.rotation.y = yaw;
-  if (pose === 'stand') {
+  if (pose === 'stand' && !(FORM && FORM.beast.fly)) {
     const g = floorAt(pos.x, pos.z, .15, pos.y);
     vel.y -= 9.81 * dt; pos.y += vel.y * dt;
     if (pos.y <= g) { if (vel.y < -14) damage(Math.round((-vel.y - 14) * 6), 'a fall'); pos.y = g; vel.y = 0; jumps = 0; }
@@ -2970,6 +3184,7 @@ function update(dt, t) {
       st.leanF = (st.leanF || 0) + (lf - (st.leanF || 0)) * Math.min(1, dt * 8); st.leanS = (st.leanS || 0) + (ls - (st.leanS || 0)) * Math.min(1, dt * 8); }
     st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = stoop(L.age) * Math.PI / 180; st.fist = !L.weapon || WEAPONS[L.weapon].kind === 'fist'; st.punchSide = punchSide; st.pose = riding ? 'ride' : st.pose;
     animate(pv.rig, st, t);
+    updateForm(dt, t, st);
     { const oldP = L.age > RACES[L.race].life * .75; if (!!pv.greyed !== oldP) { ageLook(pv.vrm.scene, oldP); pv.greyed = oldP; } }
     const headK = 7.5 / headsTall(L.age); if (pv.rig.b.head) pv.rig.b.head.scale.setScalar(headK);
     pv.holder.position.set(0, st.walk > .1 ? (Math.abs(Math.cos(st.phase)) - .5) * (.04 + .03 * st.runK) * st.walk : 0, 0); pv.holder.rotation.set(pose === 'stand' && !riding ? st.leanF || 0 : 0, 0, pose === 'stand' && !riding ? -(st.leanS || 0) : 0);
@@ -3001,7 +3216,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateSkyMarks(); tickTails(t, dt); NATURE.tick(dt, t); FAUNA.tick(dt, t); SFX.tick(dt); CLIMB.tick(dt); BEASTS.tick(dt, t); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
+  updateSkyMarks(); tickTails(t, dt); updateNPCForms(dt, t); updateMonsters(dt, t); updateSight(dt); lifeTick(dt); NATURE.tick(dt, t); FAUNA.tick(dt, t); SFX.tick(dt); CLIMB.tick(dt); BEASTS.tick(dt, t); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
   for (const v of VGROUPS) v.g.visible = Math.abs(pos.x) < 350 && Math.hypot(pos.x - v.x, pos.z - v.z) < v.r + 260;
   for (const o of SAILS) { if (o.userData.float !== undefined) o.position.y += Math.sin(t * 1.3 + o.userData.float) * .004; else o.rotation.z -= dt * .6; } updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
@@ -3046,17 +3261,18 @@ function update(dt, t) {
     if (L.fate && L.fate.secret === 1) for (const n of NODES) if (!n.rock && !n.ring) { n.ring = mesh(new THREE.TorusGeometry(.45, .02, 6, 24), new THREE.MeshBasicMaterial({ color: 0x9fffb0, transparent: true, opacity: .7 }), 0, .05, 0, n.g, false); n.ring.rotation.x = Math.PI / 2; }
     if (z !== currentZone && pos.x > -350) { const isNew = !L.regions.includes(z); if (isNew) L.regions.push(z); if (currentZone !== null || isNew) banner((isNew ? 'Discovered: ' : '') + z); currentZone = z; } }
   // camera
-  const eye = (pose === 'lie' ? .9 : H * .92) + (riding ? horseSeat() - H * .44 : 0);
+  const eye = FORM ? FORM.beast.height * (FORM.beast.fly ? .6 : 1) * FORM.sc : (pose === 'lie' ? .9 : H * .92) + (riding ? horseSeat() - H * .44 : 0);
   if (fp) {
     camera.position.set(pos.x + Math.sin(yaw) * .1, pos.y + eye, pos.z + Math.cos(yaw) * .1);
     camTarget.set(pos.x + Math.sin(yaw) * Math.cos(pitch), pos.y + eye - Math.sin(pitch), pos.z + Math.cos(yaw) * Math.cos(pitch)); camera.lookAt(camTarget);
   } else {
-    const head = new THREE.Vector3(pos.x, pos.y + eye, pos.z); let dd = dist * (.6 + .4 * growth(L.age));
+    const head = new THREE.Vector3(pos.x, pos.y + eye, pos.z); let dd = dist * (.6 + .4 * growth(L.age)) * (FORM ? (FORM.beast.fly ? 2.6 * FORM.sc : Math.max(1, FORM.beast.height * 1.2 * FORM.sc)) : 1);
     const back = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const inside = pos.x > HOME.x - 4.6 && pos.x < HOME.x + 4.6 && pos.z > HOME.z - 4.1 && pos.z < HOME.z + 4.1;
     for (let s = .3; s < dd; s += .2) { const p = head.clone().addScaledVector(back, s);
       if (blocked(p.x, p.z, .12, p.y) || treeCam.some(c => p.y > c.y0 && Math.hypot(p.x - c.x, p.z - c.z) < c.r) || (inside && p.y > 3.2) || (p.x > 350 && p.y > 3.9) || (p.x < -350 && p.y > 3.0) || p.y < groundY(p.x, p.z) + .2) { dd = Math.max(.5, s - .25); break; } }
     camera.position.copy(head).addScaledVector(back, dd); camera.lookAt(head);
+    if (FX && FX.shake) { camera.position.x += (Math.random() - .5) * FX.shake; camera.position.y += (Math.random() - .5) * FX.shake; }
   }
   hudT -= dt; if (hudT <= 0) { hudT = .2; hud(); updateTracker(); }
   updateActs();
@@ -3082,7 +3298,7 @@ function lighting(hour, t, dt) {
   sky.visible = sy > -.25;
   scene.background = sy > -.25 ? null : tmpC.set(0x060914).clone().multiply(tint);
   const fogC = new THREE.Color(0x0a1022).lerp(tmpC.set(0xa8c0d8), day).lerp(tmpC.set(0xe0a080), duskK * .5).multiply(tint);
-  scene.fog.color.copy(fogC); scene.fog.density = .0075 + (1 - day) * .006;
+  scene.fog.color.copy(fogC); scene.fog.density = 1.6 / SIGHT.far + (1 - day) * .004;
   moonDisc.position.copy(camera.position).addScaledVector(sunDir, -800); moonDisc.visible = sy < .1;
   stars.material.opacity = Math.max(0, 1 - day * 1.6); stars.position.copy(camera.position);
   // reflections/ambient from the sky, refreshed as the hour changes
@@ -3188,7 +3404,8 @@ function enterHome(H, guest) { if (riding) dismount(); H.guest = guest; curHome 
 function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name === life.fate.village); if (!V || !NEW_BIRTH[V.id]) return null; const b = BIRTH[V.id], x = V.x + b[0], z = V.z + b[1];
   let best = null, bd = 6; for (const H of GHOMES) { const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
-window.__game = { camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+spawnMonsters();
+window.__game = { deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
@@ -3298,6 +3515,8 @@ const SFX = (() => {
     arrow() { if (!ac) return; tone('triangle', 220, 110, .12, .2); noise(.25, .12, 'highpass', 3000, 6000, 1); },
     hit(big) { if (!ac) return; tone('sine', 160, 50, .18, .5); noise(.1, .35, 'lowpass', 1800, 300, 1); if (big) tone('square', 90, 40, .25, .08); },
     hurt() { if (!ac) return; tone('sine', 220, 90, .2, .3); noise(.15, .25, 'bandpass', 1200, 400, 2); },
+    // a roar: a growling throat tone that falls in pitch, with breath noise, bigger and lower for bigger beasts
+    roar(big = 1, p) { if (!ac) return; const v = near(p); if (v <= 0) return; const t = now(); for (const [f0, ty, pk] of [[170 / big, 'sawtooth', .22], [118 / big, 'square', .1]]) { const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter(), lf = ac.createOscillator(), lg = ac.createGain(); o.type = ty; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * .45, t + 1.4); lf.frequency.value = 23; lg.gain.value = f0 * .12; lf.connect(lg); lg.connect(o.frequency); lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(260, t + 1.5); env(g, t, .12, pk * v, 1.5); o.connect(lp); lp.connect(g); g.connect(fx); o.start(t); lf.start(t); o.stop(t + 1.8); lf.stop(t + 1.8); } noise(1.3, .25 * v, 'bandpass', 600, 220, 1.2, fx, t, .1); },
     claw() { if (!ac) return; const t = now(); for (let i = 0; i < 3; i++) noise(.07, .3, 'highpass', 2500, 5000, 1, fx, t + i * .06); },
     growl(p) { if (!ac) return; const v = near(p); if (v <= 0) return; const t = now(), o = ac.createOscillator(), g = ac.createGain(), lf = ac.createOscillator(), lg = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = 85; lf.frequency.value = 28; lg.gain.value = 18; lf.connect(lg); lg.connect(o.frequency);
       const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; env(g, t, .05, .18 * v, .5); o.connect(f); f.connect(g); g.connect(fx); o.start(t); lf.start(t); o.stop(t + .6); lf.stop(t + .6); },
@@ -3578,7 +3797,7 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
   const note = s => { FAUNA.log.unshift(`Day ${L ? L.day : 1}, ${L ? String(Math.floor(L.hour)).padStart(2, '0') + ':' + String(Math.floor((L.hour % 1) * 60)).padStart(2, '0') : ''} · ${s}`); FAUNA.log.length = Math.min(FAUNA.log.length, 14); };
   FAUNA.huntable = () => FAUNA.list.filter(A => !A.dead && A.g.visible && A.type !== 'crow');
   FAUNA.hit = (A, dmg) => { A.hp -= dmg; A.flee = 8; A.state = 'flee'; A.threat = pos.clone(); if (A.type === 'wolf') { A.state = 'flee'; }
-    if (A.hp <= 0) { die(A, 'you'); const meat = A.type === 'rabbit' ? 1 : 3; give('meat', meat, true); give(A.type === 'wolf' ? 'pelt' : 'hide', 1, true); practice('hunting', 3); gainXp(A.type === 'deer' ? 14 : A.type === 'wolf' ? 22 : 5, `hunting a ${A.type}`); toast(`You bring down the ${A.type}. +${meat} raw meat, +1 ${A.type === 'wolf' ? 'wolf pelt' : 'hide'}.`); } };
+    if (A.hp <= 0) { die(A, 'you'); L.hunted = (L.hunted || 0) + 1; const meat = A.type === 'rabbit' ? 1 : 3; give('meat', meat, true); give(A.type === 'wolf' ? 'pelt' : 'hide', 1, true); practice('hunting', 3); gainXp(A.type === 'deer' ? 14 : A.type === 'wolf' ? 22 : 5, `hunting a ${A.type}`); toast(`You bring down the ${A.type}. +${meat} raw meat, +1 ${A.type === 'wolf' ? 'wolf pelt' : 'hide'}.`); } };
   const boneM = mat(0xe8e0cc), rotM = mat(0x4a2a22);
   function die(A, by) { A.dead = 1; A.state = 'dead'; FAUNA.kills += by === 'wolf' ? 1 : 0; const c = { x: A.g.position.x, z: A.g.position.z, type: A.type, meat: A.type === 'rabbit' ? 1 : 3, age: 0, g: A.g, crows: [] };
     A.g.rotation.z = Math.PI / 2 * (Math.random() < .5 ? 1 : -1); A.g.position.y = groundY(c.x, c.z) + A.S.size * .3; A.body.traverse(o => { if (o.material) o.material = rotM; }); A.g.visible = true; FAUNA.carcasses.push(c); return c; }
@@ -3608,7 +3827,7 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
       let speed = 0, gx, gz;
       // fear: of predators (for prey) and of you
       let threat = null, td = 1e9; if (S.herb) { for (const W of FAUNA.list) { if (W.type !== 'wolf' || W.dead) continue; const d = W.g.position.distanceTo(A.g.position); if (d < S.fear * 1.6 && d < td) { td = d; threat = W.g.position; } } }
-      const youFast = (keys.ShiftLeft || touchRun) ? 1.6 : 1; if (dP < S.fear * (S.pred ? 1.2 : 1) * youFast && dP < td && !(S.pred && A.hunger > .95)) { threat = pos; td = dP; }
+      const youFast = ((keys.ShiftLeft || touchRun) ? 1.6 : 1) * animalWary(); if (dP < S.fear * (S.pred ? 1.2 : 1) * youFast && dP < td && !(S.pred && A.hunger > .95)) { threat = pos; td = dP; }
       if (threat && A.state !== 'eat') { A.state = 'flee'; A.flee = S.herb ? 5 : 4; A.threat = threat.clone(); }
       if (A.state === 'flee') { A.flee -= dt; A.stam = Math.max(0, A.stam - dt * .06); if (A.flee <= 0 && !threat) { A.state = 'alert'; A.st = 3; } else { const away = A.g.position.clone().sub(A.threat || pos).setY(0).normalize(); const zig = A.type === 'rabbit' ? Math.sin(t * 5 + A.ph) * .9 : 0; gx = A.g.position.x + (away.x + away.z * zig) * 6; gz = A.g.position.z + (away.z - away.x * zig) * 6; speed = S.run * (.55 + .45 * A.stam); } }
       else if (S.pred && A.hunger > .55) { // the hunt: stalk slowly, then a short all-out chase that tires both animals

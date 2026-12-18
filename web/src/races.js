@@ -19,6 +19,28 @@ export const BEAST_LINES = {
   bear: { name: 'bear', fur: 0x5a3e2a, tip: 0x3a2818, inner: 0x8a6a5a, ear: [.042, .05, 'round'], tail: { n: 1, len: .06, r: .05, bush: 1, base: -.4, curl: 0 } },
   lion: { name: 'lion', fur: 0xc09a5a, tip: 0x5a3a1e, inner: 0xe0c0a0, ear: [.036, .055, 'round'], tail: { n: 8, len: .085, r: .02, bush: .6, base: -1.05, curl: .14, tuft: 0x4a2e16 } },
 };
+BEAST_LINES.dragon = { name: 'dragon', fur: 0xc8d4e0, tip: 0xc8d4e0, inner: 0xe8e0c8, ear: null, horns: 0xe8dcc0, scales: 0xb8c8dc, tail: { n: 9, len: .1, r: .055, bush: .8, base: -1.1, curl: .12, scaly: true, spine: 0xe8f0ff } };
+BEAST_LINES.tiger = { name: 'tiger', fur: 0xd9782a, tip: 0x1a1210, inner: 0xf4ece0, ear: [.045, .06, 'round'], stripes: 0x1a1210, claws: true, tail: { n: 9, len: .085, r: .03, bush: .7, base: -.9, curl: .14, stripes: 0x1a1210, tip: 0x1a1210 } };
+BEAST_LINES.eagle = { name: 'eagle', fur: 0x6a4a2a, tip: 0xf0ece0, inner: 0xe8d8b0, ear: null, crest: 0x5a3a1e, crestTip: 0xf0ece0, claws: true, tail: null };
+BEAST_LINES.rabbit = { name: 'rabbit', fur: 0xd8ccb8, tip: 0xd8ccb8, inner: 0xf0c0c0, ear: [.032, .2, 'point'], tail: { n: 1, len: .05, r: .06, bush: 1, base: -.2, curl: 0, tip: 0xffffff } };
+BEAST_LINES.snake = { name: 'snake', fur: 0x3a6a3a, tip: 0x3a6a3a, inner: 0xd8d0a0, ear: null, scales: 0x4a7a4a, tail: { n: 10, len: .09, r: .04, bush: .7, base: -1.25, curl: .06, scaly: true } };
+for (const k of ['wolf', 'bear', 'lion', 'cat']) BEAST_LINES[k].claws = true;
+// The bloodlines, strongest first. Rank decides raw power (strength and spirit) and how rare the blood is.
+// The Dragon bloodline rules the beastfolk: their king is a dragon.
+export const BLOODLINES = {
+  dragon: { rank: 1, title: 'Dragon', mult: 1.5, w: 2, form: 'dragon' },
+  tiger: { rank: 2, title: 'Tiger', mult: 1.3, w: 6, form: 'tiger' },
+  snake: { rank: 2, title: 'Serpent', mult: 1.3, w: 7, form: 'snake' },
+  wolf: { rank: 3, title: 'Wolf', mult: 1.15, w: 13, form: 'wolf' },
+  bear: { rank: 3, title: 'Bear', mult: 1.15, w: 9, form: 'bear' },
+  eagle: { rank: 3, title: 'Eagle', mult: 1.15, w: 7, form: 'eagle' },
+  lion: { rank: 3, title: 'Lion', mult: 1.15, w: 0, form: 'lion' }, // the old Ashmane chieftain's line; not born any more
+  fox: { rank: 4, title: 'Fox', mult: 1.05, w: 14, form: 'fox' },
+  cat: { rank: 4, title: 'Cat', mult: 1.05, w: 20, form: 'cat' },
+  rabbit: { rank: 5, title: 'Rabbit', mult: 1, w: 22, form: 'rabbit' },
+};
+for (const B of Object.values(BLOODLINES)) B.formLv = 20; // beast form (or human shape, for the beast-born) comes at Flowing Core, level 20
+export function rollBloodline(r) { const tot = Object.values(BLOODLINES).reduce((a, b) => a + b.w, 0); let x = r * tot; for (const [k, B] of Object.entries(BLOODLINES)) { if (x < B.w) return k; x -= B.w; } return 'cat'; }
 export const BEAST_KEYS = Object.keys(BEAST_LINES);
 
 // what each people wears day to day (multiplied into the base clothes)
@@ -64,9 +86,10 @@ function tail(B, seed) {
   for (let k = 0; k < T.n; k++) {
     const s = new THREE.Group(); s.position.z = k ? -T.len : 0; parent.add(s); segs.push(s);
     const u = k / Math.max(1, T.n - 1), rr = T.r * (T.bush > 1 ? (.7 + Math.sin(u * Math.PI) * .55 * T.bush) : (1 - u * .35));
-    const tipCol = T.tip && k >= T.n - 2 ? T.tip : B.fur;
-    const m = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), mat(tipCol)); m.scale.z = T.len / rr * .85; m.position.z = -T.len / 2; s.add(m);
-    if (T.bush > 1) for (let j = 0; j < 3; j++) { const f = new THREE.Mesh(new THREE.ConeGeometry(rr * .5, rr * 1.4, 5), mat(tipCol)); f.position.set(Math.cos(j * 2.1 + k) * rr * .7, Math.sin(j * 2.1 + k) * rr * .7, -T.len * .5); f.rotation.x = -1.9; s.add(f); }
+    const tipCol = T.tip && k >= T.n - 2 ? T.tip : T.stripes && k % 2 ? T.stripes : B.fur;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), T.scaly ? mat(tipCol, .35, { metalness: .45 }) : mat(tipCol));
+    if (T.spine) { const sp = new THREE.Mesh(new THREE.ConeGeometry(rr * .35, rr * 1.3, 4), mat(T.spine, .6)); sp.position.set(0, rr * .9, -T.len / 2); sp.rotation.x = -.5; s.add(sp); } m.scale.z = T.len / rr * .85; m.position.z = -T.len / 2; s.add(m);
+    if (T.bush > 1 && !T.scaly) for (let j = 0; j < 3; j++) { const f = new THREE.Mesh(new THREE.ConeGeometry(rr * .5, rr * 1.4, 5), mat(tipCol)); f.position.set(Math.cos(j * 2.1 + k) * rr * .7, Math.sin(j * 2.1 + k) * rr * .7, -T.len * .5); f.rotation.x = -1.9; s.add(f); }
     parent = s;
   }
   if (T.tuft) { const t = new THREE.Mesh(new THREE.SphereGeometry(T.r * 2.2, 10, 8), mat(T.tuft)); t.scale.z = 1.6; t.position.z = -T.len * 1.05; parent.add(t); }
@@ -130,9 +153,23 @@ export function raceLook(o) {
   let beast = null; const cloth = [];
 
   if (race === 2) { // ---------- Beastkin ----------
-    beast = o.beast && BEAST_LINES[o.beast] ? o.beast : BEAST_KEYS[Math.floor(seed * BEAST_KEYS.length) % BEAST_KEYS.length]; const B = BEAST_LINES[beast];
-    for (const s of [-1, 1]) { const e = ear(B, s), w2 = new THREE.Group(); w2.scale.setScalar(1.3); w2.add(e); add(head, w2, new THREE.Vector3(hp.x + s * .068, hp.y + .19, hp.z + .015)); EARS.push({ g: e, rx: e.rotation.x, ry: e.rotation.y, side: s, next: 1 + Math.random() * 5, tw: 0, added: true }); }
-    add(hips, tail(B, seed), new THREE.Vector3(hip.x, hip.y - .04, hip.z - X(.1)));
+    beast = o.beast && BEAST_LINES[o.beast] ? o.beast : rollBloodline((seed * 7.31) % 1); const B = BEAST_LINES[beast];
+    if (B.ear) for (const s of [-1, 1]) { const e = ear(B, s), w2 = new THREE.Group(); w2.scale.setScalar(1.3); w2.add(e); add(head, w2, new THREE.Vector3(hp.x + s * .068, hp.y + .19, hp.z + .015)); EARS.push({ g: e, rx: e.rotation.x, ry: e.rotation.y, side: s, next: 1 + Math.random() * 5, tw: 0, added: true }); }
+    if (B.tail) add(hips, tail(B, seed), new THREE.Vector3(hip.x, hip.y - .04, hip.z - X(.1)));
+    if (B.crest) { const cr = []; for (let k = 0; k < 9; k++) { const a = (k - 4) * .13; cr.push(P(new THREE.ConeGeometry(.012, .09 + (4 - Math.abs(k - 4)) * .012, 4), Math.sin(a) * .05, .1 + Math.cos(a) * .02, -.06 - Math.abs(k - 4) * .006, -2.1 + Math.abs(a) * .3, 0, -a * 1.5, 1, 1, .35)); }
+      add(head, merged(cr, mat(B.crest, .8)), new THREE.Vector3(hp.x, hp.y + .02, hp.z));
+      for (const bn of ['leftLowerArm', 'rightLowerArm']) { const hb = rig.b[bn]; if (!hb) continue; const fp = [], sg = bn[0] === 'l' ? 1 : -1; for (let k = 0; k < 6; k++) fp.push(P(new THREE.PlaneGeometry(.03, .1), sg * (.03 + k * .035), -.035, -.02, -.4, 0, 0)); add(hb, merged(fp, mat(B.crest, .8, DS)), bonePos(hb, ref)); } }
+    if (B.horns) for (const s of [-1, 1]) { // dragon horns: swept back from the temples, ridged like antler, ivory
+      const c = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(s * .03, .05, -.05), new THREE.Vector3(s * .05, .08, -.13), new THREE.Vector3(s * .06, .13, -.2)]);
+      const hm = new THREE.Mesh(new THREE.TubeGeometry(c, 12, .014, 7), mat(B.horns, .5)); const pa = hm.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const k = Math.floor(i / 8) / 12; const cx = c.getPoint(k); pa.setXYZ(i, cx.x + (pa.getX(i) - cx.x) * (1 - k * .8), cx.y + (pa.getY(i) - cx.y) * (1 - k * .8), cx.z + (pa.getZ(i) - cx.z) * (1 - k * .8)); } hm.geometry.computeVertexNormals();
+      const hg = new THREE.Group(); hg.add(hm); const t2 = new THREE.Mesh(new THREE.ConeGeometry(.008, .05, 5), mat(B.horns, .5)); t2.position.set(s * .045, .085, -.1); t2.rotation.set(-.3, 0, -s * .6); hg.add(t2);
+      add(head, hg, new THREE.Vector3(hp.x + s * .055, hp.y + .13, hp.z + .02)); }
+    if (B.scales) for (const s of [-1, 1]) { // a few scales at the temples and cheekbones
+      const sc = []; for (let k = 0; k < 7; k++) sc.push(P(new THREE.CircleGeometry(.007, 6), s * (.073 + (k % 2) * .003), .03 + k * .009 - (k % 2) * .004, .02 - (k % 3) * .008, 0, s * Math.PI / 2, 0, 1, 1.4, 1));
+      const m = merged(sc, mat(B.scales, .3, { metalness: .5, side: THREE.DoubleSide })); add(head, m, new THREE.Vector3(hp.x, hp.y, hp.z)); }
+    if (B.claws) for (const [bn, s] of [['leftHand', 1], ['rightHand', -1]]) { const hb = rig.b[bn]; if (!hb) continue; const hpz = bonePos(hb, ref), cl = [];
+      for (let k = 0; k < 4; k++) cl.push(P(new THREE.ConeGeometry(.006, .03, 5), s * .085, -.012, (k - 1.5) * .016, 0, 0, -s * Math.PI / 2 - s * .4));
+      add(hb, merged(cl, mat(0x2a2420, .35)), hpz); }
     if (o.clothes !== false) { const b0 = parts.length;
       const fur = mat(B.fur === 0x7c7872 ? 0x8a6a4a : 0x6a5038), hide = mat(0x8a6a48, 1, DS), bone = mat(0xece4d0, .6);
       // fur mantle over the shoulders, with tufts

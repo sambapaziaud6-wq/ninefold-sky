@@ -92,7 +92,7 @@ export function makeDragon(opt) {
   const D = { g, body, geo, P, head, jaw, spikes, fin, legs, wings, ph: opt.ph || 0, flap: 0, glide: 0, mode: 'flap', modeT: 4, bank: 0, open: 0, roar: 0, fire: null };
   // fire breath: additive particles from the mouth
   const fg = new THREE.BufferGeometry(), FN = 70; fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FN * 3), 3));
-  const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fx = fc.getContext('2d'); const gr = fx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,220,120,1)'); gr.addColorStop(.3, 'rgba(255,120,20,.9)'); gr.addColorStop(.7, 'rgba(200,40,0,.4)'); gr.addColorStop(1, 'rgba(80,20,0,0)'); fx.fillStyle = gr; fx.fillRect(0, 0, 64, 64);
+  const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fx = fc.getContext('2d'); const gr = fx.createRadialGradient(32, 32, 0, 32, 32, 32); if (opt.breath === 'ice') { gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(170,225,255,.9)'); gr.addColorStop(.7, 'rgba(90,160,255,.4)'); } else { gr.addColorStop(0, 'rgba(255,220,120,1)'); gr.addColorStop(.3, 'rgba(255,120,20,.9)'); gr.addColorStop(.7, 'rgba(200,40,0,.4)'); } gr.addColorStop(1, 'rgba(80,20,0,0)'); fx.fillStyle = gr; fx.fillRect(0, 0, 64, 64);
   const fpts = new THREE.Points(fg, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(fc), color: 0xffffff, size: 2.6, transparent: true, opacity: .95, depthWrite: false }));
   fpts.frustumCulled = false; fpts.visible = false; body.add(fpts); D.fire = { pts: fpts, life: new Float32Array(FN), vel: new Float32Array(FN * 3), t: 0 };
   return D;
