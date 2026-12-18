@@ -1053,14 +1053,18 @@ function equipWeapon(id) {
   toast(id ? `You carry your ${WEAPONS[id].name.toLowerCase()} ${WEAPONS[id].kind === 'sword' ? 'at your hip' : WEAPONS[id].kind === 'fist' ? 'on your hands' : WEAPONS[id].kind === 'focus' ? 'in your belt pouch' : 'on your back'}. Press Attack and you draw it.` : 'You put your weapon away.');
 }
 
-async function buildPlayerBody() {
-  if (pv) { player.remove(pv.holder); VRMUtils.deepDispose(pv.vrm.scene); pv = null; }
+let bodyTok = 0;
+async function buildPlayerBody() { // two quick calls must not leave two bodies on the player: only the newest build is kept
+  const tok = ++bodyTok;
   const look = L.look || 0, R = RACES[L.race], C = CLASSES[L.cls];
   const base = await loadBase(look);
   const vrm = await freshVRM(look);
+  if (tok !== bodyTok) { VRMUtils.deepDispose(vrm.scene); return; }
+  if (pv) { player.remove(pv.holder); VRMUtils.deepDispose(pv.vrm.scene); pv = null; }
+  for (const c of [...player.children]) if (c.userData.body) player.remove(c);
   vrm.humanoid.autoUpdateHumanBones = false;
   const elemColor = L.elem >= 0 ? ELEMENTS[L.elem][1] : 0x9fd0ff;
-  const holder = new THREE.Group(); holder.add(vrm.scene); player.add(holder);
+  const holder = new THREE.Group(); holder.userData.body = true; holder.add(vrm.scene); player.add(holder);
   const rig = new Rig(vrm.scene, humanBoneNames(vrm));
   const ex = attachExtras(rig, R, C, elemColor);
   if (L.race === 2 && !BLOODLINES[L.beast]) { L.beast = rollBloodline(Math.random()); L.bornBeast = Math.random() < .25; if (L.beast === 'dragon') L.dragonKind = ['storm', 'fire', 'frost'][Math.floor(Math.random() * 3)]; const B = BLOODLINES[L.beast];
@@ -2542,7 +2546,7 @@ function dressFolk(n) { if (n.dressed || !n.rig || !n.rig.root) return; n.dresse
 // ---- beastfolk villagers in beast form: the beast-born young (until they learn human shape) and strong ones who change now and then ----
 const NFORMS = []; let nformT = 6, kingFlight = null, kingT = 25;
 function npcBeast(n, flyKing) { const B = BLOODLINES[n.blood]; if (!B) return null; const kind = B.form, dk = n.dragonKind || 'storm';
-  const beast = kind === 'dragon' ? (dk === 'storm' || flyKing ? makeSerpent('dragon', flyKing ? 1.4 : 1) : makeWyvernForm(dk, 1)) : kind === 'snake' ? makeSerpent('snake', 1) : kind === 'eagle' ? makeEagleForm(1) : makeQuad(kind);
+  const beast = kind === 'dragon' ? (dk === 'storm' || flyKing ? makeSerpent('dragon', flyKing ? 1.4 : 1) : makeWyvernForm(dk, 1)) : kind === 'snake' ? makeSerpent('snake', 1) : kind === 'eagle' ? makeEagleForm(1) : realQuad(kind);
   scene.add(beast.g); if (beast.serpent) beast.reset(n.g.position.clone(), new THREE.Vector3(Math.sin(n.g.rotation.y), 0, Math.cos(n.g.rotation.y))); return beast; }
 function npcShift(n, on, fx) { if (fx) { const B = BLOODLINES[n.blood]; const F = transformFX(scene, n.g.position.clone(), B && B.form === 'dragon' ? 0xdcefff : 0xffd8a0, B && B.form === 'dragon' ? 1.6 : .8); BURSTS.push(F); SFX.roar(1, n.g.position); }
   if (on && !n.form) { const b = npcBeast(n); if (!b) return; n.form = { beast: b, last: n.g.position.clone() }; n.rig.root.visible = false; NFORMS.push(n); }
@@ -3002,7 +3006,7 @@ function toggleForm() { const B = bloodOf(); if (!B || FX) return;
   FX = transformFX(scene, new THREE.Vector3(pos.x, FORM && FORM.beast.fly ? groundY(pos.x, pos.z) : pos.y, pos.z), B.form === 'dragon' ? (DRAGON_KINDS[L.dragonKind] || DRAGON_KINDS.storm).col : B.form === 'snake' ? 0xb8ffb0 : 0xffd8a0, B.form === 'dragon' ? 2 : 1); FX.going = !FORM; SFX.spell && SFX.spell(); }
 function setForm(on, quiet) { const B = bloodOf();
   if (FORM) { if (FORM.beast.g.parent) FORM.beast.g.parent.remove(FORM.beast.g); FORM = null; } if (pv) pv.holder.visible = true;
-  if (on && B) { if (B.form === 'dragon' && !DRAGON_KINDS[L.dragonKind]) L.dragonKind = 'storm'; const sc = (.45 + .55 * growth(L.age)) * (L.level >= 30 ? 1.2 : 1), kind = B.form, dk = L.dragonKind, beast = kind === 'dragon' ? (dk === 'storm' ? makeSerpent('dragon', sc) : makeWyvernForm(dk, sc)) : kind === 'snake' ? makeSerpent(kind, sc) : kind === 'eagle' ? makeEagleForm(sc) : makeQuad(kind);
+  if (on && B) { if (B.form === 'dragon' && !DRAGON_KINDS[L.dragonKind]) L.dragonKind = 'storm'; const sc = (.45 + .55 * growth(L.age)) * (L.level >= 30 ? 1.2 : 1), kind = B.form, dk = L.dragonKind, beast = kind === 'dragon' ? (dk === 'storm' ? makeSerpent('dragon', sc) : makeWyvernForm(dk, sc)) : kind === 'snake' ? makeSerpent(kind, sc) : kind === 'eagle' ? makeEagleForm(sc) : realQuad(kind);
     if (beast.serpent) { scene.add(beast.g); beast.reset(pos.clone(), new THREE.Vector3(Math.sin(player.rotation.y), 0, Math.cos(player.rotation.y))); } else { player.add(beast.g); if (!beast.wyvern) beast.g.scale.setScalar(sc); }
     FORM = { beast, kind, sc, alt: 0, altT: beast.fly ? 3 : 0 }; if (pv) pv.holder.visible = false; }
   L.form = FORM ? 'beast' : 'human'; if (!quiet) hud(); }
@@ -3904,6 +3908,14 @@ const NATURE = { fruitTrees: [], vines: 0 };
 // grows a ring of flowers). Bees and butterflies pollinate flowers and blossom, which is what makes fruit.
 // Rabbits breed fast, deer slowly, wolves not at all here: that is how prey numbers stay above predator numbers.
 const FAUNA = { list: [], carcasses: [], log: [], born: 0, kills: 0, fails: 0 };
+// a beast form with a real animated body when we have one (wolf): the procedural body keeps its job as the size reference and hit box
+function realQuad(kind) { const B = makeQuad(kind), M = kind === 'wolf' && FAUNA.QM && FAUNA.QM.wolf; if (!M) return B;
+  const m = SkeletonUtils.clone(M.scene), k = M.k * (B.height * .92) / .9; m.scale.setScalar(k); m.position.y = M.y0 * k / M.k; m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  B.g.children[0].visible = false; B.g.add(m); const mx = new THREE.AnimationMixer(m), act = {}; for (const c of M.anims) act[c.name] = mx.clipAction(c); let cur = null, bite = 0;
+  const play = (n, f = .25, r = 1) => { const a = act[n] || act.Idle; a.timeScale = r; if (cur === a) return; a.reset().fadeIn(f).play(); if (cur) cur.fadeOut(f); cur = a; };
+  const up = B.update; B.pounce = () => { bite = .7; act.Attack.setLoop(THREE.LoopOnce); cur = null; play('Attack', .1, 1.3); };
+  B.update = (dt, speed, t) => { up(dt, speed, t); if (bite > 0) bite -= dt; else if (speed > 3) play('Gallop', .2, Math.min(1.6, speed / 8)); else if (speed > .15) play('Walk', .3, Math.max(.6, speed / 1.6)); else play(Math.sin(t * .2) > .6 ? 'Idle_2' : 'Idle', .5); mx.update(dt); };
+  return B; }
 for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common', price: 3, use: 'Eat', note: 'better cooked, but it fills you' }, hide: { name: 'Animal hide', tier: 'Common', price: 4 }, pelt: { name: 'Wolf pelt', tier: 'Fine', price: 12 } })) ITEMS[k] = it;
 {
   const mat = c => std({ color: c, roughness: .95 }), UPV = new THREE.Vector3(0, 1, 0);
@@ -3937,16 +3949,31 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
     const A = { kind: 'animal', type, S: SPEC[type], ...B, home: home || new THREE.Vector3(x, 0, z), goal: null, state: 'idle', st: 0, hunger: Math.random() * .4, stam: 1, hp: SPEC[type].hp, dead: 0, ph: Math.random() * 9, baby: baby ? 120 : 0, lv: 1 };
     FAUNA.list.push(A); dress(A); return A; }
   // realistic animated bodies (Quaternius CC0 animals): skinned meshes with real gait cycles replace the blob bodies once loaded
-  const QM = {}; const _bx = new THREE.Box3();
+  const QM = {}; FAUNA.QM = QM; const _bx = new THREE.Box3();
   function dress(A) { const key = A.type === 'deer' ? (A.stag ?? (A.stag = Math.random() < .4)) ? 'stag' : 'deer' : A.type; const M = QM[key]; if (!M || A.mx || A.dead) return;
     const m = SkeletonUtils.clone(M.scene); m.scale.setScalar(M.k * (A.type === 'wolf' ? .92 + Math.random() * .16 : .9 + Math.random() * .2)); m.position.y = M.y0 * m.scale.x / M.k;
     m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); A.body.visible = false; A.g.add(m); A.model = m;
     const mx = new THREE.AnimationMixer(m), act = {}; for (const c of M.anims) act[c.name] = mx.clipAction(c);
     A.mx = mx; A.act = act; A.cur = null; if (act.Death) { act.Death.setLoop(THREE.LoopOnce); act.Death.clampWhenFinished = true; } mx.update(Math.random() * 3); }
   function play(A, name, fade = .25, rate = 1) { const a = A.act[name] || A.act.Idle; if (!a) return; a.timeScale = rate; if (A.cur === a) return; a.reset().fadeIn(fade).play(); if (A.cur) A.cur.fadeOut(fade); A.cur = a; }
-  (async () => { const AS = window.NINEFOLD_ASSETS || {}; for (const [key, file, h] of [['deer', 'q-deer', 1.55], ['stag', 'q-stag', 1.9], ['wolf', 'q-wolf', .9]]) {
+  (async () => { const AS = window.NINEFOLD_ASSETS || {}; for (const [key, file, h] of [['deer', 'q-deer', 1.55], ['stag', 'q-stag', 1.9], ['wolf', 'q-wolf', .9], ['cow', 'q-cow', 1.5], ['donkey', 'q-donkey', 1.45]]) {
     try { const g = await loader.loadAsync(AS['q_' + key] || `assets/${file}.glb`); _bx.setFromObject(g.scene); const k = h / (_bx.max.y - _bx.min.y); QM[key] = { scene: g.scene, anims: g.animations, k, y0: -_bx.min.y * k };
-      for (const A of FAUNA.list) if (!A.dead && (A.type === key || (key !== 'wolf' && A.type === 'deer'))) dress(A); } catch (e) { console.warn('animal model', key, e); } } })();
+      for (const A of FAUNA.list) if (!A.dead && (A.type === key || (key !== 'wolf' && A.type === 'deer'))) dress(A); if (key === 'cow' || key === 'donkey') farmAnimals(key); } catch (e) { console.warn('animal model', key, e); } } })();
+  // farm animals: cows and donkeys graze a pasture just outside each human village, walk between spots, chew, and keep away from you a little
+  const FARM = []; FAUNA.FARM = FARM;
+  function farmAnimals(key) { const M = QM[key]; for (const V of VILLAGES.concat([WILLOW])) { if (V.race !== 0 || V.mixed) continue; const n = key === 'cow' ? 3 + Math.floor(Math.random() * 3) : 1 + Math.floor(Math.random() * 2);
+      let cx = null, cz = null; for (let t = 0; t < 30 && cx === null; t++) { const a = (V.x * 7 + V.z * 3 + t * 1.7) % 6.28, r = V.r + 9 + Math.random() * 6, x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r; if (okGround(x, z) || (!blocked(x, z, 1, 0) && riverDist(x, z) > 6 && Math.abs(x) < 280)) { cx = x; cz = z; } }
+      if (cx === null) continue; V.pasture = V.pasture || [cx, cz]; [cx, cz] = V.pasture;
+      for (let i = 0; i < n; i++) { const g = new THREE.Group(), x = cx + (Math.random() - .5) * 10, z = cz + (Math.random() - .5) * 10; g.position.set(x, groundY(x, z), z); g.rotation.y = Math.random() * 6.3; scene.add(g);
+        const m = SkeletonUtils.clone(M.scene), k = M.k * (.9 + Math.random() * .2); m.scale.setScalar(k); m.position.y = M.y0 * k / M.k; m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); g.add(m);
+        const mx = new THREE.AnimationMixer(m), act = {}; for (const c of M.anims) act[c.name] = mx.clipAction(c); mx.update(Math.random() * 4);
+        FARM.push({ type: key, g, mx, act, cur: null, home: [cx, cz], goal: null, st: Math.random() * 8, state: 'eat', S: { size: 1.2 } }); } } }
+  function farmTick(dt, t) { for (const F of FARM) { const dP = Math.hypot(F.g.position.x - pos.x, F.g.position.z - pos.z); F.g.visible = Math.abs(pos.x) < 350 && dP < 150; if (!F.g.visible) continue; F.st -= dt;
+      let speed = 0; if (dP < 2.2) { F.goal = [F.g.position.x + (F.g.position.x - pos.x) * 2, F.g.position.z + (F.g.position.z - pos.z) * 2]; F.state = 'walk'; }
+      if (F.state === 'walk' && F.goal) { speed = F.type === 'cow' ? 1.0 : 1.2; if (steer(F, F.goal[0], F.goal[1], speed, dt) < .6) { F.state = Math.random() < .65 ? 'eat' : 'idle'; F.st = 6 + Math.random() * 14; F.goal = null; } }
+      else if (F.st <= 0) { F.goal = [F.home[0] + (Math.random() - .5) * 14, F.home[1] + (Math.random() - .5) * 14]; F.state = 'walk'; }
+      F.g.position.y = groundY(F.g.position.x, F.g.position.z);
+      if (dP < 90) { const a = F.act[speed ? 'Walk' : F.state === 'eat' ? 'Eating' : 'Idle']; a.timeScale = speed ? .9 : 1; if (F.cur !== a) { a.reset().fadeIn(.4).play(); if (F.cur) F.cur.fadeOut(.4); F.cur = a; } F.mx.update(dt); } } }
   // populations by habitat: rabbits on meadows and forest edges, deer in open woods, two wolf packs in the deep forests
   const place = (n, type, cx, cz, R, pack) => { for (let i = 0, t = 0; i < n && t < n * 40; t++) { const a = Math.random() * 6.3, r = Math.sqrt(Math.random()) * R, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; if (!okGround(x, z)) continue; const A = spawn(type, x, z, new THREE.Vector3(cx, 0, cz)); A.R = R; if (pack) A.pack = pack; i++; } };
   place(14, 'rabbit', 10, 75, 45); place(10, 'rabbit', -70, 10, 40); place(10, 'rabbit', 110, 30, 50); place(8, 'rabbit', -40, -160, 60); place(8, 'rabbit', 60, -250, 60);
@@ -3984,7 +4011,7 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
     if (A.head) A.head.rotation.x = A.state === 'graze' ? 1.0 + Math.sin(t * 3 + A.ph) * .1 : A.state === 'alert' ? -.25 : 0;
     if (A.tail) A.tail.rotation.x = A.state === 'hunt' ? -.3 : .2 + Math.sin(t * 2) * .1; }
   let bfT = 0, logT = 0;
-  FAUNA.tick = (dt, t) => { const inside = Math.abs(pos.x) > 350, night = L && (L.hour < 5.5 || L.hour > 21);
+  FAUNA.tick = (dt, t) => { farmTick(dt, t); const inside = Math.abs(pos.x) > 350, night = L && (L.hour < 5.5 || L.hour > 21);
     for (const A of FAUNA.list) { const dP = Math.hypot(A.g.position.x - pos.x, A.g.position.z - pos.z); A.g.visible = !inside && dP < 170 && (!A.dead || A.dead === 1); if (A.dead && A.mx && dP < 120 && (A.dT = (A.dT || 0) + dt) < 4) A.mx.update(dt); if (A.dead || dP > 240 || A.type === 'crow') continue;
       const S = A.S; A.st -= dt; A.hunger = Math.min(1, A.hunger + dt * (S.pred ? .004 : .006)); if (A.baby > 0) { A.baby -= dt; A.g.scale.setScalar(.55 + .45 * (1 - A.baby / 120)); }
       let speed = 0, gx, gz;
