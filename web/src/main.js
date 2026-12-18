@@ -124,11 +124,11 @@ const REALMS = [
 ];
 const realmIdx = lv => REALMS.reduce((a, r, i) => lv >= r.min ? i : a, 0);
 const xpToNext = lv => Math.round(40 * Math.pow(lv, 1.45));
-const lifespan = L => RACES[L.race].life + REALMS.slice(0, realmIdx(L.level) + 1).reduce((a, r) => a + r.bonus, 0);
+const lifespan = L => RACES[L.race].life + REALMS.slice(0, realmIdx(L.level) + 1).reduce((a, r) => a + r.bonus, 0) + (L.lifeBonus || 0);
 const smooth = t => t * t * (3 - 2 * t);
 const growth = age => age >= ADULT_AGE ? 1 : .5 + .5 * smooth(Math.min(1, Math.max(0, (age - START_AGE) / (ADULT_AGE - START_AGE))));
 const heightOf = L => RACES[L.race].h * growth(L.age);
-const maxHp = L => (80 + L.level * 12) * RACES[L.race].hp + ((L.outfit && OUTFITS[L.outfit].hp) || 0);
+const maxHp = L => (80 + L.level * 12) * RACES[L.race].hp + ((L.outfit && OUTFITS[L.outfit].hp) || 0) + (L.bodyT || 0);
 const stoop = age => Math.min(12, Math.max(0, (age - 60) * .4));
 
 // ================= SAVE =================
@@ -1210,6 +1210,7 @@ function sellRows(filter) {
     return { label: `${ITEMS[k].name} ×${n}`, col: TIERCOL[ITEMS[k].tier], sub: `${ITEMS[k].tier} · sells for ${p} coins each`, btn: `Sell all (${n * p})`, act: () => { L.coins += n * p; take(k, n); toast(`Sold ${n} ${ITEMS[k].name} for ${n * p} coins.`); } }; });
 }
 function usePill(k) {
+  if (k.startsWith('d_') || ['spirit_rice', 'spirit_meat', 'wine', 'lotus_seed', 'ember_peach'].includes(k)) return eatFood(k);
   take(k, 1);
   if (k === 'healpill') { L.hp = maxHp(L); toast('Warmth spreads through you. Health restored.'); }
   if (k === 'spiritpill') gainXp(40 + L.level * 15, 'a spirit-gathering pill');
@@ -1410,7 +1411,7 @@ function skillRow() { const s = Object.keys(SKILLS).filter(k => skill(k) > 0).ma
 function relRow() { const known = Object.keys(L.rel).sort((a, b) => rel(b) - rel(a)).slice(0, 8); return { label: 'People you know', sub: known.length ? known.map(n => `${esc(n)}: ${relName(n)}`).join(' · ') : 'Talk to people to get to know them.' }; }
 function openBag() {
   openPanel('Your bag', () => {
-    const rows = [...stoneRows(), { label: 'Clothes and robes', sub: `Wearing: ${(OUTFITS[L.outfit] || OUTFITS.village).name}${srank() >= 0 ? ` · sect rank: ${SECT_RANKS[srank()].name}` : ''}`, btn: 'Change', act: changeClothes }, { label: 'Arts (techniques with their own buttons)', sub: `${Object.keys(L.mv || {}).length} learned${(L.scrolls || []).length ? ` · ${L.scrolls.length} scroll${L.scrolls.length > 1 ? 's' : ''}` : ''}`, btn: 'Open', act: openArts }, ...weaponRows(), ...techRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
+    const rows = [...stoneRows(), { label: 'Cook a meal', sub: 'Cooked food gives its full effect; raw food under half', btn: 'Cook', act: openCook }, { label: 'Clothes and robes', sub: `Wearing: ${(OUTFITS[L.outfit] || OUTFITS.village).name}${srank() >= 0 ? ` · sect rank: ${SECT_RANKS[srank()].name}` : ''}`, btn: 'Change', act: changeClothes }, { label: 'Arts (techniques with their own buttons)', sub: `${Object.keys(L.mv || {}).length} learned${(L.scrolls || []).length ? ` · ${L.scrolls.length} scroll${L.scrolls.length > 1 ? 's' : ''}` : ''}`, btn: 'Open', act: openArts }, ...weaponRows(), ...techRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
       const r = { label: `${it.name} ×${n}`, col: TIERCOL[it.tier], sub: it.tier ? `${MAT_GRADE[k] !== undefined ? GRADES[MAT_GRADE[k]] + '-grade material · ' : ''}${it.tier}${it.note ? ' · ' + it.note : ''}${it.price ? ` · sells for ${it.price} coins` : ''}` : 'Job item' };
       if (it.use) { r.btn = it.use; r.act = () => usePill(k); } return r; })];
     const tools = [L.tools.pickaxe && 'pickaxe', L.tools.sickle && 'sickle'].filter(Boolean).join(', ') || 'none';
@@ -1705,7 +1706,7 @@ function killGoblin(e) {
 const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable(), MONSTERS.filter(m => m.dead <= 0 && m.g.visible), WARDEN && WARDEN.dead <= 0 && WARDEN.g.visible ? [WARDEN] : [], EXAM && EXAM.e.dead <= 0 ? [EXAM.e] : []);
 let target = null;
 function hitEnemy(e, dmg) { if (e.kind === 'guardian') { hitWarden(e, dmg); return; } if (e.kind === 'animal') { FAUNA.hit(e, dmg); return; } if (e.kind === 'monster') { hitMonster(e, dmg); return; } if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
-function killFox(f) { f.dead = 45; f.g.visible = false; const c = 4 + f.lv; L.coins += c; gainXp(25 + f.lv * 8, 'defeated a spirit fox'); const core = rnd() < .5; if (core) give('foxcore', 1, true);
+function killFox(f) { f.dead = 45; f.g.visible = false; const c = 4 + f.lv; L.coins += c; gainXp(25 + f.lv * 8, 'defeated a spirit fox'); const core = rnd() < .5; if (core) give('foxcore', 1, true); if (rnd() < .6) give('spirit_meat', 1, true);
   toast(`The spirit fox fades into mist. You find ${c} coins${core ? ' and a glowing spirit core' : ''}.`); questKill('fox'); }
 function updateGoblins(dt, t) {
   const inW = pos.x > 350;
@@ -1811,7 +1812,7 @@ const CLASS_LEARN = [ // mage, weapon master, martial artist, elementalist
   { weapon: .7, magic: 1.35, body: .9, craft: 1, social: 1 }, { weapon: 1.4, magic: .65, body: 1.05, craft: 1, social: 1 },
   { weapon: .9, magic: .7, body: 1.4, craft: 1, social: 1 }, { weapon: .75, magic: 1.3, body: .9, craft: 1, social: 1 } ];
 const CLASS_CAP = [ { weapon: 60, magic: 100, body: 80 }, { weapon: 100, magic: 55, body: 90 }, { weapon: 75, magic: 55, body: 100 }, { weapon: 60, magic: 100, body: 80 } ];
-function learnRate(k) { const c = SKILL_KIND[k] || 'body', S = SPECIES_LEARN[L.race] || SPECIES_LEARN[0]; return (S[k] || S[c] || 1) * ((CLASS_LEARN[L.cls] || {})[c] || 1); }
+function learnRate(k) { const c = SKILL_KIND[k] || 'body', S = SPECIES_LEARN[L.race] || SPECIES_LEARN[0]; return (S[k] || S[c] || 1) * ((CLASS_LEARN[L.cls] || {})[c] || 1) * (typeof buffM === 'function' ? buffM('learn') : 1); }
 function skillCap(k) { const c = SKILL_KIND[k] || 'body', base = (CLASS_CAP[L.cls] || {})[c] ?? 100, S = SPECIES_LEARN[L.race] || SPECIES_LEARN[0]; return Math.min(100, base + ((S[k] || S[c] || 1) >= 1.3 ? 15 : 0)); }
 function practice(k, amt) { amt *= learnRate(k); const before = skill(k); L.sk[k] = Math.min(skillCap(k), (L.sk[k] || 0) + amt * .3 / (1 + (L.sk[k] || 0) / 15)); const now = skill(k); if (now > before && (now <= 3 || now % 5 === 0)) toast(`${SKILLS[k]} skill rose to ${now}.`); }
 // ---- relationships ----
@@ -1823,6 +1824,7 @@ function meetNPC(n) { const k = 'talk_' + n.name; if (L.liked[k] !== L.day) { L.
 function withSocial(n, nodes) {
   const o = nodes[0].opts, extra = [];
   { const tk = !n.guard || !L.wanted ? teachSkill(n) : null; if (tk) { { const ta = teacherArt(n); if (ta && !artKnown(ta)) extra.push([`Show me a technique (${ARTS[ta].name})`, -1, () => demoArt(n, ta)]); } if (L.masters && L.masters[n.name]) extra.push([`Teach me ${SKILLS[tk].toLowerCase()} today, master.`, -1, () => lesson(n)]); else extra.push([`Ask to be your student (${SKILLS[tk]})`, -1, () => askStudent(n)]); } }
+  if (count('wine')) extra.push([`Give a jar of spirit wine`, -1, () => { take('wine'); addRel(n.name, 25); practice('persuasion', 3); toast(`${n.name}'s eyes widen at the red-sealed jar. "Spirit wine? You honour me." You are now: ${relName(n.name)}.`); }]);
   const gift = ['foxcore', 'moonpetal', 'emberroot', 'silverfern', 'berries', 'browncap'].find(k => count(k));
   if (gift) extra.push([`Give a gift: ${ITEMS[gift].name}`, -1, () => { take(gift); addRel(n.name, ['berries', 'browncap'].includes(gift) ? 4 : 8); practice('persuasion', 2); toast(`${n.name} accepts your gift. You are now: ${relName(n.name)}.`); }]);
   const H = n.house && HOUSES.find(h => h.id === n.house);
@@ -3253,7 +3255,7 @@ function castBolt(target, dmg, aim, arrow) {
 let pulse = 0, hurt = 0;
 function gainXp(n, why) {
   if (L.level >= MAX_LEVEL) return;
-  L.xp += Math.round(n * RACES[L.race].xp * [1, .9, 1, .95, 1][L.race] * (L.race === 2 ? ({ dragon: 1.15, tiger: 1.08, snake: 1.08, rabbit: .92 }[L.beast] || 1) : 1) * (L.fate && L.fate.secret === 4 ? 1.1 : 1));
+  L.xp += Math.round(n * RACES[L.race].xp * [1, .9, 1, .95, 1][L.race] * (L.race === 2 ? ({ dragon: 1.15, tiger: 1.08, snake: 1.08, rabbit: .92 }[L.beast] || 1) : 1) * (L.fate && L.fate.secret === 4 ? 1.1 : 1) * (typeof buffM === 'function' ? buffM('xp') : 1) * (1 + (L.coreXp || 0)));
   const before = L.level;
   while (L.xp >= xpToNext(L.level) && L.level < MAX_LEVEL) {
     const R = REALMS[realmIdx(L.level)];
@@ -4092,7 +4094,7 @@ function buildSect() {
   zones.unshift({ name: 'Azure Pine Sect · Core Court', test: p => Math.abs(p.x) < 350 && sectTier(p) === 2 }); zones.unshift({ name: 'Azure Pine Sect · Summit', test: p => Math.abs(p.x) < 350 && sectTier(p) === 3 });
   buildSectFolk(); }
 // which terrace you're standing on (-1: not in the sect)
-function sectTier(p) { if (!SECT) return -1; const lx = p.x - SECT.ox, lz = (p.z - SECT.oz) * SECT.f; let k = -1; SECT.tiers.forEach((T, i) => { if (Math.abs(lx) <= T.hw && lz >= T.z0 - (i ? 8 : 0) && lz <= T.z1 && p.y >= T.top - (i ? 4.5 : 1.5)) k = i; }); return k; }
+function sectTier(p) { if (!SECT) return -1; const lx = p.x - SECT.ox, lz = (p.z - SECT.oz) * SECT.f; let k = -1; SECT.tiers.forEach((T, i) => { if (Math.abs(lx) <= T.hw && lz <= T.z1 && (lz >= T.z0 ? p.y >= T.top - (i ? 4.5 : 1.5) : i && lz >= T.z0 - 8 && Math.abs(lx) <= 2.4 && p.y > SECT.tiers[i - 1].top + .3)) k = i; }); return k; }
 var TIER_RANK = [-1, 2, 3, 4], TIER_NAME = ['Outer Court', 'Inner Court', 'Core Court', 'Summit'];
 // robes are checked at each stair: the rank you wear decides where you may stand (a stolen robe lets you in, but risks being noticed)
 function sectGate(dt) { if (!SECT) return; const k = sectTier(pos); if (k < 1) { SECT.last = pos.clone(); return; } const need = TIER_RANK[k], o = OUTFITS[L.outfit], worn = o && o.rank !== undefined ? o.rank : -1, have = Math.max(worn, -1);
@@ -4117,10 +4119,103 @@ function sectTick(dt, t) { sectGate(dt); if (!SECT) return; const near = Math.hy
   for (const F of SECT_FOLK) { F.g.visible = near; if (!near) continue; if (F.art) { const a = ARTS[F.art] ? ARTS[F.art] : { dur: 1.1 }, per = (a.dur || 1) * 2.4 + 1.2, k = ((t + (F.art === 'swallow_kick' ? 0 : F.off)) % per) / ((a.dur || 1) * 2.4); F.st.art = { id: F.art, k: Math.min(1, k), err: F.art === 'swallow_kick' ? .12 : 0, seed: F.off * 7 }; } else F.st.art = null;
     animate(F.rig, F.st, t + F.off); F.g.position.y = F.top + (F.st.artLift || 0); } }
 
+// ================= FOOD: mortal, spirit and treasure food; cooking; spirit wine; restaurants, the sect dining hall and banquets =================
+// Samba's food spec, our own version. Mortal food only fills you. Spirit food (spirit rice, herbs, spirit-beast meat) carries qi: it
+// speeds cultivation for a while and slows your aging. Treasure food changes you for good: years of life, youth, a stronger body.
+// The rules: a dish does what its ingredients do; raw food gives under half its effect, cooking strips impurities and gives the full
+// effect (more as your Cooking skill grows); spirit wine is brewed 8 rice to 1 and is the gift that opens doors.
+SKILLS.cooking = 'Cooking'; SKILL_KIND.cooking = 'craft';
+Object.assign(ITEMS, {
+  spirit_rice: { name: 'Spirit rice', tier: 'Fine', price: 12, use: 'Eat raw', note: 'spirit food · grown in the sect\'s spirit paddies · qi' },
+  spirit_meat: { name: 'Spirit-beast meat', tier: 'Fine', price: 18, use: 'Eat raw', note: 'spirit food · from spirit foxes · body' },
+  wine: { name: 'Spirit wine', tier: 'Rare', price: 120, use: 'Drink', note: 'brewed 8 rice to 1 · a fine gift for a master or an elder' },
+  lotus_seed: { name: 'Thousand-year lotus seed', tier: 'Treasure', price: 900, use: 'Eat raw', note: 'treasure food · from the Starveil Realm\'s pond · lifespan' },
+  ember_peach: { name: 'Ember peach', tier: 'Treasure', price: 700, use: 'Eat', note: 'treasure food · ripens once a month on the tree in the Hollow Bell ruins · youth' },
+  d_roast: { name: 'Roast meat', tier: 'Common', price: 8, use: 'Eat', note: 'mortal dish · +35 energy, +10 health' },
+  d_stew: { name: 'Mushroom stew', tier: 'Common', price: 9, use: 'Eat', note: 'mortal dish · +40 energy, +20 health' },
+  d_rice: { name: 'Spirit rice bowl', tier: 'Fine', price: 20, use: 'Eat', note: 'spirit dish · XP ×1.15 and aging −10% for 10 min' },
+  d_moonrice: { name: 'Moonpetal rice', tier: 'Fine', price: 35, use: 'Eat', note: 'spirit dish · XP ×1.25 and aging −15% for 10 min' },
+  d_ember: { name: 'Emberroot beast broth', tier: 'Rare', price: 45, use: 'Eat', note: 'spirit dish · body tempering: +2 max health for good (up to +40), warm for 10 min' },
+  d_tea: { name: 'Silverfern tea', tier: 'Fine', price: 25, use: 'Drink', note: 'spirit dish · learning arts and skills ×1.2 for 10 min' },
+  d_coresoup: { name: 'Fox-core soup', tier: 'Rare', price: 60, use: 'Eat', note: 'spirit dish · a beast core\'s power: 150 XP and +1% XP for good (up to +10%)' },
+  d_congee: { name: 'Lotus-seed congee', tier: 'Treasure', price: 1200, use: 'Eat', note: 'treasure dish · +5 years of life and a full heal' } });
+var RECIPES = [['d_roast', { meat: 1 }], ['d_stew', { browncap: 2, dewleaf: 1 }], ['d_rice', { spirit_rice: 1 }], ['d_moonrice', { spirit_rice: 1, moonpetal: 1 }], ['d_tea', { silverfern: 2 }],
+  ['d_ember', { spirit_meat: 1, emberroot: 1 }], ['d_coresoup', { foxcore: 1, spirit_meat: 1 }], ['d_congee', { lotus_seed: 1, spirit_rice: 2 }]];
+// effects, scaled by k (raw 0.4, cooked 1 + cooking/200)
+function foodEffect(k, q) { const B = L.buffs ||= {}, T = 600 * Math.min(1.5, q);
+  const add = (id, m, t) => { B[id] = { m: Math.max(m, B[id] && B[id].t > 0 ? B[id].m : 0), t: Math.max(t, B[id] ? B[id].t : 0) }; };
+  const raws = { spirit_rice: 'd_rice', spirit_meat: 'd_ember' }; if (raws[k]) k = raws[k];
+  if (k === 'd_roast') { L.energy = Math.min(100, L.energy + 35 * q); L.hp = Math.min(maxHp(L), L.hp + 10 * q); }
+  if (k === 'd_stew') { L.energy = Math.min(100, L.energy + 40 * q); L.hp = Math.min(maxHp(L), L.hp + 20 * q); }
+  if (k === 'd_rice') { L.energy = Math.min(100, L.energy + 25); add('xp', 1 + .15 * q, T); add('slow', .1 * q, T); }
+  if (k === 'd_moonrice') { L.energy = Math.min(100, L.energy + 30); add('xp', 1 + .25 * q, T); add('slow', .15 * q, T); }
+  if (k === 'd_tea') { add('learn', 1 + .2 * q, T); }
+  if (k === 'd_ember') { L.energy = Math.min(100, L.energy + 30); if (q >= .9) L.bodyT = Math.min(40, (L.bodyT || 0) + 2); add('warm', 1, T); L.hp = Math.min(maxHp(L), L.hp + 20); }
+  if (k === 'd_coresoup') { gainXp(Math.round(150 * q), 'a fox-core soup'); if (q >= .9) L.coreXp = Math.min(.1, (L.coreXp || 0) + .01); }
+  if (k === 'd_congee' || k === 'lotus_seed') { L.lifeBonus = (L.lifeBonus || 0) + (k === 'd_congee' ? 5 : 2); L.hp = maxHp(L); toast(`Warmth spreads to your bones. Your lifespan grows by ${k === 'd_congee' ? 5 : 2} years (now ${Math.round(lifespan(L))}).`); }
+  if (k === 'ember_peach') { if (L.age > ADULT_AGE + 2) { L.age = Math.max(ADULT_AGE, L.age - 2); toast('The peach tastes of sunlight. Two years fall away from you.'); } else toast('The peach tastes of sunlight. You are too young for it to give you youth, but you feel wonderful.'); gainXp(200, 'an ember peach'); }
+  if (k === 'wine') { add('xp', 1.2, 300); L.energy = Math.min(100, L.energy + 10); } }
+function eatFood(k) { const cooked = k.startsWith('d_') || k === 'wine' || k === 'ember_peach'; if (!count(k)) return; take(k); const q = cooked ? 1 + skill('cooking') / 200 : .4;
+  if (L.race === 1 && (k === 'd_roast' || k === 'spirit_meat' || k === 'd_ember')) toast('Elves seldom eat flesh. You manage it.');
+  foodEffect(k, q); toast(`${cooked ? 'You eat' : 'You eat it raw (under half the effect; cooking does better):'} ${ITEMS[k].name}.`); }
+function cookRows() { return RECIPES.map(([d, ing]) => { const can = Object.entries(ing).every(([k, n]) => count(k) >= n), need = Object.entries(ing).map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()} (${count(k)})`).join(' + ');
+  return { label: ITEMS[d].name, col: TIERCOL[ITEMS[d].tier], sub: `${need} · ${ITEMS[d].note}`, btn: 'Cook', off: !can, act: () => { for (const [k, n] of Object.entries(ing)) take(k, n); give(d, 1, true); practice('cooking', 3); fxBurst(pos.clone().setY(pos.y + .4), 0xffa040, 14, 1.5, .8); toast(`You cook ${ITEMS[d].name.toLowerCase()}. It's in your bag.`); } }; }); }
+function openCook() { openPanel('Cook a meal', () => ({ head: `<div class="small">You build a small fire and cook. Cooked food does what its ingredients do, at full strength (raw food gives under half). Cooking skill ${Math.round(skill('cooking'))}: dishes are ${Math.round(skill('cooking') / 2)}% stronger.${buffText()}</div>`, rows: cookRows() })); }
+function buffText() { const B = L.buffs || {}, s = []; if (B.xp && B.xp.t > 0) s.push(`XP ×${B.xp.m.toFixed(2)}`); if (B.slow && B.slow.t > 0) s.push(`aging −${Math.round(B.slow.m * 100)}%`); if (B.learn && B.learn.t > 0) s.push(`learning ×${B.learn.m.toFixed(2)}`); if (B.warm && B.warm.t > 0) s.push('warm');
+  return s.length ? `<br>Active: ${s.join(' · ')}.` : ''; }
+function buffTick(dt) { const B = L.buffs; if (!B) return; for (const k in B) { if (B[k].t > 0) { B[k].t -= dt; if (B[k].t <= 0) { const m = { xp: 'The qi from your meal fades.', learn: 'Your mind loses its tea-sharpness.' }[k]; if (m) toast(m); } } } }
+var buffM = k => { const b = L && L.buffs && L.buffs[k]; return b && b.t > 0 ? b.m : (k === 'slow' ? 0 : 1); };
+// spirit wine: brew 8 spirit rice at a restaurant; it is ready the next day
+function brewRows(where) { const B = L.brew; return [B ? { label: `Your wine (${B.n} jar${B.n > 1 ? 's' : ''})`, sub: B.day < L.day ? 'Ready' : 'Still fermenting: ready tomorrow', btn: 'Collect', off: B.day >= L.day, act: () => { give('wine', B.n, true); toast(`You collect ${B.n} jar${B.n > 1 ? 's' : ''} of spirit wine.`); L.brew = null; } }
+  : { label: 'Brew spirit wine', sub: '8 spirit rice → 1 jar, ready tomorrow', btn: 'Brew', off: count('spirit_rice') < 8, act: () => { take('spirit_rice', 8); L.brew = { n: 1, day: L.day }; toast('The brewer seals your rice in a jar with a red cloth. Come back tomorrow.'); } }]; }
+// restaurants: a mortal menu in coins and a spirit menu in stones, each dish listing its effect; and banquets
+function restaurant(name, V) { openPanel(name, () => ({ head: `<div class="small">Mortal dishes for coins, spirit dishes for spirit stones. Every dish lists what it does. You have ${L.coins} coins and ${ss('low')} low-grade stones.${buffText()}</div>`, rows: [
+  ...[['d_roast', 10], ['d_stew', 12]].map(([d, c]) => ({ label: ITEMS[d].name, sub: `${c} coins · ${ITEMS[d].note}`, btn: 'Order', off: L.coins < c, act: () => { L.coins -= c; give(d, 1, true); eatFood(d); } })),
+  ...[['d_rice', 1], ['d_moonrice', 2], ['d_tea', 1], ['d_ember', 3]].map(([d, c]) => ({ label: ITEMS[d].name, sub: `${c} low-grade stone${c > 1 ? 's' : ''} · ${ITEMS[d].note}`, btn: 'Order', off: ss('low') < c, act: () => { addSS('low', -c); give(d, 1, true); eatFood(d); } })),
+  { label: 'Buy spirit rice ×4', sub: '1 low-grade stone · to cook or brew', btn: 'Buy', off: ss('low') < 1, act: () => { addSS('low', -1); give('spirit_rice', 4, true); } },
+  ...brewRows(name),
+  { label: 'Host a banquet for the town', sub: '6 low-grade stones · the town remembers it; guests warm to you; the chef may serve a treasure dish', btn: 'Host', off: ss('low') < 6, act: () => banquet(V) }] })); }
+function banquet(V) { addSS('low', -6); const near = npcs.filter(n => n.dead <= 0 && n.vid === (V && V.id)); for (const n of near.slice(0, 30)) addRel(n.name, 5); deed(6, `hosted a banquet in ${V ? V.name : 'town'}`, V);
+  const B = L.buffs ||= {}; B.xp = { m: 1.3, t: 900 }; banner('A banquet'); SFX.level && SFX.level();
+  if (Math.random() < .15) { foodEffect('d_congee', 1); toast('The chef, honoured, brings out a lotus-seed congee for the host.'); } else toast(`Lanterns, music and ${near.length || 'many'} guests. ${V ? V.name : 'The town'} will talk about this for weeks. (XP ×1.3 for 15 min)`); save(); }
+// the sect dining hall: a free daily meal by rank (the menu is a map of the hierarchy)
+function openDining() { const r = srank(); if (r < 0) { toast('"Disciples only, friend."'); return; } const menu = [['d_stew'], ['d_rice'], ['d_moonrice'], ['d_moonrice', 'd_ember'], ['d_moonrice', 'd_ember', 'wine']][r];
+  openPanel('Sect dining hall', () => ({ head: `<div class="small">Each rank eats at its own tables. Your table (${SECT_RANKS[r].name}): ${menu.map(d => ITEMS[d].name.toLowerCase()).join(', ')}.${buffText()}</div>`, rows: [{ label: 'Take your daily meal', sub: L.mealDay === L.day ? 'You have eaten today' : menu.map(d => ITEMS[d].note).join(' · '), btn: 'Eat', off: L.mealDay === L.day, act: () => { L.mealDay = L.day; for (const d of menu) { give(d, 1, true); eatFood(d); } } }] })); }
+// gathering: spirit paddies by the sect (a menial chore pays merit), the lotus pond in the Starveil Realm, the ember peach tree in the ruins
+var FOODSPOTS = [];
+function buildFoodPlaces() {
+
+  if (SECT) { const t0 = SECT.tiers[0].top, wood = std({ color: 0x7a4a2a }), roofM = std({ color: 0x24304a });
+    for (const [lx, lz] of [[12.5, 15], [17.5, 15], [12.5, 18], [17.5, 18]]) { const [x, z] = SECT.W(lx, lz); mesh(new THREE.BoxGeometry(3, .12, 1.1), wood, x, t0 + .75, z, scene); for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(.12, .7, .9), wood, x + s * 1.3, t0 + .35, z, scene); addCol(x, z, 3, 1.1, t0 + .8);
+      for (let i = 0; i < 3; i++) mesh(new THREE.CylinderGeometry(.13, .1, .08, 10), std({ color: 0xf0ece0 }), x - .9 + i * .9, t0 + .85, z, scene, false); }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const [x, z] = SECT.W(15 + a * 4.6, 16.5 + b * 2.4); mesh(new THREE.CylinderGeometry(.14, .16, 3, 8), std({ color: 0x8a2a20 }), x, t0 + 1.5, z, scene); }
+    { const [x, z] = SECT.W(15, 16.5), r = mesh(new THREE.ConeGeometry(6.4, 1.4, 4), roofM, x, t0 + 3.6, z, scene); r.rotation.y = Math.PI / 4; r.scale.z = .6;
+      SKY_MARKS.push({ x, z, beam: new THREE.Object3D(), sp: skyLabel('Dining Hall', '#f1e0b0', 384), y: t0 - groundY(x, z) + 5.2, near: 0, far: 45 }); }
+    { const [x, z] = SECT.W(15, 13.4); FOODSPOTS.push({ nm: 'dining', x, z }); hint(new THREE.Vector3(x, 0, z), 2.8, () => 'E: Sect dining hall (daily meal by rank)', openDining); } }
+  if (SECT) { const water = std({ color: 0x4a7a6a, roughness: .2, metalness: .1 }), rice = std({ color: 0x9ac850, roughness: .9 });
+    for (const s of [-1, 1]) { const [x, z] = SECT.W(s * 9, -12), y = groundY(x, z); const p = mesh(new THREE.BoxGeometry(10, .25, 8), water, x, y + .1, z, scene); p.receiveShadow = true;
+      const g = new THREE.ConeGeometry(.08, .5, 4), im = new THREE.InstancedMesh(g, rice, 140), m4 = new THREE.Matrix4(); for (let i = 0; i < 140; i++) { m4.makeTranslation(x - 4.5 + (i % 14) * .7, y + .45, z - 3.5 + Math.floor(i / 14) * .75); im.setMatrixAt(i, m4); } scene.add(im); }
+    const [hx, hz] = SECT.W(-9, -7.6); hint(new THREE.Vector3(hx, 0, hz), 3, () => L.riceDay === L.day ? 'The spirit rice is harvested for today' : 'E: Harvest spirit rice', () => { if (L.riceDay === L.day) return; L.riceDay = L.day; give('spirit_rice', 3); if (srank() === 0) { L.merit += 10; L.meritTotal = (L.meritTotal || 0) + 10; toast('Chore done: +10 merit.'); } practice('herbalism', 1); }); }
+  { const x = REALM.x - 12, z = REALM.z + 6, pond = mesh(new THREE.CircleGeometry(4, 32), std({ color: 0x3a5a8a, roughness: .1, metalness: .2 }), x, .03, z, scene, false); pond.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 6; i++) { const a = i, l = mesh(new THREE.CircleGeometry(.5, 12), std({ color: 0x4a8a4a }), x + Math.cos(a) * 2.4, .06, z + Math.sin(a) * 2.4, scene, false); l.rotation.x = -Math.PI / 2; mesh(new THREE.SphereGeometry(.18, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc8e8 }), x + Math.cos(a) * 2.4, .25, z + Math.sin(a) * 2.4, scene, false); }
+    hint(new THREE.Vector3(x, 0, z), 4.5, () => (L.lotusDay || -99) + 10 > L.day ? 'The lotus pods are still green' : 'E: Pick a thousand-year lotus seed', () => { if ((L.lotusDay || -99) + 10 > L.day) return; L.lotusDay = L.day; give('lotus_seed'); toast('One pod is ripe. Its seed glows faintly. (Ripens every 10 days)'); }); }
+  if (RUINS) { const x = RUINS.x + 8, z = RUINS.z - 6, y = groundY(x, z); mesh(new THREE.CylinderGeometry(.18, .3, 2.6, 8), MAT.bark, x, y + 1.3, z, scene); const leafM = std({ color: 0x4a6a2e, flatShading: true }); for (let i = 0; i < 7; i++) { const a = i * 2.4, rr = i ? 1 : 0, c = mesh(new THREE.IcosahedronGeometry(.75 + (i % 3) * .15, 1), leafM, x + Math.cos(a) * rr, y + 2.9 + (i % 2) * .5 + (i ? 0 : .5), z + Math.sin(a) * rr, scene); c.scale.y = .75; }
+    for (const [bx, bz] of [[.7, .4], [-.6, .5]]) { const br = mesh(new THREE.CylinderGeometry(.05, .09, 1.4, 6), MAT.bark, x + bx * .5, y + 2.4, z + bz * .5, scene); br.rotation.z = -bx; br.rotation.x = bz; } addCol(x, z, .6, .6, y + 2);
+    const fr = mesh(new THREE.SphereGeometry(.16, 10, 8), std({ color: 0xff7a3a, emissive: 0x8a2a00 }), x + 1.1, y + 2.3, z + .9, scene, false);
+    hint(new THREE.Vector3(x, 0, z), 2.6, () => (L.peachDay || -99) + 30 > L.day ? 'The ember peach tree (no ripe fruit)' : 'E: Pick the ember peach', () => { if ((L.peachDay || -99) + 30 > L.day) return; L.peachDay = L.day; give('ember_peach'); toast('A single ember peach, warm as a coal. (Ripens once a month)'); });
+    (RUINS.fx = fr); }
+  for (const id of ['varenhold', 'accord', 'willowmere']) { const V = VILLAGES.find(v => v.id === id) || (id === 'willowmere' ? WILLOW : null); if (!V) continue; const nm = id === 'willowmere' ? 'Willow Noodle Stall' : 'The Jade Ladle'; let at = null;
+    for (let i = 0; i < 40 && !at; i++) { const a = 3.1 + i * .41, r = V.r * (.3 + (i % 5) * .1), x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r; let ok = true; for (let dx = -3; dx <= 3 && ok; dx += 1.5) for (let dz = -3; dz <= 3 && ok; dz += 1.5) if (blocked(x + dx, z + dz, .3, groundY(x, z))) ok = false; if (ok) at = [x, z]; }
+    if (!at) continue; const [x, z] = at, y = groundY(x, z), wood = std({ color: 0x6a4a2a }); mesh(new THREE.BoxGeometry(2.6, .9, 1), wood, x, y + .45, z, scene); addCol(x, z, 2.6, 1, y + 1);
+    mesh(new THREE.BoxGeometry(2.8, .1, 1.6), std({ color: 0x2a6a4a }), x, y + 2.4, z - .2, scene); for (const s of [-1, 1]) mesh(new THREE.CylinderGeometry(.06, .06, 2.4, 6), wood, x + s * 1.2, y + 1.2, z - .5, scene);
+    const pot = mesh(new THREE.CylinderGeometry(.3, .25, .35, 12), std({ color: 0x3a3a3a, metalness: .5 }), x - .6, y + 1.08, z, scene); for (let i = 0; i < 3; i++) mesh(new THREE.CylinderGeometry(.14, .12, .1, 10), std({ color: 0xf0ece0 }), x + .2 + i * .3, y + .95, z, scene);
+    SKY_MARKS.push({ x, z, beam: new THREE.Object3D(), sp: skyLabel(nm, '#9fe0b0', 384), y: 4, near: 0, far: 45 }); FOODSPOTS.push({ nm, x, z }); hint(new THREE.Vector3(x, 0, z + 1.3), 2.4, () => `E: ${nm} (food and spirit dishes)`, () => restaurant(nm, V)); }
+}
+
 function update(dt, t) {
   const sdt = dt * timeSpeed; pollPad(dt);
   advanceAge(sdt); L.hour += sdt * 24 / SEC_PER_DAY; if (L.hour >= 24) { L.hour -= 24; L.day++; }
-  climateTick(dt, sdt); caravanTick(dt, t); artTick(dt, t); wardenTick(dt, t); societyTick(dt, t); sectTick(dt, t);
+  climateTick(dt, sdt); caravanTick(dt, t); artTick(dt, t); buffTick(dt); wardenTick(dt, t); societyTick(dt, t); sectTick(dt, t);
   L.energy = Math.max(0, L.energy - sdt * .05);
   if (L.age >= lifespan(L)) { die('old age'); return; }
   const R = RACES[L.race], H = heightOf(L), ri = realmIdx(L.level);
@@ -4343,7 +4438,7 @@ async function start() {
   const track = k => e => { prog[k] = { l: e.loaded, t: e.total }; upd(); };
   try {
     await Promise.all([loadBase(0, track(0)), loadBase(1, track(1))]);
-    spawnNPCs(); spawnGoblins(); spawnHunters(); spawnCaravans(); buildArtPlaces(); buildMarkets(); buildSect(); await spawnFoxes(); await loadHorse();
+    spawnNPCs(); spawnGoblins(); spawnHunters(); spawnCaravans(); buildArtPlaces(); buildMarkets(); buildSect(); buildFoodPlaces(); await spawnFoxes(); await loadHorse();
   } catch (err) { $('loadMsg').textContent = 'Could not load the characters: ' + err.message; console.error(err); return; }
   $('loadMsg').textContent = 'Looking for your saved life…';
   const local = store.get(), remote = await cloud.get();
@@ -4419,7 +4514,7 @@ function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name ===
   if (!best) { bd = 1e9; for (const H of GHOMES) { if (H.V !== V) continue; const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
-window.__game = { get SECT() { return SECT; }, sectTier, openScripture, changerPanel, openAuction, openHall, openUnder, startExam, srank, addSS, ss, get EXAM() { return EXAM; }, get AUCTION() { return AUCTION; }, giveRobe, ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { eatFood, openCook, restaurant, openDining, banquet, foodEffect, get BUFFS() { return L.buffs; }, FOODSPOTS, lifespan, REALM, get SECT() { return SECT; }, sectTier, openScripture, changerPanel, openAuction, openHall, openUnder, startExam, srank, addSS, ss, get EXAM() { return EXAM; }, get AUCTION() { return AUCTION; }, giveRobe, ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
@@ -4658,7 +4753,7 @@ function advanceAge(sec) {
     const a = L.age;
     if (a < 5) { const need = (5 - a) * 60; if (sec >= need) { L.age = 5; sec -= need; } else { L.age += sec / 60; sec = 0; } }
     else if (a < ADULT_AGE) { const need = (ADULT_AGE - a) * SEC_PER_YEAR; if (sec >= need) { L.age = ADULT_AGE; sec -= need; } else { L.age += sec / SEC_PER_YEAR; sec = 0; } }
-    else { L.age += sec / (365 * SEC_PER_DAY); sec = 0; }
+    else { L.age += sec / (365 * SEC_PER_DAY) * (1 - (typeof buffM === 'function' ? buffM('slow') : 0)); sec = 0; }
   }
 }
 function dateStr(short) { const c = calendar(L.day); return short ? `${c.date} ${c.monthName.slice(0, 3)}, Y${c.year}` : `${c.date} ${c.monthName}, Year ${c.year}`; }
