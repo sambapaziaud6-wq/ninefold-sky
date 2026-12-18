@@ -18,11 +18,11 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 // ================= DESIGN DATA (matches the design document) =================
 const SEC_PER_YEAR = 600, SEC_PER_DAY = 1440, START_AGE = 3, ADULT_AGE = 20, MAX_LEVEL = 50;
 const RACES = [
-  { name: 'Human', strong: 'Balanced; levels up 10% faster', weak: 'No special affinity', h: 1.75, life: 80, xp: 1.1, mag: 1, phy: 1, hp: 1, spd: 1 },
-  { name: 'Elf', strong: '+30% spell power, +25% mana; by far the best danger sense; see farther', weak: '-15% physical strength', h: 1.85, life: 400, xp: 1, mag: 1.3, phy: .85, hp: 1, spd: 1, ears: 'elf' },
-  { name: 'Beastkin', strong: '+30% strength, +20% speed; see much farther', weak: '-20% mana', h: 1.9, life: 90, xp: 1, mag: .8, phy: 1.3, hp: 1, spd: 1.2, ears: 'beast' },
-  { name: 'Dwarf', strong: 'Best crafters (cheaper, stronger forging); earth magic; +30% health', weak: '-15% speed', h: 1.35, life: 250, xp: 1, mag: 1, phy: 1, hp: 1.3, spd: .85 },
-  { name: 'Spiritborn', strong: 'One chosen element at +50%', weak: '-30% to the opposite element', h: 1.7, life: 150, xp: 1, mag: 1.15, phy: 1, hp: 1, spd: 1, halo: true },
+  { name: 'Human', strong: 'Balanced; levels up 10% faster; learns every skill 25% faster; resists sickness and poison a little', weak: 'No special affinity', h: 1.75, life: 80, xp: 1.1, mag: 1, phy: 1, hp: 1, spd: 1 },
+  { name: 'Elf', strong: '+30% spell power, +25% mana; by far the best danger sense; see farther; resist curses (35%), poison (30%) and falls', weak: '-15% physical strength; take 10% more from blows and fire', h: 1.85, life: 400, xp: 1, mag: 1.3, phy: .85, hp: 1, spd: 1, ears: 'elf' },
+  { name: 'Beastkin', strong: '+30% strength, +20% speed; see much farther; heal twice as fast; resist cold (45%) and falls (40%)', weak: '-20% mana; take 15% more from fire', h: 1.9, life: 90, xp: 1, mag: .8, phy: 1.3, hp: 1, spd: 1.2, ears: 'beast' },
+  { name: 'Dwarf', strong: 'Best crafters and miners; earth magic; +30% health; resist poison (50%), fire (45%) and blows (20%)', weak: '-15% speed', h: 1.35, life: 250, xp: 1, mag: 1, phy: 1, hp: 1.3, spd: .85 },
+  { name: 'Spiritborn', strong: 'One chosen element at +50%; resist dark magic (50%); faster energy and meditation', weak: '-30% to the opposite element', h: 1.7, life: 150, xp: 1, mag: 1.15, phy: 1, hp: 1, spd: 1, halo: true },
 ];
 const CLASSES = [
   { name: 'Mage', weapon: 'Staff', skills: 'Spirit Bolt, Mana Shield', color: 0x5a4fd0, magic: true },
@@ -356,6 +356,7 @@ const KINGDOMS = {
   varendell: { name: 'Kingdom of Varendell', ruler: 'King Aldous of Varenhold', law: ['Killing, assault and theft are crimes. The guards need a witness to arrest you, must tell you the charge, and you may stand trial.', 'Children under 12 cannot be charged with a crime; their family answers for them.', 'Anyone may travel the king\'s roads by day or night.', 'Nobles may carry swords in town. Commoners keep blades sheathed.'] },
   silverleaf: { name: 'the Silverleaf Concord', ruler: 'the Elder Council of Silverbough', law: ['Felling a living tree inside elven land is a crime.', 'Outsiders are welcome only between dawn and dusk.', 'Killing and theft are judged by the Elder Council.', 'Elves come of age at 12 for the lantern rule, but count as adults only at 100.'] },
   ashmane: { name: 'the Ashmane clans', ruler: 'Aurelion, the Dragon King', law: ['Strength is respected: outsiders must be level 10 or stronger to enter a clan camp.', 'A duel agreed by both fighters is not a crime.', 'Theft is punished by exile from every clan camp.', 'Children run free from age 8.'] },
+  accord: { name: 'the Free City of Accord', ruler: 'the Council of Five Peoples', law: ['Every people is equal here: human, elf, beastkin, dwarf and spiritborn. Insulting another people is a fineable offence.', 'Each people holds one seat on the Council; the Speaker changes every year.', 'Killing, assault and theft are crimes, judged by a court with one judge from each people.', 'Beastkin may take beast form in the city, but not inside the market hall.'] },
   cloudstep: { name: 'the Cloudstep Order', ruler: 'the Abbot of Cloudstep', law: ['The hermitage belongs to no king; it shelters anyone who comes in peace.', 'No blood may be spilled on the terraces.', 'Spiritborn novices stay on the terraces until they are 10.', 'Theft from a hermit is answered by banishment from every shrine.'] },
   ironhold: { name: 'Ironhold Deeps', ruler: 'Forge-lord Thrain of Deepforge', law: ['Outsiders pay a 5-coin gate toll the first time they enter.', 'Fire magic is forbidden inside the halls.', 'Breaking a contract is a crime, as bad as theft.', 'Young dwarves may not leave the hold before 15: the tunnels are dangerous.'] },
 };
@@ -397,6 +398,10 @@ const VILLAGES = [
     rules: ['Open to all travellers.', 'A road toll of 1 coin keeps the king\'s road repaired (it is taken from your purse).', 'Carts keep to the left.'],
     entry: () => { if (L.liked.toll_stonebridge) return null; if (L.coins < 1) return 'The road toll is 1 coin.'; L.coins -= 1; L.liked.toll_stonebridge = 1; toast('You pay the 1-coin road toll.'); return null; },
     welcome: 'Toll paid. Stonebridge, halfway to the capital!', chiefLine: 'Born on the king\'s road. Every traveller passes your door.', lore: 'Stonebridge is a road village halfway between Willowmere and Varenhold. Messengers change horses here.' });
+  V_({ id: 'accord', name: 'Accord', kingdom: 'accord', race: 0, mixed: true, x: -150, z: 190, r: 50, size: 'free city of all peoples', guardName: 'Watch-sergeant Brannoc',
+    rules: ['Open to every people.', 'Insulting another people is fined.', 'Weapons stay sheathed in the market.'], welcome: 'Welcome to Accord, where every people lives as one.',
+    greet: 'Whoever you are, you are welcome in Accord.', chiefLine: 'Born in Accord: your neighbours are of every people.', guardLine: 'Every people is equal here. Keep the peace.',
+    lore: 'Accord was founded after the Long War by five refugees, one from each people. It answers to no king; a council of five rules it, one seat for each people.' });
   V_({ id: 'varenhold', name: 'Varenhold', kingdom: 'varendell', race: 0, x: 40, z: -700, r: 75, size: 'royal capital', guardName: 'Captain of the City Watch',
     rules: ['The city gates close from 22:00 to 5:00.', 'Only nobles and the City Watch may carry drawn weapons in the streets.', 'Market taxes are collected at the stalls.', 'The keep is closed to commoners without an invitation.'],
     entry: () => (L.hour >= 22 || L.hour < 5) ? 'The gates of Varenhold are shut for the night. Come back at dawn.' : null, welcome: 'Welcome to Varenhold, seat of King Aldous.',
@@ -415,6 +420,9 @@ const VILLAGES = [
 const WILLOW = { id: 'willowmere', name: 'Willowmere', kingdom: 'varendell', race: 0, x: 0, z: 0, r: 46, size: 'village', minAge: 0, guardName: 'Captain Dorran',
   rules: ['Open to all travellers.', 'The guild hall is open to anyone; registering costs 5 coins.', 'No fighting in the market square.'] };
 function villageFlat(x, z, h) { for (const V of VILLAGES) { const d = Math.hypot(x - V.x, z - V.z); if (d < V.r + 18) { const k = Math.min(1, Math.max(0, (d - V.r) / 18)); h *= k * k * (3 - 2 * k); } } return h; }
+// ================= TERRITORIES (Samba): the beastkin and the demons keep to their own lands =================
+const TERRITORY = { beast: { x: 205, z: -230, r: 150, name: 'Ashmane Steppe · beastkin lands' }, demon: { x: 205, z: -560, r: 115, name: 'The Ember Wastes · demon lands' } };
+const inLand = (k, x, z) => Math.hypot(x - TERRITORY[k].x, z - TERRITORY[k].z) < TERRITORY[k].r;
 // ================= GROUND =================
 {
   const g = new THREE.PlaneGeometry(600, 1100, 240, 440); g.rotateX(-Math.PI / 2); g.translate(0, 0, -250); // the world reaches far south now, to the capitals
@@ -429,7 +437,15 @@ function villageFlat(x, z, h) { for (const V of VILLAGES) { const d = Math.hypot
     p.setY(i, h);
   }
   g.computeVertexNormals();
-  const m = mesh(g, std({ map: TEX.grass, roughness: 1 }), 0, 0, 0, scene, false);
+  // the land's colour tells you whose it is: golden steppe grass for the beastkin, scorched ash for the demons
+  const cols = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); c.setRGB(1, 1, 1);
+    const db = Math.hypot(x - TERRITORY.demon.x, z - TERRITORY.demon.z) / TERRITORY.demon.r, bb = Math.hypot(x - TERRITORY.beast.x, z - TERRITORY.beast.z) / TERRITORY.beast.r;
+    if (bb < 1.15) { const k = Math.min(1, (1.15 - bb) / .3); c.lerp(new THREE.Color(1.55, 1.2, .42), k * .9); }
+    if (db < 1.15) { const k = Math.min(1, (1.15 - db) / .3), n = Math.sin(x * .7) * Math.cos(z * .6) * .5 + .5; c.lerp(new THREE.Color(.7 + n * .35, .14 + n * .05, .07), k); }
+    cols.set([c.r, c.g, c.b], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const m = mesh(g, std({ map: TEX.grass, roughness: 1, vertexColors: true }), 0, 0, 0, scene, false);
   m.name = 'ground';
 }
 const groundY = (x, z) => { // matches the displacement above
@@ -715,7 +731,7 @@ function nearRoad(x, z) { let best = 1e9; for (const R of WORLD_ROADS) for (let 
     const rd = riverDist(x, z); if (rd < 7 || rnd() > Math.min(1, Math.max(.15, (Math.hypot(x, z) - 30) / 75)) * (rd < 16 ? .35 : 1)) continue; if (Math.hypot(x - 70, z - 60) < 25 || Math.hypot(x - WARREN.x, z - WARREN.z) < 8 || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.2) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4)) continue; spots.push([x, z, .8 + rnd() * 1.0]); }
   for (let i = 0; i < 160; i++) { const a = rnd() * Math.PI * 2, r = 38 + rnd() * 90, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 30 || VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 6) || NODE_SPOTS.some(n => Math.hypot(x - n[1], z - n[2]) < 2.5) || MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 4) || (x > 14 && x < 28 && z > -16 && z < -4)) continue; broad.push([x, z, .7 + rnd() * .6]); }
   // the south: mixed forest between the villages and along the king's road, thickest around the elven capital
-  for (let i = 0; i < 900; i++) { const x = rnd() * 560 - 280, z = -290 - rnd() * 490; if (VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 7) || nearRoad(x, z) < 5) continue;
+  for (let i = 0; i < 900; i++) { const x = rnd() * 560 - 280, z = -290 - rnd() * 490; if (VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 7) || nearRoad(x, z) < 5 || inLand('demon', x, z)) continue;
     const elfwood = Math.hypot(x + 190, z + 560) < 170; if (!elfwood && rnd() < .45) continue; (rnd() < (elfwood ? .35 : .6) ? spots : broad).push([x, z, .85 + rnd() * .6]); }
   // canopy: stacked, jagged, drooping cones merged into one pine geometry
   const parts = [];
@@ -849,6 +865,8 @@ for (const [x, z, r, h, c] of [[-160, 200, 70, 80, 0x5a6476], [-40, 260, 100, 14
 }
 for (const [x, z, w, d] of [[0, -790, 570, 2], [0, 150, 570, 2], [-285, -320, 2, 950], [285, -320, 2, 950]]) colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y1: 99 });
 zones.push({ name: 'Hollowroot Warren', test: p => p.x > 350 });
+zones.push({ name: TERRITORY.demon.name, test: p => Math.abs(p.x) < 350 && inLand('demon', p.x, p.z) });
+zones.push({ name: TERRITORY.beast.name, test: p => Math.abs(p.x) < 350 && inLand('beast', p.x, p.z) && !VILLAGES.some(V => Math.hypot(p.x - V.x, p.z - V.z) < V.r) });
 zones.push({ name: 'Emberstone Hills', test: p => p.x < -34 && p.z < 30 && p.z > -45 });
 zones.push({ name: 'Willowmere Village', test: p => Math.abs(p.x) < 26 && Math.abs(p.z) < 30 });
 zones.push({ name: 'Mistveil Lake', test: p => Math.hypot(p.x - 70, p.z - 60) < 27 });
@@ -1172,7 +1190,7 @@ function usePill(k) {
   if (ITEMS[k] && ITEMS[k].fruit) { L.energy = Math.min(100, L.energy + 20); L.hp = Math.min(maxHp(L), L.hp + 5); toast(`${ITEMS[k].name}: crisp and sweet. +20 energy.`); }
   if (k === 'berries') { L.energy = Math.min(100, L.energy + 25); toast('Sweet and juicy. +25 energy.'); }
   if (k === 'browncap') { L.energy = Math.min(100, L.energy + 15); L.hp = Math.min(maxHp(L), L.hp + 10); toast('A nutty, earthy taste. +15 energy.'); }
-  if (k === 'redcap') { toast('Your stomach twists. That mushroom was poisonous!'); damage(25, 'a poisonous mushroom'); }
+  if (k === 'redcap') { toast('Your stomach twists. That mushroom was poisonous!'); damage(25, 'a poisonous mushroom', 'poison'); }
 }
 
 // ---- quests (Lantern Road Guild board and the Azure Pine Sect pavilion) ----
@@ -1302,6 +1320,7 @@ function openBag() {
       <div class="bl"><span>Tools: ${tools}</span><span>Skills: ${skills}</span></div>
       <div class="bl"><span>Standing here: ${(() => { const V = villageAt(pos) || nearestVillage(pos); return V ? esc(V.name) + ' sees you as ' + repName(repAt(V.id)).toLowerCase() : '—'; })()}</span><span>Fame ${Math.round(L.fame || 0)} · Infamy ${Math.round(L.infamy || 0)}${L.title ? ' · ' + esc(L.title) : ''}</span></div>
       <div class="bl"><span>Sight ${Math.round(SIGHT.far)} m</span><span>Danger sense ${Math.round(senseRange())} m</span></div>
+      <div class="bl"><span>Your body: ${Object.entries(RESIST[L.race]).filter(([k, v]) => v).map(([k, v]) => `${DMG_NAME[k]} ${v > 0 ? '-' : '+'}${Math.round(Math.abs(v) * 100)}%`).join(', ')}</span></div>
       <div class="bl"><span>Wearing: ${OUTFITS[L.outfit].name}</span><span>${L.house ? 'Owns the east cottage' : 'Lives with Granny Lio'}</span></div>${quests ? '<div style="margin-top:4px;color:var(--gold)">Jobs</div>' + quests : ''}`, rows };
   });
 }
@@ -1676,7 +1695,7 @@ function familySkill() {
 // ================= LIVING WORLD: skills, people, guild reception, houses, law, horses, meditation =================
 // ---- skills that grow with practice (0 to 100) ----
 const skill = k => Math.floor((L && L.sk[k]) || 0);
-function practice(k, amt) { const before = skill(k); L.sk[k] = Math.min(100, (L.sk[k] || 0) + amt * .3 / (1 + (L.sk[k] || 0) / 15)); const now = skill(k); if (now > before && (now <= 3 || now % 5 === 0)) toast(`${SKILLS[k]} skill rose to ${now}.`); }
+function practice(k, amt) { amt *= (L.race === 0 ? 1.25 : 1) * (L.race === 3 && ['mining', 'smithing', 'alchemy'].includes(k) ? 1.5 : 1); const before = skill(k); L.sk[k] = Math.min(100, (L.sk[k] || 0) + amt * .3 / (1 + (L.sk[k] || 0) / 15)); const now = skill(k); if (now > before && (now <= 3 || now % 5 === 0)) toast(`${SKILLS[k]} skill rose to ${now}.`); }
 // ---- relationships ----
 const REL_START = { 'Granny Lio': 80, 'Tomo': 40 };
 const rel = name => L.rel[name] ?? (REL_START[name] ?? 5);
@@ -2059,8 +2078,9 @@ function giantTree(x, z, k) { const g = new THREE.Group(); g.position.set(x, gro
   { const path = []; for (let i = 0; i < NS; i++) { const a = A0 + i * .28; path.push(new THREE.Vector3(x + Math.cos(a) * SR, gy + .3 + i * (py - .3) / NS + .05, z + Math.sin(a) * SR)); }
     const la = A0 + NS * .28; path.push(new THREE.Vector3(x + Math.cos(la) * (SR - .6), gy + py + .12, z + Math.sin(la) * (SR - .6)), new THREE.Vector3(x + Math.cos(la) * 2.2 * k, gy + py + .12, z + Math.sin(la) * 2.2 * k));
     const b = path[0], top = path[path.length - 1];
-    hint(new THREE.Vector3(b.x, 0, b.z), 1.8, () => pos.y < gy + 1.5 ? 'Climb the stairs up the tree' : '', () => CLIMB.start(path));
-    interactables.push({ pos: new THREE.Vector3(top.x, 0, top.z), range: 1.8, prompt: () => pos.y > gy + py - .5 ? 'Go down the stairs' : '', use: () => CLIMB.start([...path].reverse()) }); }
+    // easier (Samba): the climb button shows anywhere around the trunk, and you are walked round to the stair for you
+    hint(new THREE.Vector3(x, 0, z), SR + 3, () => pos.y < gy + 1.5 && !CLIMB.path ? 'Climb up the tree' : '', () => CLIMB.start([new THREE.Vector3(b.x, gy + .05, b.z).add(new THREE.Vector3(b.x - x, 0, b.z - z).normalize().multiplyScalar(.9)), ...path]));
+    interactables.push({ pos: new THREE.Vector3(x, 0, z), range: 3.6 * k, prompt: () => pos.y > gy + py - .5 && !CLIMB.path ? 'Climb down the tree' : '', use: () => CLIMB.start([...path].reverse().concat([new THREE.Vector3(b.x, gy + .05, b.z).add(new THREE.Vector3(b.x - x, 0, b.z - z).normalize().multiplyScalar(1.2))])) }); }
   const hut = new THREE.Group(); hut.position.set(0, py, 0); g.add(hut); elfLodge(1.2 * k, -.8 * k, 1.5 * k, 2.1, hut, true);
   for (let i = 0; i < 3; i++) { const a = i * 2.1; mesh(new THREE.SphereGeometry(.16, 10, 8), VMAT.glow, Math.cos(a) * 3.0 * k, py - .9, Math.sin(a) * 3.0 * k, g, false); }
   addCol(x, z, 2.1 * k, 2.1 * k, 99); addRing(x + 1.2 * k, z - .8 * k, 1.5 * k, gy + py + .3, gy + py + 2.6, 0, .95, 14); }
@@ -2222,6 +2242,12 @@ VNPCS.push(
   { v: 'redbarrow', name: 'Sergeant Wulf', role: 'village guard', look: 0, rules: M0(0x2a2a2a, 0x7a8698), h: 1.84, lv: 13, guard: true, prop: 'spear', route: [[12, 18], [16, 14]], home: [12, 16] },
   { v: 'thornfield', name: 'Reeve Osric', role: 'reeve of Thornfield', look: 0, rules: M0(0x8a6a40, 0x5a6a3a), h: 1.76, lv: 8, chief: true, route: [[-15, -2], [-12, 2]], home: [0, 3] },
   { v: 'ferncross', name: 'Reeve Dalla', role: 'reeve and miller of Ferncross', look: 1, rules: M1(0xd8c070, 0xd8d0b0, 0x5a4a3a), h: 1.68, lv: 9, chief: true, route: [[0, 4], [3, 6]], home: [0, 0] },
+  { v: 'accord', name: 'Speaker Maelis', role: 'Speaker of the Council (elf)', race: 1, look: 1, rules: M1(0xe8e0c8, 0x4a8a5a, 0x2a4a3a), h: 1.88, lv: 40, chief: true, route: [[2, -7], [-2, -7]], home: [0, -17] },
+  { v: 'accord', name: 'Councillor Garrick', role: 'councillor for the humans', race: 0, look: 0, rules: M0(0x5a3a1a, 0x3a5a9a), h: 1.78, lv: 22, route: [[6, -3], [7, 1]], home: [14, -12] },
+  { v: 'accord', name: 'Councillor Brakhild', role: 'councillor for the dwarves', race: 3, look: 1, rules: M1(0xb04a20, 0x8a2a2a, 0x3a2a1a), h: 1.36, lv: 26, route: [[-6, -3], [-7, 1]], home: [-14, -12] },
+  { v: 'accord', name: 'Councillor Rhakar', role: 'councillor for the beastkin', race: 2, beast: 'tiger', look: 0, rules: M0(0x3a2a1a, 0x9a5a2a), h: 1.98, lv: 34, route: [[4, 6], [0, 8]], home: [16, 10] },
+  { v: 'accord', name: 'Councillor Sen', role: 'councillor for the spiritborn', race: 4, look: 1, rules: M1(0x1a1a2a, 0xc8c8e8, 0x6a6a9a), h: 1.72, lv: 30, route: [[-4, 6], [-1, 8]], home: [-16, 10] },
+  { v: 'accord', name: 'Watch-sergeant Brannoc', role: 'sergeant of the Accord watch', race: 2, beast: 'bear', look: 0, rules: M0(0x2a1a10, 0x4a4a4a), h: 2.02, lv: 30, guard: true, prop: 'spear', route: [[-10, 46], [10, 46], [24, 20], [-24, 20]], home: [0, 40] },
   { v: 'stonebridge', name: 'Warden Joss', role: 'road warden', look: 0, rules: M0(0x4a3020, 0x5a6a8a), h: 1.82, lv: 15, chief: true, guard: true, prop: 'spear', route: [[-2, 22], [2, 22]], home: [0, 20] },
   { v: 'varenhold', name: 'Lord Chancellor Edrin', role: 'Chancellor of the king', look: 0, rules: M0(0xc8c8c8, 0x2a3a8a), h: 1.8, lv: 30, chief: true, route: [[0, -16], [4, -15]], home: [0, -20] },
   { v: 'varenhold', name: 'Captain of the City Watch', role: 'captain of the City Watch', look: 1, rules: M1(0x3a2a1a, 0x8a96a8, 0x2a3a6a), h: 1.78, lv: 28, guard: true, prop: 'spear', route: [[-8, 66], [8, 66], [8, 60], [-8, 60]], home: [0, 62] },
@@ -2239,7 +2265,7 @@ function villageTalk(n, d) { const V = VILLAGES.find(v => v.id === d.v), native 
   return [{ line: `Welcome to ${V.name}.${native ? '' : ' We do not see many of your kind here.'}`, opts: [['Goodbye.']] }]; }
 function spawnVillageNPCs() {
   for (const d of VNPCS) { const V = VILLAGES.find(v => v.id === d.v); const { holder, rig } = makeNPC(BASE[d.look], d.rules, d.h); const P = ([x, z]) => d.abs ? new THREE.Vector3(x, 0, z) : new THREE.Vector3(V.x + x, 0, V.z + z);
-    holder.position.copy(P(d.route[0])); const n = { name: d.name, role: d.role, g: holder, rig, route: d.route.map(P), ri: 0, wait: 0, work: P(d.route[0]), home: P(d.home), st: { phase: rnd() * 6 }, old: d.old, vid: V.id };
+    holder.position.copy(P(d.route[0])); const n = { name: d.name, role: d.role, g: holder, rig, route: d.route.map(P), ri: 0, wait: 0, work: P(d.route[0]), home: P(d.home), st: { phase: rnd() * 6 }, old: d.old, vid: V.id, mixRace: d.race };
     n.talk = () => villageTalk(n, d); if (d.prop) addProp(n, d.prop); registerNPC(n, d); if (d.chief) n.grade = 'Village chief'; }
   spawnCrowds(); for (const n of npcs) n.vid ||= 'willowmere'; npcs.forEach(folkInit);
 }
@@ -2298,6 +2324,20 @@ function pagoda(x, z, P, tiers = 3) { const g = new THREE.Group(); g.position.se
 { const V = vById('stonebridge'), P = HP = townGroup(V); const hs = houseRing(V, 14, 10, 0, 6, 5, 3.4, MAT.stone); homeAt(V, ...hs[3].slice(0, 2), hs[3][2], hs[3][3], hs[3][4]); well(V.x + 3, V.z, P);
   const br = new THREE.Group(); br.position.set(V.x, groundY(V.x, V.z + 21), V.z + 21); P.add(br); const arch = new THREE.TorusGeometry(3, .9, 8, 16, Math.PI); mesh(arch, VMAT.stoneDark, 0, 0, 0, br).rotation.y = Math.PI / 2; for (const s of [-1, 1]) mesh(boxG(.3, .6, 7), VMAT.stoneDark, s * 1.6, 3.3, 0, br);
   HP = null; vsign(V, V.x + 4, V.z + V.r - 2, 0, 'Halfway to the capital'); }
+// Accord: the free city where every people lives together. Five quarters round a council plaza, each with its people's banner.
+{ const V = vById('accord'), P = HP = townGroup(V); const hs = houseRing(V, 17, 10, 0, 6, 5, 3.4, MAT.stone); homeAt(V, ...hs[3].slice(0, 2), hs[3][2], hs[3][3], hs[3][4]); houseRing(V, 33, 16, 0, 6.5, 5, 3.6);
+  well(V.x + 4, V.z + 3, P);
+  // the Council Ring: five standing stones and banners, one per people, round a pale stone dais
+  const gy = groundY(V.x, V.z); mesh(new THREE.CylinderGeometry(6, 6.4, .35, 40), VMAT.stoneDark || MAT.stone, V.x, gy + .17, V.z, P); addPlat(V.x, V.z, 12, 12, gy - .2, gy + .35);
+  const PEOPLE = [[0x3a5a9a, 'Humans'], [0x4a8a5a, 'Elves'], [0x9a5a2a, 'Beastkin'], [0x8a2a2a, 'Dwarves'], [0xc8c8e8, 'Spiritborn']];
+  PEOPLE.forEach(([col], i) => { const a = i / 5 * Math.PI * 2, x = V.x + Math.sin(a) * 5, z = V.z + Math.cos(a) * 5; mesh(new THREE.CylinderGeometry(.08, .08, 5.5, 6), MAT.darkwood, x, gy + 3, z, P);
+    const fl = mesh(new THREE.PlaneGeometry(1.2, 2.2), std({ color: col, side: THREE.DoubleSide, roughness: .8 }), x + Math.sin(a) * .62, gy + 4.4, z + Math.cos(a) * .62, P); fl.rotation.y = a + Math.PI / 2; addCol(x, z, .3, .3, 6); });
+  // five figures holding up one lantern: the city's founding statue
+  const st = std({ color: 0xd8d4c8, roughness: .6 }); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + .6, x = V.x + Math.sin(a) * 1.1, z = V.z + Math.cos(a) * 1.1, hgt = [1.8, 1.95, 2.0, 1.35, 1.75][i];
+    mesh(new THREE.CapsuleGeometry(.22, hgt - .6, 4, 10), st, x, gy + .35 + hgt / 2, z, P); mesh(new THREE.SphereGeometry(.17, 12, 10), st, x, gy + .35 + hgt + .05, z, P);
+    const arm = mesh(new THREE.CylinderGeometry(.06, .06, 1.2, 6), st, V.x + Math.sin(a) * .6, gy + .35 + hgt + .2, V.z + Math.cos(a) * .6, P); arm.rotation.set(Math.cos(a) * .9, 0, -Math.sin(a) * .9); }
+  mesh(new THREE.SphereGeometry(.35, 16, 12), VMAT.glow || std({ color: 0xffe0a0, emissive: 0xffc060 }), V.x, gy + 2.95, V.z, P, false); addCol(V.x, V.z, 1.6, 1.6, 4);
+  HP = null; vsign(V, V.x + 4, V.z + V.r - 3, 0, 'Free city of every people'); }
 // Varenhold: the royal capital, walled, with the king's keep, a great market and rings of streets
 { const V = vById('varenhold'), P = HP = townGroup(V), WR = V.r - 4, stoneW = std({ map: repTex(TEX.stone, 6, 1), color: 0xb8b0a4 });
   const segs = 56; for (let i = 0; i < segs; i++) { const a = (i + .5) / segs * Math.PI * 2; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < .07) continue; const x = V.x + Math.sin(a) * WR, z = V.z + Math.cos(a) * WR;
@@ -2358,7 +2398,7 @@ rulesBoard(VILLAGES[0], VILLAGES[0].x + 3.5, VILLAGES[0].z + VILLAGES[0].r - 1, 
 rulesBoard(VILLAGES[1], VILLAGES[1].x - 22, VILLAGES[1].z + 28, -Math.PI * .25);
 rulesBoard(VILLAGES[2], VILLAGES[2].x + 24, VILLAGES[2].z + 3.5, Math.PI / 2);
 rulesBoard(VILLAGES[3], VILLAGES[3].x - 3, VILLAGES[3].z + VILLAGES[3].r - 2, 0);
-for (const [id, dx, dz, ry] of [['redbarrow', 14, 22, Math.PI * .75], ['thornfield', -19.5, -3, -Math.PI / 2], ['ferncross', -3, 19, 0], ['stonebridge', -4, 25, 0], ['varenhold', -11, 76, 0], ['silverbough', 44, 49, Math.PI * .25], ['cloudstep', 4, -23, Math.PI]]) { const V = vById(id); rulesBoard(V, V.x + dx, V.z + dz, ry); }
+for (const [id, dx, dz, ry] of [['redbarrow', 14, 22, Math.PI * .75], ['thornfield', -19.5, -3, -Math.PI / 2], ['ferncross', -3, 19, 0], ['stonebridge', -4, 25, 0], ['varenhold', -11, 76, 0], ['silverbough', 44, 49, Math.PI * .25], ['cloudstep', 4, -23, Math.PI], ['accord', -4, 47, 0]]) { const V = vById(id); rulesBoard(V, V.x + dx, V.z + dz, ry); }
 // family homes for those born outside Willowmere: sleep there, and that is where a new life begins
 const BIRTH = { lanternleaf: [-12, 3.4, 'your bed in your family\'s lodge'], ashmane: [12, 2, 'your family\'s tent'], deepforge: [4, -12, 'your family\'s stone house'], brookhollow: [-8, 7.5, 'your family\'s farmhouse'], ...NEW_BIRTH };
 { const V = VILLAGES.find(v => v.id === 'ashmane'); if (V && BIRTH_TENT) BIRTH.ashmane = [BIRTH_TENT.x - V.x, BIRTH_TENT.z - V.z - 1, 'your family\'s tent']; } // born in the middle of the family tent
@@ -2446,6 +2486,8 @@ const CROWD = {
     pts: [[0, 14], [14, 8], [18, -6], [8, -16], [-8, -16], [-18, -6], [-14, 8], [0, 40], [28, 30], [-28, 30]] },
   silverbough: { n: 10, race: 1, lazy: true, names: ['Ilyren', 'Caeleth', 'Sariel', 'Tauriel', 'Elandor', 'Miriel', 'Galdren', 'Nyssa', 'Orophin', 'Vaeris'], h: [1.8, 1.96], jobs: ['court mage', 'archer', 'singer', 'scholar', 'moon-gardener'] },
   cloudstep: { n: 6, race: 4, lazy: true, names: ['Kiran', 'Lumi', 'Soren', 'Asha', 'Tenzin', 'Mei'], h: [1.62, 1.84], jobs: ['hermit', 'novice', 'incense-maker', 'gardener'] },
+  accord: { n: 15, race: 0, mixed: true, names: ['Joren', 'Saelith', 'Grakka', 'Borin', 'Yuki', 'Marta', 'Thalwen', 'Rusk', 'Helga', 'Ren', 'Corin', 'Ilsa', 'Vex', 'Durra', 'Anwen'], h: [1.4, 2.0], jobs: ['merchant', 'translator', 'council clerk', 'brewer', 'smith', 'healer', 'baker', 'guard'],
+    pts: [[0, 14], [14, 8], [18, -6], [8, -16], [-8, -16], [-18, -6], [-14, 8], [0, 30]] },
   brookhollow: { n: 7, race: 0, names: ['Hanne', 'Willem', 'Greta', 'Otto', 'Lise', 'Bram', 'Nell'], h: [1.6, 1.85], jobs: ['farmer', 'shepherd', 'miller', 'beekeeper'] },
 };
 for (const [vid, C] of Object.entries(CROWD)) { C.n = Math.round(C.n * 1.9); if (vid !== 'willowmere') C.lazy = true; }
@@ -2457,11 +2499,11 @@ function updateLazyCrowds() { for (const [vid, C] of Object.entries(CROWD)) { if
 function spawnCrowd(vid, C) {
   { const V = vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === vid);
     const ring = C.pts || Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * Math.PI * 2) * V.r * .22, Math.sin(i / 8 * Math.PI * 2) * V.r * .22]);
-    const PAL = RACE_CLOTH[C.race] || CROWD_COL; for (let i = 0; i < C.n; i++) { const look = i % 2, child = i % 5 === 4, hh = child ? 1.1 + rnd() * .25 : C.h[0] + rnd() * (C.h[1] - C.h[0]), cloth = PAL[Math.floor(rnd() * PAL.length)], hair = HAIR[Math.floor(rnd() * HAIR.length)];
+    for (let i = 0; i < C.n; i++) { const mr = C.mixed ? [0, 1, 2, 3, 4, 0, 2][i % 7] : C.race, PAL = RACE_CLOTH[mr] || CROWD_COL, look = i % 2, child = i % 5 === 4, hh = child ? 1.1 + rnd() * .25 : C.mixed ? RACES[mr].h * (.93 + rnd() * .1) : C.h[0] + rnd() * (C.h[1] - C.h[0]), cloth = PAL[Math.floor(rnd() * PAL.length)], hair = HAIR[Math.floor(rnd() * HAIR.length)];
       const rules = look ? M1(hair, cloth, PAL[(i + 3) % PAL.length]) : M0(hair, cloth); const { holder, rig } = makeNPC(BASE[look], rules, hh);
       const start = Math.floor(rnd() * ring.length), dir = rnd() < .5 ? 1 : -1, route = Array.from({ length: 4 }, (_, k) => { const [x, z] = ring[(start + k * dir + ring.length * 4) % ring.length]; return new THREE.Vector3(V.x + x, 0, V.z + z); });
       const job = child ? 'child' : C.jobs[i % C.jobs.length], name = i < C.names.length ? C.names[i] : C.names[i % C.names.length] + ' ' + SURN[Math.floor(i / C.names.length) % SURN.length];
-      holder.position.copy(route[0]); const n = { name, role: job, g: holder, rig, route, ri: 0, wait: rnd() * 5, work: route[0].clone(), home: route[0].clone(), st: { phase: rnd() * 6 }, vid: V.id, old: !child && rnd() < .15, crowd: true, vidx: i };
+      holder.position.copy(route[0]); const n = { name, role: job, g: holder, rig, route, ri: 0, wait: rnd() * 5, work: route[0].clone(), home: route[0].clone(), st: { phase: rnd() * 6 }, vid: V.id, old: !child && rnd() < .15, crowd: true, vidx: i, mixRace: C.mixed ? mr : undefined };
       n.talk = () => [{ line: (n.curAge ?? (child ? 8 : 30)) < 14 ? 'Do you want to play tag? No? Fine.' : crowdLines(V, n.role)[Math.floor(rnd() * 4)], opts: [['Goodbye.']] }]; registerNPC(n, { lv: child ? 1 : 2 + Math.floor(rnd() * 6) }); } }
 }
 
@@ -2474,7 +2516,7 @@ const vRace = vid => (CROWD[vid] || CROWD.willowmere).race;
 const kidGrowth = a => a >= 18 ? 1 : .42 + .58 * Math.pow(Math.max(0, a) / 18, .8);
 const worldYears = () => L ? Math.max(0, L.age - START_AGE) : 0;
 let folkIdx = 0;
-function folkInit(n) { if (n.key) return; n.key = n.vidx !== undefined ? `${n.vid}:${n.name}:c${n.vidx}` : `${n.vid}:${n.name}:${folkIdx++}`; const r = fhash(n.key), r2 = fhash(n.key + '#'), race = vRace(n.vid), [a, b] = LIFESPAN[race];
+function folkInit(n) { if (n.key) return; n.key = n.vidx !== undefined ? `${n.vid}:${n.name}:c${n.vidx}` : `${n.vid}:${n.name}:${folkIdx++}`; const r = fhash(n.key), r2 = fhash(n.key + '#'), race = n.mixRace !== undefined ? n.mixRace : vRace(n.vid), [a, b] = LIFESPAN[race];
   const kid = /child/.test(n.role), scaleAge = race === 1 ? 4.5 : race === 3 ? 2.6 : race === 4 ? 1.6 : 1;
   n.age0 = kid ? 6 + r * 6 : n.old ? a * (.8 + r * .12) : (18 + r * 30) * scaleAge; n.dieAt = Math.max(a + r2 * (b - a), n.age0 + (n.crowd ? 10 : 40)); n.s0 = n.g.scale.x; n.race = race;
   if (blocked(n.g.position.x, n.g.position.z, .3, 0)) { const f = goalFix(n.g.position.clone()); if (f) n.g.position.set(f.p.x, n.g.position.y, f.p.z); } dressFolk(n); }
@@ -2802,15 +2844,30 @@ function updateSight(dt) { if (!L) return; npcFrame++;
   // species eyes (Samba): humans and dwarves see a normal distance, elves a little farther, spiritborn a touch, beastkin much farther (eagles most)
   const eye = L.race === 2 ? (L.beast === 'eagle' ? 1.8 : 1.5) : L.race === 1 ? 1.15 : L.race === 4 ? 1.1 : 1; SIGHT.eye = eye;
   const T = SIGHT_TIERS[k]; SIGHT.full += (T[0] - SIGHT.full) * Math.min(1, dt); SIGHT.people += (T[1] * eye - SIGHT.people) * Math.min(1, dt); SIGHT.far += (T[2] * eye - SIGHT.far) * Math.min(1, dt * .5);
-  if (camera.far !== Math.round(SIGHT.far * 1.6)) { camera.far = Math.round(SIGHT.far * 1.6); camera.updateProjectionMatrix(); sky.scale.setScalar(camera.far * 1.1); } }
+  if (camera.far !== Math.round(SIGHT.far * 1.6)) { camera.far = Math.round(SIGHT.far * 1.6); camera.updateProjectionMatrix(); sky.scale.setScalar(camera.far * .9); } sky.position.set(camera.position.x, 0, camera.position.z); }
 // ---- monsters: camps of the monster peoples in the wild, each led by a chief, the strongest by a king ----
 const MON_CAMPS = [
   { kind: 'goblin', x: 95, z: 70, n: 7, boss: 2 }, { kind: 'slime', x: 90, z: -175, n: 6, boss: 1 }, { kind: 'kobold', x: -160, z: 40, n: 6, boss: 2 },
   { kind: 'skeleton', x: -255, z: -170, n: 6, boss: 2 }, { kind: 'lizard', x: -110, z: -390, n: 5, boss: 2 }, { kind: 'orc', x: 245, z: -60, n: 6, boss: 3 },
-  { kind: 'troll', x: -270, z: -320, n: 3, boss: 2 }, { kind: 'ogre', x: 255, z: -340, n: 3, boss: 2 }, { kind: 'minotaur', x: -60, z: -540, n: 2, boss: 3 }, { kind: 'imp', x: 250, z: -500, n: 5, boss: 3 },
+  { kind: 'troll', x: -270, z: -320, n: 3, boss: 2 }, { kind: 'ogre', x: 255, z: -340, n: 3, boss: 2 }, { kind: 'minotaur', x: -60, z: -540, n: 2, boss: 3 }, { kind: 'imp', x: 250, z: -500, n: 5, boss: 3 }, { kind: 'demon', x: 180, z: -590, n: 5, boss: 3 },
 ];
 const MONSTERS = [];
-function spawnMonsters() { for (const C of MON_CAMPS) { const S = MONSTER_KINDS[C.kind];
+// the Ember Wastes: dead black trees, obsidian spires, glowing cracks and a gate of horns where the demon lands begin
+function buildDemonLands() { const T = TERRITORY.demon, bark = std({ color: 0x1a1412, roughness: 1 }), obs = std({ color: 0x15121a, roughness: .25, metalness: .3 }), lava = new THREE.MeshBasicMaterial({ color: 0xff5a10 });
+  const ok = (x, z) => Math.abs(x) < 295 && z > -795 && !VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 8) && !MON_CAMPS.some(C => Math.hypot(x - C.x, z - C.z) < 14);
+  for (let i = 0; i < 70; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * T.r * .95, x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r; if (!ok(x, z)) continue; const y = groundY(x, z), k = .7 + rnd() * .8;
+    const tr = mesh(new THREE.CylinderGeometry(.08 * k, .28 * k, 5 * k, 6), bark, x, y + 2.5 * k, z, scene); tr.rotation.z = (rnd() - .5) * .3;
+    for (let j = 0; j < 3; j++) { const br = mesh(new THREE.CylinderGeometry(.03 * k, .08 * k, 2 * k, 5), bark, x + (rnd() - .5) * .6, y + (2.6 + j * .8) * k, z + (rnd() - .5) * .6, scene); br.rotation.set((rnd() - .5) * 2, rnd() * 6, (rnd() - .5) * 2); }
+    addCol(x, z, .5 * k, .5 * k, 5 * k); }
+  for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * T.r * .9, x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r; if (!ok(x, z)) continue; const h = 3 + rnd() * 9;
+    const sp = mesh(new THREE.ConeGeometry(.8 + rnd() * 1.2, h, 5), obs, x, groundY(x, z) + h / 2 - .3, z, scene); sp.rotation.set((rnd() - .5) * .25, rnd() * 6, (rnd() - .5) * .25); addCol(x, z, 1.6, 1.6, h); }
+  for (let i = 0; i < 40; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * T.r * .9, x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r; if (!ok(x, z)) continue;
+    const c = mesh(new THREE.PlaneGeometry(.25 + rnd() * .3, 3 + rnd() * 5), lava, x, groundY(x, z) + .06, z, scene, false); c.rotation.set(-Math.PI / 2, 0, rnd() * 6); }
+  // the border: horned gate posts with a warning sign on the road side
+  for (const a of [Math.PI * .62, Math.PI * .9, Math.PI * 1.1]) { const x = T.x + Math.cos(a) * T.r, z = T.z + Math.sin(a) * T.r; if (!ok(x, z)) continue; const y = groundY(x, z);
+    for (const s of [-1, 1]) { const px = x + s * 2.2; mesh(new THREE.CylinderGeometry(.25, .35, 4.5, 6), obs, px, y + 2.2, z, scene); const hn = mesh(new THREE.ConeGeometry(.22, 1.6, 6), std({ color: 0xd8ccb0 }), px + s * .4, y + 4.6, z, scene); hn.rotation.z = -s * .7; addCol(px, z, .6, .6, 5); } }
+  SKY_MARKS.push({ x: T.x, z: T.z, beam: skyBeam(T.x, T.z, 1.2, 140, 0xff3a10, .22), sp: skyLabel('Ember Wastes', '#ff9a7a'), y: 70, near: 40, far: 1e9 }); }
+function spawnMonsters() { buildDemonLands(); for (const C of MON_CAMPS) { const S = MONSTER_KINDS[C.kind];
     if (VILLAGES.some(V => Math.hypot(V.x - C.x, V.z - C.z) < V.r + 55) || Math.hypot(C.x, C.z) < 90) continue; C.ok = true;
     // a camp: a ring of stones round a fire pit, a crude totem, and a banner of the kind
     const cg = new THREE.Group(); cg.position.set(C.x, groundY(C.x, C.z), C.z); scene.add(cg); C.g = cg;
@@ -2873,7 +2930,7 @@ function dailyLife() { // villagers train and work; news of you travels
       if (Math.abs(add) >= .3) { L.rep[W.id] = Math.max(-100, Math.min(100, (L.rep[W.id] || 0) + add)); if (Math.abs(add) >= 1.5) (N.heard ||= []).push(W.id); } } }
   for (const k in L.rep) if (L.rep[k] < 0) L.rep[k] *= .97; // grudges fade, slowly
   if ((L.infamy || 0) > 40 && Math.random() < .5) toast('Word of your deeds is spreading. People in other villages have started to hear your name.'); }
-const CAPITAL = { varendell: 'varenhold', silverleaf: 'silverbough', ashmane: 'ashmane', ironhold: 'deepforge', cloudstep: 'cloudstep' };
+const CAPITAL = { accord: 'accord', varendell: 'varenhold', silverleaf: 'silverbough', ashmane: 'ashmane', ironhold: 'deepforge', cloudstep: 'cloudstep' };
 function lifeTick(dt) { if (!L || phase !== 'play') return; if (!LIFE.ready && npcs.length > 20) lifeInit();
   if (LIFE.day === null) LIFE.day = L.day; if (L.day !== LIFE.day) { const k = Math.min(3, L.day - LIFE.day); LIFE.day = L.day; for (let i = 0; i < k; i++) dailyLife(); }
   // passers-by react to who you are
@@ -2915,7 +2972,7 @@ function updateMonsters(dt, t) { senseT -= dt; if (!L || phase !== 'play') retur
     const aggro = (e.mk === 'slime' ? 6 : 12) + e.tier * 3, fromHome = Math.hypot(g.position.x - e.camp.x, g.position.z - e.camp.z);
     e.cd -= dt; e.angry = Math.max(0, e.angry - dt); let goal = null, sp = 1.1;
     if ((d < aggro || e.angry > 0) && fromHome < 45 && L.hp > 0 && pose !== 'lie') { goal = pos; sp = (e.mk === 'slime' ? 1.6 : e.mk === 'troll' || e.mk === 'ogre' ? 2.6 : 3.2) * (1 + e.tier * .05);
-      if (d < e.M.reach + .4 && e.cd <= 0) { e.cd = e.mk === 'slime' ? 1.4 : 1.8 - e.tier * .15; e.M.swing(); if (senseLv() >= 2) dangerCue(g.position, true); setTimeout(() => { if (e.dead > 0 || !L) return; if (Math.hypot(e.g.position.x - pos.x, e.g.position.z - pos.z) < e.M.reach + .9) { if (Math.random() < Math.min(.5, senseLv() * .08)) { toast(`You feel the ${e.name.toLowerCase()}'s blow coming and slip aside.`); SKILLS.evasion && practice('evasion', 1); return; } const dm = Math.round((3 + e.lv * 1.6) * (1 + e.tier * .35) * (FORM ? .7 : 1)); damage(dm, `a ${e.name.toLowerCase()}`); SFX.hit && SFX.hit(); toast(`The ${e.name.toLowerCase()} hits you for ${dm}.`); } }, 330); } }
+      if (d < e.M.reach + .4 && e.cd <= 0) { e.cd = e.mk === 'slime' ? 1.4 : 1.8 - e.tier * .15; e.M.swing(); if (senseLv() >= 2) dangerCue(g.position, true); setTimeout(() => { if (e.dead > 0 || !L) return; if (Math.hypot(e.g.position.x - pos.x, e.g.position.z - pos.z) < e.M.reach + .9) { if (Math.random() < Math.min(.5, senseLv() * .08)) { toast(`You feel the ${e.name.toLowerCase()}'s blow coming and slip aside.`); SKILLS.evasion && practice('evasion', 1); return; } const dm = Math.round((3 + e.lv * 1.6) * (1 + e.tier * .35) * (FORM ? .7 : 1)); damage(dm, `a ${e.name.toLowerCase()}`, S.fire ? 'fire' : e.mk === 'slime' ? 'poison' : e.mk === 'skeleton' ? 'dark' : 'phys'); SFX.hit && SFX.hit(); toast(`The ${e.name.toLowerCase()} hits you for ${dm}.`); } }, 330); } }
     else if (fromHome > 16) { goal = new THREE.Vector3(e.camp.x, 0, e.camp.z); sp = 1.6; }
     else { e.wait -= dt; if (!e.goal || e.wait <= 0) { const a = Math.random() * 6.28, r = 2 + Math.random() * 10; e.goal = new THREE.Vector3(e.camp.x + Math.cos(a) * r, 0, e.camp.z + Math.sin(a) * r); e.wait = 5 + Math.random() * 8; } goal = Math.hypot(e.goal.x - g.position.x, e.goal.z - g.position.z) > .6 ? e.goal : null; }
     if (goal) { const to = new THREE.Vector3(goal.x - g.position.x, 0, goal.z - g.position.z), L2 = to.length(); if (L2 > (goal === pos ? e.M.reach : .3)) { to.normalize(); const nx = g.position.x + to.x * sp * dt, nz = g.position.z + to.z * sp * dt; if (!blocked(nx, nz, .4, g.position.y)) { g.position.x = nx; g.position.z = nz; } }
@@ -3009,7 +3066,18 @@ function sleep() {
   if (L.age >= lifespan(L)) die('old age');
 }
 function claws() { const el = $('claws'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
-function damage(n, src) { if (phase !== 'play') return; L.hp -= n; hurt = .3; if (L.hp <= 0) die(src); }
+// ---- each people's body: what it shrugs off and what hurts it more (Samba). Negative = takes more damage ----
+const RESIST = [
+  { phys: 0, fire: 0, cold: .1, poison: .15, dark: .1, fall: 0 },        // humans: no great weakness, steady against sickness
+  { phys: -.1, fire: -.1, cold: .2, poison: .3, dark: .35, fall: .3 },   // elves: light-footed, pure-blooded against curses and venom, frail to blows and flame
+  { phys: .1, fire: -.15, cold: .45, poison: .25, dark: 0, fall: .4 },   // beastkin: thick hide and fur, land like cats, fear fire
+  { phys: .2, fire: .45, cold: .2, poison: .5, dark: .1, fall: .1 },     // dwarves: forge-born, stone-hard, iron stomachs
+  { phys: 0, fire: .2, cold: .2, poison: .1, dark: .5, fall: .2 } ];    // spiritborn: the heavens guard them against dark arts
+const DMG_NAME = { fire: 'fire', cold: 'cold', poison: 'poison', dark: 'dark magic', fall: 'falls', phys: 'blows' };
+function resist(type) { return L ? (RESIST[L.race] || RESIST[0])[type] || 0 : 0; }
+function damage(n, src, type = 'phys') { if (phase !== 'play') return; const r = resist(type); n = Math.max(1, Math.round(n * (1 - r)));
+  if (Math.abs(r) >= .3 && type !== 'phys' && (!L.resTold || L.resTold[type] !== L.day)) { (L.resTold ||= {})[type] = L.day; toast(r > 0 ? `Your ${RACES[L.race].name.toLowerCase()} body resists ${DMG_NAME[type]} (-${Math.round(r * 100)}% damage).` : `${RACES[L.race].name}s are weak to ${DMG_NAME[type]} (+${Math.round(-r * 100)}% damage).`); }
+  L.hp -= n; hurt = .3; if (L.hp <= 0) die(src); }
 function die(cause) {
   if (phase !== 'play') return;
   lastLife = { name: L.name, race: RACES[L.race].name, cls: CLASSES[L.cls].name, realm: REALMS[realmIdx(L.level)].name, level: L.level, age: Math.floor(L.age), cause, regions: L.regions };
@@ -3163,12 +3231,12 @@ function update(dt, t) {
       moving = true; }
     if (running && mlen > .1) L.energy = Math.max(0, L.energy - dt * 1.5); }
   // resting brings your breath back: standing still recovers energy, sitting or lying faster; walking recovers a little, running spends it
-  if (!moving) L.energy = Math.min(100, L.energy + dt * (pose === 'stand' ? 1.2 : 3)); else if (!running) L.energy = Math.min(100, L.energy + dt * .25);
+  if (!moving) { L.energy = Math.min(100, L.energy + dt * (pose === 'stand' ? 1.2 : 3) * (L.race === 4 ? 1.4 : 1)); L.hp = Math.min(maxHp(L), L.hp + dt * maxHp(L) * .003 * (L.race === 2 ? 2.2 : 1)); } else if (!running) L.energy = Math.min(100, L.energy + dt * .25);
   if (fp) player.rotation.y = yaw;
   if (pose === 'stand' && !(FORM && FORM.beast.fly)) {
     const g = floorAt(pos.x, pos.z, .15, pos.y);
     vel.y -= 9.81 * dt; pos.y += vel.y * dt;
-    if (pos.y <= g) { if (vel.y < -14) damage(Math.round((-vel.y - 14) * 6), 'a fall'); pos.y = g; vel.y = 0; jumps = 0; }
+    if (pos.y <= g) { if (vel.y < -14) damage(Math.round((-vel.y - 14) * 6), 'a fall', 'fall'); pos.y = g; vel.y = 0; jumps = 0; }
   }
   // body: size from age only; children get slightly larger heads
   if (pv) {
@@ -3198,7 +3266,7 @@ function update(dt, t) {
     if (pv.needReset) { pv.vrm.scene.updateMatrixWorld(true); pv.vrm.springBoneManager?.reset(); pv.needReset = false; }
     // expressions only: spring-bone hair physics is unstable at low frame rates, so hair keeps its modelled shape
     pv.vrm.expressionManager?.update(); pv.vrm.nodeConstraintManager?.update();
-    pv.holder.visible = !fp;
+    pv.holder.visible = !fp && !FORM;
     for (const e of pv.extras) { if (e.userData.halo) e.rotation.z += dt; if (e.userData.float) e.position.y = .02 + Math.sin(t * 3) * .02; }
     pv.aura.material.opacity = (ri >= 3 ? .1 + .04 * Math.sin(t * 3) : 0) + (pulse > 0 ? pulse * .2 : 0) + (meditating ? .08 + .05 * Math.sin(t * 4) : 0);
   }
@@ -3210,7 +3278,7 @@ function update(dt, t) {
   updateDoors(dt);
   if (door) { const h = door.userData.hinge; h.rotation.y += ((doorOpen ? 1.7 : 0) - h.rotation.y) * Math.min(1, 8 * dt); }
   dummies.forEach(g => { g.rotation.x *= .9; g.rotation.z *= .9; g.userData.cd.t -= dt; });
-  if (meditating) { medTick += dt; if (medTick > 1 / ((OUTFITS[L.outfit].med || 1) * (L.manual ? 1.25 : 1) * (medSpot ? medSpot.mult : 1))) { medTick = 0; gainXp(3, 'meditation'); } }
+  if (meditating) { medTick += dt; if (medTick > 1 / ((OUTFITS[L.outfit].med || 1) * (L.manual ? 1.25 : 1) * (medSpot ? medSpot.mult : 1))) { medTick = 0; gainXp(L.race === 4 ? 4 : 3, 'meditation'); } }
   runeRing.rotation.z += dt * .3;
   // villagers: work by day, home at night
   updateNPCs(dt, t);
@@ -3547,7 +3615,7 @@ const SFX = (() => {
 
 // ---- the guided climb up and down the giant trees ----
 const CLIMB = { path: null, i: 0, start(p) { if (riding) dismount(); this.path = p; this.i = 0; setPose('stand'); toast(p[0].y < p[p.length - 1].y ? 'You climb the winding stairs.' : 'You go back down the stairs.'); },
-  tick(dt) { if (!this.path) return; const tg = this.path[this.i]; const d = tg.clone().sub(pos); const step = dt * 2.6;
+  tick(dt) { if (!this.path) return; const tg = this.path[this.i]; const d = tg.clone().sub(pos); const step = dt * 4.2;
     if (d.length() <= step) { pos.copy(tg); if (++this.i >= this.path.length) { this.path = null; } } else { pos.addScaledVector(d.normalize(), step); yaw = Math.atan2(d.x, d.z); } vel.set(0, 0, 0); } };
 // ---- elf forests: great canopy trees whose crowns close over the sky, ferns, bushes, flowers and vines ----
 { const CROWN = [0x2a4a22, 0x30522a, 0x3a5a2c, 0x233f1e]; const CROWN_M = CROWN.map(c => std({ color: c, roughness: .95, flatShading: true })); CROWN_M.forEach(m => SWAY_MATS.push({ mat: m, amp: .006, stiff: 14, fl: .5 }));
@@ -3659,10 +3727,10 @@ const NATURE = { fruitTrees: [], vines: 0 };
   NATURE.placeGrass = () => { gx = Math.round(pos.x / 6) * 6; gz = Math.round(pos.z / 6) * 6; let n = 0, nf = 0; const R = Math.ceil(RAD / CELL);
     for (let i = -R; i <= R && n < GN; i++) for (let j = -R; j <= R && n < GN; j++) { const cx = Math.floor(gx / CELL) + i, cz = Math.floor(gz / CELL) + j; if (i * i + j * j > R * R) continue;
       const h = hash(cx, cz), x = (cx + hash(cz, cx) ) * CELL, z = (cz + h) * CELL; const dens = noise(x * .06, z * .06), meadow = noise(x * .02 + 9, z * .02);
-      if (h > .45 + dens * .55 || inTown(x, z) || wet(x, z) || nearAnyRoad(x, z) < 2.2) continue;
+      const dl = inLand('demon', x, z), st = inLand('beast', x, z); if (h > .45 + dens * .55 || inTown(x, z) || wet(x, z) || nearAnyRoad(x, z) < 2.2 || (dl && h > .12)) continue;
       const y = groundY(x, z), k = (.55 + meadow * .9) * (.8 + h * .5); m4.compose(v.set(x, y - .02, z), q.setFromEuler(e.set(0, h * 40, 0)), s.set(k, k * (.8 + dens * .7), k)); gIM.setMatrixAt(n, m4);
-      gIM.setColorAt(n, col.setHSL(.21 + meadow * .08 + h * .03, .5 + dens * .2, .26 + h * .08 + (1 - meadow) * .04)); n++;
-      if (nf < FN && hash(cz * 3.1, cx * 1.7) < .09 + meadow * .12) { const fx = x + .4, fz = z - .3; m4.compose(v.set(fx, groundY(fx, fz) - .02, fz), q.setFromEuler(e.set(0, h * 9, 0)), s.setScalar(.45 + h * .35)); fIM.setMatrixAt(nf, m4);
+      gIM.setColorAt(n, dl ? col.setHSL(.04, .2, .12 + h * .1) : st ? col.setHSL(.12 + meadow * .03, .45, .42 + h * .1) : col.setHSL(.21 + meadow * .08 + h * .03, .5 + dens * .2, .26 + h * .08 + (1 - meadow) * .04)); n++;
+      if (nf < FN && !dl && hash(cz * 3.1, cx * 1.7) < .09 + meadow * .12) { const fx = x + .4, fz = z - .3; m4.compose(v.set(fx, groundY(fx, fz) - .02, fz), q.setFromEuler(e.set(0, h * 9, 0)), s.setScalar(.45 + h * .35)); fIM.setMatrixAt(nf, m4);
         fIM.setColorAt(nf, col.setHex(FLOWER_COLS[Math.floor(hash(cx * 7.7, cz * 5.3) * FLOWER_COLS.length)])); nf++; } }
     gIM.count = n; fIM.count = nf; gIM.instanceMatrix.needsUpdate = fIM.instanceMatrix.needsUpdate = true; if (gIM.instanceColor) gIM.instanceColor.needsUpdate = true; if (fIM.instanceColor) fIM.instanceColor.needsUpdate = true; };
 

@@ -20,6 +20,7 @@ export const MONSTER_KINDS = {
   troll: { tiers: ['Forest troll', 'Troll brute', 'Stone troll', 'Troll king'], h: 2.6, w: 1.1, skin: 0x5a6a5a, cloth: 0x4a3a2a, head: 'troll', hunch: .45, arm: 1.45, weapon: 'club', lv: [18, 26], xp: 110, coins: 18 },
   ogre: { tiers: ['Ogre', 'Ogre brute', 'Ogre chief', 'Ogre sage'], h: 2.9, w: 1.6, skin: 0xb08a6a, cloth: 0x5a3a22, head: 'ogre', horns: 0xe8dcc0, belly: true, hunch: .1, arm: 1.2, weapon: 'club', lv: [22, 30], xp: 150, coins: 25 },
   minotaur: { tiers: ['Minotaur', 'Minotaur champion', 'Minotaur warlord', 'Minotaur king'], h: 3.0, w: 1.4, skin: 0x4a3020, cloth: 0x2a2018, head: 'bull', horns: 0xe8e0c8, hooves: true, hunch: .1, arm: 1.1, weapon: 'axe', lv: [30, 38], xp: 220, coins: 40 },
+  demon: { tiers: ['Demon soldier', 'Demon knight', 'Demon general', 'Demon prince'], h: 2.3, w: 1.05, skin: 0x5a1820, cloth: 0x14100e, head: 'orc', horns: 0x1a1210, tail: 0x5a1820, hunch: .04, arm: 1.05, weapon: 'sword', grow: [1, 1.1, 1.25, 1.4], lv: [40, 50], xp: 380, coins: 60, fire: true },
   imp: { tiers: ['Imp', 'Lesser demon', 'Greater demon', 'Demon lord'], h: 1.1, w: .75, skin: 0x9a2a1e, cloth: 0x1a1010, head: 'imp', horns: 0x1a1210, tail: 0x9a2a1e, wings: 0x5a1410, hunch: .1, arm: 1, weapon: 'none', grow: [1, 1.7, 2.3, 2.8], lv: [35, 45], xp: 300, coins: 50, fire: true },
 };
 
