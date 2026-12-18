@@ -67,6 +67,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 .confirm h2{font-size:24px;text-align:center;margin:10px 0 18px}
 .step{text-align:center;font-size:13px;opacity:.8}
 #touch{position:fixed;right:12px;bottom:40px;display:none;grid-template-columns:repeat(3,58px);gap:8px;z-index:7}
+#artbar{position:fixed;left:136px;bottom:20px;display:grid;grid-template-columns:repeat(2,52px);gap:8px;z-index:20}#artbar button{width:52px;height:52px;border-radius:50%;border:2px solid #9fd8ff;background:rgba(36,28,70,.85);color:#fff;font:700 14px system-ui;padding:0;box-shadow:0 0 12px rgba(150,180,255,.35)}#artbar button.cool{opacity:.5}
 #touch button{min-height:58px;padding:0;font-size:13px;border-radius:50%;background:rgba(29,37,64,.8)}
 #stick{position:fixed;left:24px;bottom:50px;width:120px;height:120px;border-radius:50%;border:2px solid var(--line);background:rgba(20,25,45,.45);display:none;z-index:7;touch-action:none}
 #stick i{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:var(--gold);opacity:.8}
@@ -199,6 +200,7 @@ canvas{touch-action:none}
 </div>
 <div id="stick"><i></i></div>
 <div id="touch"><button data-k="jump">Jump</button><button data-k="atk">Attack</button><button data-k="v">View</button><button data-k="run">Run</button><button data-k="l">Light</button><button data-k="form" id="formBtn" style="display:none">Beast</button><button data-k="spell">Spell</button><button data-k="climb">Climb</button><button data-k="roll">Roll</button><button data-k="crouch">Crouch</button><button data-k="prone">Lie</button><button data-k="kneel">Kneel</button></div>
+<div id="artbar"><button data-k="a1" style="display:none"></button><button data-k="a2" style="display:none"></button><button data-k="a3" style="display:none"></button><button data-k="a4" style="display:none"></button></div>
 <div id="panel"><div class="ph"><h3 id="pTitle" style="font-size:20px"></h3><button id="pClose">Close</button></div><div id="pHead" class="small"></div><div id="pRows"></div></div>
 <div id="target"></div>
 <button id="medBtn" style="display:none;position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;padding:12px 22px;border-radius:24px;border:1px solid rgba(160,200,255,.6);background:rgba(20,30,60,.78);color:#dfeeff;font:600 15px system-ui;box-shadow:0 0 18px rgba(110,170,255,.45)">Meditate</button>

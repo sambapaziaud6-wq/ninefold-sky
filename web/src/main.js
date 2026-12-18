@@ -982,6 +982,7 @@ function animate(rig, st, t) {
     rig.set('left' + f + 'Intermediate', 0, 0, -c); rig.set('right' + f + 'Intermediate', 0, 0, c);
     rig.set('left' + f + 'Distal', 0, 0, -c * .6); rig.set('right' + f + 'Distal', 0, 0, c * .6); }
   rig.set('leftThumbProximal', 0, -.3, 0); rig.set('rightThumbProximal', 0, .3, 0);
+  if (st.art) artPose(rig, st, t);
   return sw2;
 }
 
@@ -1409,7 +1410,7 @@ function skillRow() { const s = Object.keys(SKILLS).filter(k => skill(k) > 0).ma
 function relRow() { const known = Object.keys(L.rel).sort((a, b) => rel(b) - rel(a)).slice(0, 8); return { label: 'People you know', sub: known.length ? known.map(n => `${esc(n)}: ${relName(n)}`).join(' · ') : 'Talk to people to get to know them.' }; }
 function openBag() {
   openPanel('Your bag', () => {
-    const rows = [...weaponRows(), ...techRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
+    const rows = [{ label: 'Arts (techniques with their own buttons)', sub: `${Object.keys(L.mv || {}).length} learned${(L.scrolls || []).length ? ` · ${L.scrolls.length} scroll${L.scrolls.length > 1 ? 's' : ''}` : ''}`, btn: 'Open', act: openArts }, ...weaponRows(), ...techRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
       const r = { label: `${it.name} ×${n}`, col: TIERCOL[it.tier], sub: it.tier ? `${MAT_GRADE[k] !== undefined ? GRADES[MAT_GRADE[k]] + '-grade material · ' : ''}${it.tier}${it.note ? ' · ' + it.note : ''}${it.price ? ` · sells for ${it.price} coins` : ''}` : 'Job item' };
       if (it.use) { r.btn = it.use; r.act = () => usePill(k); } return r; })];
     const tools = [L.tools.pickaxe && 'pickaxe', L.tools.sickle && 'sickle'].filter(Boolean).join(', ') || 'none';
@@ -1701,9 +1702,9 @@ function killGoblin(e) {
   if (e.boss) { L.dun.boss = true; give('tusk', 3, true); banner('Gnarltooth defeated'); toast(`Gnarltooth falls. You take his key and ${c} coins. His chest is by the throne.`); questKill('boss'); }
   else { if (rnd() < .6) give('tusk', 1, true); toast(`The goblin collapses. You find ${c} coins${count('tusk') ? ' and a tusk' : ''}.`); questKill('goblin'); }
 }
-const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable(), MONSTERS.filter(m => m.dead <= 0 && m.g.visible));
+const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable(), MONSTERS.filter(m => m.dead <= 0 && m.g.visible), WARDEN && WARDEN.dead <= 0 && WARDEN.g.visible ? [WARDEN] : []);
 let target = null;
-function hitEnemy(e, dmg) { if (e.kind === 'animal') { FAUNA.hit(e, dmg); return; } if (e.kind === 'monster') { hitMonster(e, dmg); return; } if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
+function hitEnemy(e, dmg) { if (e.kind === 'guardian') { hitWarden(e, dmg); return; } if (e.kind === 'animal') { FAUNA.hit(e, dmg); return; } if (e.kind === 'monster') { hitMonster(e, dmg); return; } if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
 function killFox(f) { f.dead = 45; f.g.visible = false; const c = 4 + f.lv; L.coins += c; gainXp(25 + f.lv * 8, 'defeated a spirit fox'); const core = rnd() < .5; if (core) give('foxcore', 1, true);
   toast(`The spirit fox fades into mist. You find ${c} coins${core ? ' and a glowing spirit core' : ''}.`); questKill('fox'); }
 function updateGoblins(dt, t) {
@@ -1821,7 +1822,7 @@ function relName(name) { const r = rel(name); return r < -30 ? 'Enemy' : r < 0 ?
 function meetNPC(n) { const k = 'talk_' + n.name; if (L.liked[k] !== L.day) { L.liked[k] = L.day; addRel(n.name, 2); practice('persuasion', 1); } }
 function withSocial(n, nodes) {
   const o = nodes[0].opts, extra = [];
-  { const tk = !n.guard || !L.wanted ? teachSkill(n) : null; if (tk) { if (L.masters && L.masters[n.name]) extra.push([`Teach me ${SKILLS[tk].toLowerCase()} today, master.`, -1, () => lesson(n)]); else extra.push([`Ask to be your student (${SKILLS[tk]})`, -1, () => askStudent(n)]); } }
+  { const tk = !n.guard || !L.wanted ? teachSkill(n) : null; if (tk) { { const ta = teacherArt(n); if (ta && !artKnown(ta)) extra.push([`Show me a technique (${ARTS[ta].name})`, -1, () => demoArt(n, ta)]); } if (L.masters && L.masters[n.name]) extra.push([`Teach me ${SKILLS[tk].toLowerCase()} today, master.`, -1, () => lesson(n)]); else extra.push([`Ask to be your student (${SKILLS[tk]})`, -1, () => askStudent(n)]); } }
   const gift = ['foxcore', 'moonpetal', 'emberroot', 'silverfern', 'berries', 'browncap'].find(k => count(k));
   if (gift) extra.push([`Give a gift: ${ITEMS[gift].name}`, -1, () => { take(gift); addRel(n.name, ['berries', 'browncap'].includes(gift) ? 4 : 8); practice('persuasion', 2); toast(`${n.name} accepts your gift. You are now: ${relName(n.name)}.`); }]);
   const H = n.house && HOUSES.find(h => h.id === n.house);
@@ -1904,7 +1905,7 @@ function roleTalk(n) {
 }
 function mageShop() {
   openPanel("Sable's satchel", () => ({ head: `<div>You have <b>${L.coins}</b> coins.</div>`, rows: ['apprentice_staff', 'oak_staff', 'willow_wand', 'focus', 'spirit_focus', 'moon_mirror'].map(id => { const W = WEAPONS[id], own = L.weapons.includes(id);
-    return { label: W.name, sub: `${W.price} coins · ${W.kind} · power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); else toast(`You buy the ${W.name}. Equip it from your bag.`); } }; }) }));
+    return { label: W.name, sub: `${W.price} coins · ${W.kind} · power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); else toast(`You buy the ${W.name}. Equip it from your bag.`); } }; }).concat([{ label: 'Scroll: Azure Ward', sub: `90 coins · Dawn-grade art scroll · needs Spellcasting 5 · study it from your bag (Arts)`, btn: (L.scrolls || []).includes('azure_ward') ? 'Owned' : 'Buy', off: (L.scrolls || []).includes('azure_ward') || L.coins < 90, act: () => { L.coins -= 90; (L.scrolls ||= []).push('azure_ward'); toast('You buy the Azure Ward scroll. Open your bag, then Arts, to study it.'); } }]) }));
 }
 function pimShop() {
   openPanel("Pim's pack", () => ({ head: `<div>You have <b>${L.coins}</b> coins. Pim buys anything.</div>`, rows: [
@@ -1932,7 +1933,7 @@ function updateNPCs(dt, t) {
   const working = L.hour >= 7 && L.hour < 19;
   for (const n of npcs) {
     const g = n.g; if (n.dead > 0) { g.visible = false; continue; }
-    const talking = (dialog && dialog.n === n) || (!n.guard || !L.wanted) && !n.fear && phase === 'play' && (n.lv || 1) <= L.level && g.position.distanceTo(pos) < 3.2; /* weaker people stop and look at you; stronger ones keep going until you tap them */ let goal, sp = 1.4;
+    const talking = n.drill || (dialog && dialog.n === n) || (!n.guard || !L.wanted) && !n.fear && phase === 'play' && (n.lv || 1) <= L.level && g.position.distanceTo(pos) < 3.2; /* weaker people stop and look at you; stronger ones keep going until you tap them */ let goal, sp = 1.4;
     if (n.route) { if (n.guard || working) { goal = n.route[n.ri]; if (Math.hypot(g.position.x - goal.x, g.position.z - goal.z) < .4) { n.wait -= dt; if (n.wait <= 0) { n.ri = (n.ri + 1) % n.route.length; n.wait = 2 + rnd() * 5; } } } else goal = n.home; }
     else goal = working ? n.work : n.home;
     n.fear = Math.max(0, (n.fear || 0) - dt);
@@ -1962,7 +1963,7 @@ function updateNPCs(dt, t) {
     { const off = dpl > SIGHT.people; if (off !== !!n.lodOff) { n.lodOff = off; if (!n.form) n.rig.root.visible = !off; } }
     if (!n.chat) { const dP = g.position.distanceTo(pos); let want = 0; if (dP < 6 && phase === 'play') { let rel = Math.atan2(pos.x - g.position.x, pos.z - g.position.z) - g.rotation.y; rel = Math.atan2(Math.sin(rel), Math.cos(rel)); if (Math.abs(rel) < 1.8) want = Math.max(-1, Math.min(1, rel)); } n.st.headYaw = (n.st.headYaw || 0) + (want - (n.st.headYaw || 0)) * Math.min(1, dt * 3); } // people glance at you as you pass
     if (n.tremble > 0 && TRIB) { n.st.headYaw = (Math.random() - .5) * .15; n.st.stoop = .35; }
-    if (!far) animate(n.rig, n.st, t + n.st.phase * .1);
+    if (!far) animate(n.rig, n.st, t + n.st.phase * .1); if (n.st.art) g.position.y += n.st.artLift || 0;
     g.visible = !asleep(n) && !far && !n.tiny;
     if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(L.age + 1)); }
   }
@@ -2849,6 +2850,7 @@ function setPose(p, at) { pose = p; if (at) pos.copy(at); if (p !== 'sit') medit
 // people are solid too: you can't walk through a villager, you have to go around them
 function bumpsPerson(x, z) { if (riding) return false; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const p = n.g.position, d = Math.hypot(x - p.x, z - p.z); if (d < .4 && d < Math.hypot(pos.x - p.x, pos.z - p.z)) return true; } return false; }
 function blocked(x, z, r, y) {
+  if (x > 600) return inRealm(x, z) ? null : WALL;
   if (x > 350) return inWarren(x, z) ? null : WALL;
   if (x < -350) { const R = roomAt(x, z); if (!R || Math.abs(x - R.x) > R.w / 2 - .3 || Math.abs(z - R.z) > R.d / 2 - .3) return WALL; }
   for (const c of colliders) { if (c.off || c.step) continue; if (y >= c.y1 - (c.plat ? .4 : .05)) continue; if (c.y0 !== undefined && y + 1.1 < c.y0) continue; if (x + r > c.x0 && x - r < c.x1 && z + r > c.z0 && z - r < c.z1) return c; }
@@ -2871,7 +2873,7 @@ addEventListener('keydown', e => {
   if (k === 'escape') { e.preventDefault(); escapeKey(); return; }
   if (anyOverlay()) { if (k === 'l' && lightOpen) toggleLight(); if (k === 'i' && panel) closePanel(); return; }
   if (k === 'v') toggleCam(); if (k === 'i') openBag(); if (k === 'e') useNearest(); if (k === 't') toggleTorch(); if (k === 'l') toggleLight();
-  if (phase === 'play' && !anyOverlay()) { if (k === 'c') setStance('crouch'); if (k === 'z') setStance('prone'); if (k === 'x') setStance('kneel'); if (k === 'f') dodgeRoll(); if (k === 'g') climbBtn(); if (k === 'k') castSpell(); }
+  if (phase === 'play' && !anyOverlay()) { if (k === 'c') setStance('crouch'); if (k === 'z') setStance('prone'); if (k === 'x') setStance('kneel'); if (k === 'f') dodgeRoll(); if (k === 'g') climbBtn(); if (k === 'k') castSpell(); if (/^[1-4]$/.test(k)) slotPress(+k - 1); }
   if (k === 'r' && riding) dismount(); else if (k === 'r' && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   if (k === ' ') { e.preventDefault(); jump(); }
   if (k === 'q') familySkill();
@@ -2927,6 +2929,7 @@ cv.addEventListener('wheel', e => { dist = Math.max(1.4, Math.min(12, dist + Mat
   cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; lid = e.pointerId; lx = e.clientX; ly = e.clientY; });
   cv.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; yaw -= (e.clientX - lx) * .007 * SENS; pitch = Math.max(fp ? -1.3 : -.85, Math.min(1.3, pitch + (e.clientY - ly) * .007 * SENS)); lx = e.clientX; ly = e.clientY; });
   cv.addEventListener('pointerup', e => { if (e.pointerId === lid) lid = null; });
+  $('artbar').addEventListener('pointerdown', e => { e.preventDefault(); const k = e.target.dataset.k; if (!k || phase !== 'play' || anyOverlay()) return; slotPress(+k[1] - 1); });
   $('touch').addEventListener('pointerdown', e => { e.preventDefault(); const k = e.target.dataset.k; if (!k || phase !== 'play' || anyOverlay()) return;
     if (k === 'e') useNearest(); if (k === 'bag') openBag(); if (k === 'med') meditateBtn(); if (k === 'jump') jump(); if (k === 'atk') attack(); if (k === 'v') toggleCam(); if (k === 'l') toggleLight(); if (k === 'form') toggleForm();
     if (k === 'crouch') setStance('crouch'); if (k === 'prone') setStance('prone'); if (k === 'kneel') setStance('kneel'); if (k === 'climb') climbBtn(); if (k === 'roll') dodgeRoll(); if (k === 'spell') castSpell();
@@ -2942,7 +2945,7 @@ let stance = 'stand', rollT = 0, CLIMBING = null, PERCH = null, MANTLE = null;
 const STANCE_SPEED = { stand: 1, crouch: .45, prone: .2, kneel: .45 }; // kneeling: any step stands you up
 function setStance(s2) { if (riding || (FORM && FORM.beast.fly) || CLIMBING) return; if (pose !== 'stand') setPose('stand'); stance = stance === s2 ? 'stand' : s2;
   toast({ stand: 'You stand up.', crouch: 'You crouch low. Slower, but much harder to notice.', prone: 'You lie flat. Crawl slowly; beasts barely see you in the grass.', kneel: 'You kneel on one knee.' }[stance]); updateMoveBtns(); }
-function dodgeRoll() { if (riding || CLIMBING || rollT > 0 || (FORM && FORM.beast.fly)) return; if (L.energy < 12) { toast('Too tired to roll.'); return; }
+function dodgeRoll() { if (L && artCombo('roll')) return; if (riding || CLIMBING || rollT > 0 || (FORM && FORM.beast.fly)) return; if (L.energy < 12) { toast('Too tired to roll.'); return; }
   if (stance !== 'stand') { stance = 'stand'; updateMoveBtns(); } if (pose !== 'stand') setPose('stand');
   L.energy -= 12; rollT = .6; const f = Math.hypot(mvel.x, mvel.z) > .5 ? Math.atan2(mvel.x, mvel.z) : player.rotation.y; const sp = Math.max(5.5, Math.hypot(mvel.x, mvel.z) * 1.15); mvel.set(Math.sin(f) * sp, 0, Math.cos(f) * sp); player.rotation.y = f; practice('evasion', 1.5); }
 const rolling = () => rollT > .1; // the middle of the roll: blows pass over you
@@ -2980,7 +2983,7 @@ function moveActions(dt, mx, mz) {
   return false; }
 function updateMoveBtns() { const set = (k, on) => { const b = document.querySelector(`#touch [data-k="${k}"]`); if (b) b.classList.toggle('on', on); };
   set('crouch', stance === 'crouch'); set('prone', stance === 'prone'); set('kneel', stance === 'kneel'); set('climb', !!CLIMBING); }
-function jump() { if (CLIMBING) { CLIMBING = null; vel.y = 1.5; updateMoveBtns(); return; } if (stance !== 'stand') { stance = 'stand'; updateMoveBtns(); return; } if (FORM && FORM.beast.fly) { FORM.altT = Math.min(70, FORM.altT + 8); return; } if (pose !== 'stand') { setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null); return; } const maxJ = realmIdx(L.level) >= 2 ? 2 : 1; if (jumps < maxJ) { vel.y = Math.sqrt(2 * 9.81 * (1.0 + L.level * .02)); jumps++; } }
+function jump() { pressed('jump'); if (CLIMBING) { CLIMBING = null; vel.y = 1.5; updateMoveBtns(); return; } if (stance !== 'stand') { stance = 'stand'; updateMoveBtns(); return; } if (FORM && FORM.beast.fly) { FORM.altT = Math.min(70, FORM.altT + 8); return; } if (pose !== 'stand') { setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null); return; } const maxJ = realmIdx(L.level) >= 2 ? 2 : 1; if (jumps < maxJ) { vel.y = Math.sqrt(2 * 9.81 * (1.0 + L.level * .02)); jumps++; } }
 function toggleCam() { fp = !fp; if (!fp && document.pointerLockElement) document.exitPointerLock(); $('cross').style.display = fp ? 'block' : 'none'; toast(fp ? 'First-person view' : 'Third-person view'); }
 function toggleTorch() { torchOn = !torchOn; $('lpTorch').classList.toggle('on', torchOn); }
 let lightOpen = false;
@@ -3005,7 +3008,7 @@ function reachFor(it) { if (!pv || !it.pos || pose !== 'stand' || FORM) return; 
 let atkCd = 0, swing = 0; const bolts = [];
 let aimVillager = null;
 function attack() {
-  if (!L) return;
+  if (!L) return; if (!FORM && !anyOverlay() && artCombo('atk')) return;
   const near = nearest(); if (near && near.prompt().includes('dummy')) { near.use(); return; }
   if (L.energy < 2) { toast('Too tired to fight.'); return; }
   if (FORM) { beastAttack(); return; }
@@ -3032,7 +3035,7 @@ function attack() {
 let punchSide = 1;
 
 // cast a spell whatever you hold: a focus in either hand makes it strong; with only weapons in hand it comes out weaker; non-mages have little mana for it
-function castSpell() { if (!L || FORM) return; if (atkCd > 0) return; if (L.energy < 4) { toast('Too tired to cast.'); return; }
+function castSpell() { if (!L || FORM) return; if (artCombo('spell')) return; if (atkCd > 0) return; if (L.energy < 4) { toast('Too tired to cast.'); return; }
   const R = RACES[L.race], C = CLASSES[L.cls]; atkCd = .6; swing = .3; L.energy -= C.magic ? 2 : 4; drawT = 8; practice('magic', C.magic ? 1 : .5);
   const fm = focusMul(); if (fm <= .55 && !L.spellTold) { L.spellTold = 1; toast('With no wand, staff or crystal in hand, your spell comes out weaker.'); }
   const dmg = (8 + L.level * 3) * R.mag * (C.magic ? 1 : .55) * fm * (1 + skill('magic') / 100) * techMul('magic'), fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -3387,7 +3390,7 @@ const RESIST = [
   { phys: 0, fire: .2, cold: .2, poison: .1, dark: .5, fall: .2 } ];    // spiritborn: the heavens guard them against dark arts
 const DMG_NAME = { fire: 'fire', cold: 'cold', poison: 'poison', dark: 'dark magic', fall: 'falls', phys: 'blows' };
 function resist(type) { return L ? (RESIST[L.race] || RESIST[0])[type] || 0 : 0; }
-function damage(n, src, type = 'phys') { if (phase !== 'play') return; if (rolling() && type === 'phys' && src !== 'a fall') { if (!L.rollTold) { L.rollTold = 1; toast('You roll under the blow!'); } return; } const r = resist(type); n = Math.max(1, Math.round(n * (1 - r)));
+function damage(n, src, type = 'phys') { if (phase !== 'play') return; n = artShield(n, type); if (n <= 0) return; if (rolling() && type === 'phys' && src !== 'a fall') { if (!L.rollTold) { L.rollTold = 1; toast('You roll under the blow!'); } return; } const r = resist(type); n = Math.max(1, Math.round(n * (1 - r)));
   if (Math.abs(r) >= .3 && type !== 'phys' && (!L.resTold || L.resTold[type] !== L.day)) { (L.resTold ||= {})[type] = L.day; toast(r > 0 ? `Your ${RACES[L.race].name.toLowerCase()} body resists ${DMG_NAME[type]} (-${Math.round(r * 100)}% damage).` : `${RACES[L.race].name}s are weak to ${DMG_NAME[type]} (+${Math.round(-r * 100)}% damage).`); }
   L.hp -= n; hurt = .3; if (L.hp <= 0) die(src); }
 function die(cause) {
@@ -3420,7 +3423,7 @@ async function begin(life, restore) {
 // ================= UI =================
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === id)); const mb = $('medBtn'); if (mb) mb.style.display = 'none'; meditating = false; }
 function hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.remove('show')); }
-const anyOverlay = () => document.querySelector('.screen.show') || dialog || lightOpen || panel;
+const anyOverlay = () => document.querySelector('.screen.show') || dialog || lightOpen || panel || ARTCARD;
 function closeAll() { closePanel(); $('target').style.display = 'none'; dialog = null; $('dialog').style.display = 'none'; lightOpen = false; $('lightp').style.display = 'none'; hideScreens(); ['hud', 'keys', 'prompt', 'acts', 'cross', 'stick', 'touch', 'topbtn'].forEach(i => $(i).style.display = 'none'); }
 function toast(msg) { const d = document.createElement('div'); d.textContent = msg; $('toasts').appendChild(d); setTimeout(() => d.remove(), 5000); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); }
 let bannerT; function banner(t) { const b = $('banner'); b.textContent = t; b.style.opacity = 1; clearTimeout(bannerT); bannerT = setTimeout(() => b.style.opacity = 0, 3200); }
@@ -3513,10 +3516,390 @@ function frame() {
   if (phase !== 'play') { const a = t * .04; camera.position.set(Math.sin(a) * 30, 9, Math.cos(a) * 30 - 2); camera.lookAt(0, 2.5, 0); }
   renderer.render(scene, camera);
 }
+// ================= ARTS: techniques you learn by watching a teacher, copying, reading scrolls, deciphering tablets and awakening your blood =================
+// Samba's design (2026-12-18), built as our own version of the cultivation-genre pattern: every art has an effect, a cost, requirements and a
+// source, plus its own input (a skill button and a unique combo). You SEE an art before you learn it (the teacher demonstrates it, or a spirit
+// echo of the carver or of your ancestors performs it), then you train in timed sessions: the teacher repeats the form and your character copies
+// it a beat late and badly at first, the errors shrinking as the progress bar fills. Learned arts grow with use (mastery) and, once mastered, can
+// evolve through insight while meditating.
+var ART_GRADE = ['Mortal', 'Dawn', 'Dusk', 'Earthbound'], ART_GRADE_T = [1, 1.5, 2.2, 3], ART_SESSION = 20; // seconds of real drilling per session
+var ART_COMBO = { jump_atk: 'Jump, then Attack in the air', roll_atk: 'Roll, then Attack as you rise', run_atk: 'Attack while running', crouch_atk: 'Crouch, then Attack', kneel_atk: 'Kneel, then Attack', spell_atk: 'Spell, then Attack at once',
+  crouch_spell: 'Crouch, then Spell', kneel_spell: 'Kneel, then Spell', jump_spell: 'Jump, then Spell in the air', run_spell: 'Spell while running', roll_roll: 'Roll twice quickly' };
+var ARTS = {
+  swallow_kick: { name: 'Rising Swallow Kick', evo: 'Twin Swallow Kick', grade: 0, el: 'Body', skill: 'fist', combo: 'jump_atk', cost: 8, cd: 4, form: 'kick', dur: .75, hitK: .42, col: 0xcfeaff, tlv: 1,
+    src: 'Any fist teacher (monks, brawlers) or a Martial Artist teacher', req: [], desc: 'You spring up, chamber the knee and snap a rising kick into the foe: 1.7× your fist strike, and it throws them back two strides.' },
+  crescent_sweep: { name: 'Crescent Moon Sweep', evo: 'Full Moon Sweep', grade: 1, el: 'Metal', skill: 'sword', need: 'sword', combo: 'roll_atk', cost: 12, cd: 6, form: 'sweep', dur: .9, hitK: .55, col: 0xe8f2ff, tlv: 4,
+    src: 'Guards and soldiers who know the sword', req: [['skill', 'sword', 8]], desc: 'A full turning cut in a silver crescent: it strikes every foe within 3.6 m around you at 1.3×.' },
+  comet_thrust: { name: 'Piercing Comet Thrust', evo: 'Seven-Star Thrust', grade: 1, el: 'Metal', skill: 'spear', need: 'spear', combo: 'run_atk', cost: 12, cd: 6, form: 'thrust', dur: .8, hitK: .45, col: 0xfff0b0, tlv: 4,
+    src: 'Spear and lance teachers', req: [['skill', 'spear', 8]], desc: 'A lunging thrust that carries you two metres forward and pierces every foe in a 7 m line at 1.9×.' },
+  triple_volley: { name: 'Three Swallows Volley', evo: 'Five Swallows Volley', grade: 1, el: 'Wind', skill: 'bow', need: 'bow', combo: 'crouch_atk', cost: 10, cd: 5, form: 'volley', dur: .9, hitK: .62, col: 0xc8ffd8, tlv: 4,
+    src: 'Hunters, archers and rangers', req: [['skill', 'bow', 8], ['level', 5]], desc: 'Three arrows loosed in one breath, fanned so they find up to three targets ahead.' },
+  azure_ward: { name: 'Azure Ward', evo: 'Azure Bastion', grade: 1, el: 'Water', skill: 'magic', magic: 1, combo: 'crouch_spell', cost: 18, cd: 20, form: 'ward', dur: 1, hitK: .6, col: 0x7ab8ff,
+    src: "A scroll sold by Sable the wandering mage", req: [['skill', 'magic', 5]], desc: 'A shell of blue light that swallows the next 30 + 5 × level damage, for 12 s.' },
+  gale_step: { name: 'Gale Step', evo: 'Thousand-Gale Step', grade: 1, el: 'Wind', skill: 'evasion', combo: 'roll_roll', cost: 10, cd: 3, form: 'dash', dur: .45, hitK: .1, col: 0xb8ffe8,
+    src: 'A stone tablet deep in Hollowroot Warren, carved by a forgotten scout', req: [], desc: 'You vanish into a gust and reappear 7 m ahead. Nothing can hit you during the step.' },
+  ember_lotus: { name: 'Ember Lotus Bloom', evo: 'Thousand-Petal Inferno', grade: 2, el: 'Fire', skill: 'magic', magic: 1, combo: 'kneel_spell', cost: 25, cd: 12, form: 'lotus', dur: 1.3, hitK: .7, col: 0xff7a2a,
+    src: 'A tablet in the ruins of the Hollow Bell Sect', req: [['realm', 1], ['skill', 'magic', 10]], desc: 'Flames open around you like lotus petals: every foe within 6 m burns for 2.2× your spell.' },
+  beast_roar: { name: 'Beast-King Roar', evo: 'Heaven-Shaking Roar', grade: 2, el: 'Blood', skill: 'fist', combo: 'jump_spell', cost: 20, cd: 15, form: 'roar', dur: 1.2, hitK: .45, col: 0xffd27a,
+    src: 'Awakened, not taught: a vision of your ancestors, for dragon and tiger blood from level 10', req: [['blood', ['dragon', 'tiger']], ['level', 10]], desc: 'A roar from the blood of beast kings: foes in a 10 m cone take 1.2× damage, are thrown back and freeze for 2.5 s.' },
+  moonveil_step: { name: 'Moonveil Step', evo: 'Moon-Shadow Passage', grade: 1, el: 'Moon', skill: 'magic', magic: 1, combo: 'run_spell', cost: 14, cd: 6, form: 'blink', dur: .6, hitK: .35, col: 0xe0e8ff, tlv: 6,
+    src: 'Elf mages of Lanternleaf and Silverbough (they teach only elves)', req: [['race', 1], ['level', 6]], desc: 'You fold into moonlight and step out 10 m ahead, through anyone in the way.' },
+  stoneheart: { name: 'Stoneheart Body', evo: 'Mountain Heart Body', grade: 1, el: 'Earth', skill: 'fist', combo: 'kneel_atk', cost: 15, cd: 25, form: 'stance', dur: 1.1, hitK: .7, col: 0xc8a070, tlv: 5,
+    src: 'Dwarf masters of Deepforge', req: [['any', [['race', 3], ['cls', 'Martial Artist']]]], desc: 'You root into a deep stance and harden: physical blows do half damage for 15 s.' },
+  starfall_palm: { name: 'Starfall Palm', evo: 'Heaven-Falling Palm', grade: 2, el: 'Star', skill: 'fist', combo: 'spell_atk', cost: 22, cd: 14, form: 'palm', dur: 1.1, hitK: .6, col: 0xd8c8ff,
+    src: 'The secret realm behind the Starveil Gate, guarded by its Warden', req: [['realm', 1], ['level', 12]], desc: 'Your palm calls down a pillar of starlight on the foe ahead: 3× damage to everything within 3 m of it.' },
+};
+var artCd = {}, ART_FX = [], ARTCARD = null, TRAIN = null, ARTUSE = null, INBUF = [], ARTGHOST = null;
+function artKnown(id) { return !!(L.mv && L.mv[id]); }
+function artPow(id) { const a = ARTS[id], R = RACES[L.race], C = CLASSES[L.cls], m = L.mv[id] || { m: 0 };
+  let p = (8 + L.level * 3) * (a.magic ? R.mag * (C.magic ? 1 : .7) * focusMul() : R.phy) * (1 + skill(a.skill) / 100) * (1 + (m.m || 0) / 250) * (m.ev ? 1.4 : 1);
+  if (a.need && WEAPONS[L.weapon]) p *= weaponPower(L.weapon).pow; return p; }
+function reqOK(r) { const [k, a, b] = r;
+  if (k === 'skill') return [`${SKILLS[a]} ${b}+ (you: ${Math.round(skill(a))})`, skill(a) >= b];
+  if (k === 'level') return [`Level ${a}+ (you: ${L.level})`, L.level >= a];
+  if (k === 'realm') return [`${REALMS[a].name} realm (level ${REALMS[a].min}+)`, realmIdx(L.level) >= a];
+  if (k === 'race') return [`${RACES[a].name}s only`, L.race === a];
+  if (k === 'cls') return [`${a}s`, CLASSES[L.cls].name === a];
+  if (k === 'blood') return [`${a.map(x => BLOODLINES[x].title).join(' or ')} bloodline`, L.race === 2 && a.includes(L.beast)];
+  if (k === 'any') { const s = a.map(reqOK); return [s.map(x => x[0]).join(' or '), s.some(x => x[1])]; } return ['?', true]; }
+function artReqs(id) { return ARTS[id].req.map(reqOK); }
+function artReady(id) { return artReqs(id).every(r => r[1]); }
+// how many 20-second sessions it takes: grade × (1 / your learning speed for that skill) × the source's quality
+function artSessions(id, q) { return Math.max(1, Math.ceil(2 * ART_GRADE_T[ARTS[id].grade] / (learnRate(ARTS[id].skill) * q))); }
+function teacherQ(n) { return Math.max(.8, Math.min(1.5, .8 + (n.lv || 1) / 40)); }
+function teacherArt(n) { const k = teachSkill(n); if (!k) return null; const race = n.race !== undefined ? n.race : vRace(n.vid);
+  if (race === 3 && (n.lv || 1) >= 5) return 'stoneheart';
+  if (race === 1 && k === 'magic') return 'moonveil_step';
+  for (const [id, a] of Object.entries(ARTS)) if (a.tlv && a.skill === k && !a.magic && id !== 'stoneheart' && (n.lv || 1) >= a.tlv) return id;
+  return null; }
+
+// ---- the forms: keyframed whole-body poses, played by teachers, spirit echoes and you ----
+// Bones: H hips, S spine, C chest, Hd head, LA/RA upper arms, LF/RF forearms, LT/RT thighs, LS/RS shins. y = lift (m), f = slide forward (m).
+var FORMN = { H: [0, 0, 0], S: [0, 0, 0], C: [0, 0, 0], Hd: [0, 0, 0], LA: [0, 0, -1.2], RA: [0, 0, 1.2], LF: [0, -.15, 0], RF: [0, .15, 0], LT: [0, 0, 0], RT: [0, 0, 0], LS: [0, 0, 0], RS: [0, 0, 0], y: 0, f: 0 };
+var FORMS = {
+  kick: [[0, {}], [.2, { S: [.15, 0, 0], LT: [-.5, 0, 0], RT: [-.5, 0, 0], LS: [.9, 0, 0], RS: [.9, 0, 0], LA: [-.6, 0, -.5], RA: [-.6, 0, .5], LF: [0, -1.2, 0], RF: [0, 1.2, 0] }],
+    [.32, { S: [-.1, 0, 0], RT: [-1.6, 0, 0], RS: [1.9, 0, 0], LT: [-.15, 0, 0], LS: [.2, 0, 0], LA: [0, 0, -.35], RA: [0, 0, .35], y: .45 }],
+    [.45, { S: [-.28, 0, 0], H: [0, -.2, 0], RT: [-2.0, 0, .1], RS: [.05, 0, 0], LT: [.1, 0, 0], LA: [0, 0, -.1], RA: [0, 0, .1], y: .6 }],
+    [.7, { S: [-.05, 0, 0], RT: [-.9, 0, 0], RS: [1.4, 0, 0], LA: [0, 0, -.6], RA: [0, 0, .6], y: .15 }], [1, {}]],
+  sweep: [[0, {}], [.3, { H: [0, .9, 0], S: [.15, .3, 0], LT: [-.45, 0, -.2], RT: [-.2, 0, .2], LS: [.7, 0, 0], RS: [.5, 0, 0], RA: [-.4, .8, -.2], RF: [0, 1.4, 0], LA: [-.3, 0, -.6] }],
+    [.6, { H: [0, -2.6, 0], S: [.2, -.3, 0], LT: [-.5, 0, -.25], RT: [-.4, 0, .25], LS: [.8, 0, 0], RS: [.8, 0, 0], RA: [-.2, -.6, -.05], RF: [0, .1, 0], LA: [-.2, 0, -.3] }],
+    [.8, { H: [0, -6.28, 0], S: [.1, 0, 0], RA: [-.6, 0, .6], LT: [-.2, 0, 0], RT: [-.2, 0, 0], LS: [.3, 0, 0], RS: [.3, 0, 0] }], [1, { H: [0, -6.28, 0] }]],
+  thrust: [[0, {}], [.3, { H: [0, .5, 0], S: [-.05, .3, 0], RA: [.5, .3, .9], RF: [0, 1.6, 0], LA: [-1.1, -.3, -.3], LT: [-.3, 0, 0], LS: [.4, 0, 0] }],
+    [.5, { H: [0, -.35, 0], S: [.35, -.2, 0], LT: [-1.0, 0, 0], LS: [.9, 0, 0], RT: [.55, 0, 0], RS: [.1, 0, 0], RA: [-1.45, .3, .15], RF: [0, .05, 0], LA: [.4, 0, -.9], f: 1.1 }],
+    [.75, { S: [.25, 0, 0], LT: [-.8, 0, 0], LS: [.8, 0, 0], RT: [.4, 0, 0], RA: [-1.3, .3, .3], RF: [0, .3, 0], f: 1.1 }], [1, { f: 0 }]],
+  volley: [[0, {}], [.3, { H: [0, .9, 0], S: [0, -.6, 0], Hd: [0, -.8, 0], LA: [-1.5, 0, 0], LF: [0, 0, 0], RA: [-1.3, .4, .2], RF: [0, 1.4, 0], LT: [0, 0, -.15], RT: [0, 0, .15] }],
+    [.58, { H: [0, .9, 0], S: [-.05, -.6, 0], Hd: [0, -.8, 0], LA: [-1.5, 0, 0], LF: [0, 0, 0], RA: [-1.3, 1.3, -.1], RF: [0, 2.4, 0], LT: [0, 0, -.15], RT: [0, 0, .15] }],
+    [.66, { H: [0, .9, 0], S: [-.05, -.6, 0], Hd: [0, -.8, 0], LA: [-1.5, 0, 0], LF: [0, 0, 0], RA: [-.6, 1.4, .3], RF: [0, .6, 0], LT: [0, 0, -.15], RT: [0, 0, .15] }], [1, {}]],
+  ward: [[0, {}], [.35, { S: [.1, 0, 0], LA: [-1.1, -.5, -.3], RA: [-1.1, .5, .3], LF: [0, -1.5, 0], RF: [0, 1.5, 0], LT: [-.2, 0, 0], RT: [-.2, 0, 0], LS: [.35, 0, 0], RS: [.35, 0, 0] }],
+    [.7, { S: [-.12, 0, 0], Hd: [-.25, 0, 0], LA: [-.3, 0, .5], RA: [-.3, 0, -.5], LF: [0, -.2, 0], RF: [0, .2, 0], LT: [0, 0, -.12], RT: [0, 0, .12] }], [1, {}]],
+  dash: [[0, {}], [.25, { S: [.55, 0, 0], LA: [.9, 0, -1], RA: [.9, 0, 1], LT: [-1.1, 0, 0], LS: [.9, 0, 0], RT: [.5, 0, 0], RS: [.6, 0, 0], y: .1 }],
+    [.75, { S: [.5, 0, 0], LA: [1.1, 0, -.9], RA: [1.1, 0, .9], LT: [.4, 0, 0], RT: [-1.0, 0, 0], RS: [1.0, 0, 0], y: .15 }], [1, {}]],
+  lotus: [[0, {}], [.3, { S: [.3, 0, 0], Hd: [.2, 0, 0], LT: [-1.3, 0, 0], RT: [-1.3, 0, 0], LS: [2.0, 0, 0], RS: [2.0, 0, 0], LA: [-1.0, -.8, -.4], RA: [-1.0, .8, .4], LF: [0, -1.9, 0], RF: [0, 1.9, 0], y: -.45 }],
+    [.55, { S: [.1, 0, 0], LT: [-.6, 0, -.2], RT: [-.6, 0, .2], LS: [1.0, 0, 0], RS: [1.0, 0, 0], LA: [-.6, -.3, -.6], RA: [-.6, .3, .6], LF: [0, -.6, 0], RF: [0, .6, 0], y: -.2 }],
+    [.75, { S: [-.15, 0, 0], Hd: [-.2, 0, 0], LA: [0, 0, .4], RA: [0, 0, -.4], LF: [0, 0, 0], RF: [0, 0, 0], LT: [0, 0, -.18], RT: [0, 0, .18] }], [1, {}]],
+  roar: [[0, {}], [.3, { S: [.35, 0, 0], C: [.15, 0, 0], Hd: [.3, 0, 0], LA: [.5, 0, -.9], RA: [.5, 0, .9], LF: [0, -1.2, 0], RF: [0, 1.2, 0], LT: [-.5, 0, -.3], RT: [-.5, 0, .3], LS: [.8, 0, 0], RS: [.8, 0, 0], y: -.12 }],
+    [.5, { S: [-.3, 0, 0], C: [-.2, 0, 0], Hd: [-.5, 0, 0], LA: [.6, 0, -.3], RA: [.6, 0, .3], LF: [0, -.5, 0], RF: [0, .5, 0], LT: [-.35, 0, -.3], RT: [-.35, 0, .3], LS: [.5, 0, 0], RS: [.5, 0, 0], y: -.05 }],
+    [.85, { S: [-.2, 0, 0], Hd: [-.35, 0, 0], LA: [.5, 0, -.4], RA: [.5, 0, .4], LT: [-.3, 0, -.3], RT: [-.3, 0, .3], LS: [.45, 0, 0], RS: [.45, 0, 0] }], [1, {}]],
+  blink: [[0, {}], [.3, { S: [.25, 0, 0], LA: [-1.0, .6, .4], RA: [-1.0, -.6, -.4], LF: [0, -1.8, 0], RF: [0, 1.8, 0], LT: [-.5, 0, 0], RT: [-.5, 0, 0], LS: [.9, 0, 0], RS: [.9, 0, 0], y: -.15 }],
+    [.55, { H: [0, 3.14, 0], S: [.1, 0, 0], LA: [-.2, 0, -.2], RA: [-.2, 0, .2], LT: [-.1, 0, 0], RT: [-.1, 0, 0], y: .2 }], [.8, { H: [0, 6.28, 0] }], [1, { H: [0, 6.28, 0] }]],
+  stance: [[0, {}], [.35, { S: [.05, 0, 0], LT: [-1.0, 0, -.45], RT: [-1.0, 0, .45], LS: [1.3, 0, 0], RS: [1.3, 0, 0], LA: [.5, 0, -1.3], RA: [.5, 0, 1.3], LF: [0, -2.1, 0], RF: [0, 2.1, 0], y: -.3 }],
+    [.7, { S: [.0, 0, 0], C: [-.1, 0, 0], LT: [-1.0, 0, -.45], RT: [-1.0, 0, .45], LS: [1.3, 0, 0], RS: [1.3, 0, 0], LA: [-.3, 0, -1.0], RA: [-.3, 0, 1.0], LF: [0, -.3, 0], RF: [0, .3, 0], y: -.3 }], [1, {}]],
+  palm: [[0, {}], [.35, { S: [-.15, -.3, 0], Hd: [-.3, 0, 0], RA: [-.2, 0, -1.4], RF: [0, .2, 0], LA: [-.5, 0, -.9], LT: [-.2, 0, 0], RT: [-.1, 0, 0], LS: [.3, 0, 0] }],
+    [.6, { S: [.35, .2, 0], RA: [-1.5, .2, .2], RF: [0, 0, 0], LA: [.4, 0, -1.0], LF: [0, -1.4, 0], LT: [-.9, 0, 0], LS: [.9, 0, 0], RT: [.35, 0, 0], RS: [.15, 0, 0], y: -.15 }],
+    [.85, { S: [.25, .1, 0], RA: [-1.4, .2, .3], LA: [.3, 0, -1.0], LF: [0, -1.4, 0], LT: [-.7, 0, 0], LS: [.7, 0, 0], RT: [.3, 0, 0], y: -.1 }], [1, {}]],
+};
+var FORM_BONES = { H: 'hips', S: 'spine', C: 'chest', Hd: 'head', LA: 'leftUpperArm', RA: 'rightUpperArm', LF: 'leftLowerArm', RF: 'rightLowerArm', LT: 'leftUpperLeg', RT: 'rightUpperLeg', LS: 'leftLowerLeg', RS: 'rightLowerLeg' };
+function formAt(form, k) { const K = FORMS[form] || FORMS.kick; k = Math.max(0, Math.min(1, k)); let i = 0; while (i < K.length - 2 && K[i + 1][0] < k) i++;
+  const [k0, A] = K[i], [k1, B] = K[i + 1], u = k1 > k0 ? (k - k0) / (k1 - k0) : 1, s = u * u * (3 - 2 * u), out = {};
+  for (const b in FORMN) { const a = A[b] ?? FORMN[b], c = B[b] ?? FORMN[b]; out[b] = Array.isArray(a) ? [a[0] + (c[0] - a[0]) * s, a[1] + (c[1] - a[1]) * s, a[2] + (c[2] - a[2]) * s] : a + (c - a) * s; } return out; }
+// called at the end of animate(): the form overrides the body; err makes a beginner's copy sloppy (wobbling joints, smaller motion)
+function artPose(rig, st, t) { const A = st.art; if (!A) return; const P = formAt(ARTS[A.id] ? ARTS[A.id].form : A.id, A.k), e = A.err || 0, amp = 1 - e * .35;
+  let i = 0; for (const b in FORM_BONES) { const v = P[b], n = e * .28; i++;
+    const w = (j) => Math.sin(t * (5 + i * .7) + (A.seed || 0) + i * 1.9 + j) * n;
+    rig.set(FORM_BONES[b], v[0] * amp + w(0), v[1] * (b === 'H' ? 1 : amp) + w(1) * .5, v[2] * (b === 'LA' || b === 'RA' ? 1 : amp) + w(2) * .6); }
+  rig.set('leftFoot', -P.LS[0] * .3, 0, 0); rig.set('rightFoot', -P.RS[0] * .3, 0, 0); st.artLift = P.y * amp; st.artFwd = P.f; }
+
+// ---- effects: our own light-and-particle VFX (rings, crescents, petals, pillars), all additive so they glow at night ----
+function fxMat(col, op) { return new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op ?? .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); }
+function fxAdd(obj, life, upd) { scene.add(obj); ART_FX.push({ obj, t: 0, life, upd }); return obj; }
+function fxTick(dt) { for (let i = ART_FX.length - 1; i >= 0; i--) { const f = ART_FX[i]; f.t += dt; const k = f.t / f.life; if (k >= 1) { scene.remove(f.obj); f.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); ART_FX.splice(i, 1); continue; } f.upd && f.upd(f.obj, k, dt); } }
+function fxRing(p, r, col, life = .7, y = .15) { const m = new THREE.Mesh(new THREE.RingGeometry(.85, 1, 48), fxMat(col)); m.rotation.x = -Math.PI / 2; m.position.set(p.x, p.y + y, p.z);
+  return fxAdd(m, life, (o, k) => { o.scale.setScalar(.2 + r * k); o.material.opacity = .9 * (1 - k); }); }
+function fxCrescent(p, yaw0, r, col, spin = 1) { const m = new THREE.Mesh(new THREE.RingGeometry(r * .7, r, 40, 1, 0, Math.PI * 1.1), fxMat(col, .85)); m.rotation.x = -Math.PI / 2; m.position.set(p.x, p.y + .9, p.z);
+  return fxAdd(m, .45, (o, k) => { o.rotation.z = yaw0 + spin * k * 6.28; o.material.opacity = .85 * (1 - k); o.scale.setScalar(.8 + k * .3); }); }
+function fxBurst(p, col, n = 18, sp = 4, life = .8) { const g = new THREE.BufferGeometry(), a = new Float32Array(n * 3), v = []; for (let i = 0; i < n; i++) { a.set([p.x, p.y, p.z], i * 3); v.push(new THREE.Vector3(Math.random() - .5, Math.random() * .8, Math.random() - .5).normalize().multiplyScalar(sp * (.4 + Math.random() * .6))); }
+  g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: col, size: .22, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  return fxAdd(pts, life, (o, k, dt) => { const P = o.geometry.attributes.position; for (let i = 0; i < n; i++) { P.setXYZ(i, P.getX(i) + v[i].x * dt, P.getY(i) + v[i].y * dt, P.getZ(i) + v[i].z * dt); v[i].y -= 3 * dt; } P.needsUpdate = true; o.material.opacity = 1 - k; }); }
+function fxPillar(p, col, r = 1.4, h = 30, life = .9) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * .6, h, 20, 1, true), fxMat(col, .7)); m.position.set(p.x, p.y + h / 2, p.z);
+  return fxAdd(m, life, (o, k) => { o.scale.set(1 - k * .7, 1, 1 - k * .7); o.material.opacity = .8 * (1 - k); }); }
+function fxShell(holder, col, life) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), fxMat(col, .25)); return fxAdd(m, life, (o, k) => { o.position.copy(holder.position); o.position.y += .9; o.scale.set(.75, 1.15, .75); o.material.opacity = .22 + Math.sin(k * 60) * .05; }); }
+function fxLotus(p, col) { for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28, m = new THREE.Mesh(new THREE.ConeGeometry(.35, 1.6, 6), fxMat(i % 2 ? 0xffb040 : col, .85)); m.position.set(p.x, p.y, p.z);
+    fxAdd(m, 1.1, (o, k) => { const r = 1 + k * 5; o.position.set(p.x + Math.cos(a) * r, p.y + .5 + Math.sin(k * 3) * .8, p.z + Math.sin(a) * r); o.rotation.set(Math.sin(a) * 1.2 * k, 0, -Math.cos(a) * 1.2 * k); o.material.opacity = .9 * (1 - k); }); }
+  fxRing(p, 6.5, col, 1); fxBurst(p.clone().setY(p.y + .5), 0xffc060, 40, 6, 1.1); }
+// what the art looks like when it lands (also used by demonstrations, with no damage)
+function artVisual(id, from, yaw0, at) { const a = ARTS[id], fwd = new THREE.Vector3(Math.sin(yaw0), 0, Math.cos(yaw0)), c = a.col;
+  if (id === 'swallow_kick') { const p = from.clone().addScaledVector(fwd, 1.2).setY(from.y + 1.3); fxBurst(p, c, 16, 3); fxRing(p.clone().setY(from.y), 2, c, .4); }
+  if (id === 'crescent_sweep') { fxCrescent(from, yaw0, 3.6, c, 1); fxRing(from, 3.6, c, .5, .9); }
+  if (id === 'comet_thrust') { for (let i = 1; i <= 7; i++) setTimeout(() => fxBurst(from.clone().addScaledVector(fwd, i).setY(from.y + 1.1), c, 6, 1.5, .4), i * 25); }
+  if (id === 'triple_volley') fxBurst(from.clone().addScaledVector(fwd, .8).setY(from.y + 1.4), c, 12, 2);
+  if (id === 'azure_ward') { fxRing(from, 2, c, .8, .1); fxBurst(from.clone().setY(from.y + 1), c, 24, 2.5); }
+  if (id === 'gale_step') { fxBurst(from.clone().setY(from.y + .9), c, 30, 3.5, .6); fxRing(from, 2.5, c, .4); }
+  if (id === 'ember_lotus') fxLotus(from, c);
+  if (id === 'beast_roar') { for (let i = 0; i < 3; i++) setTimeout(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 40, 1, -.6, 1.2), fxMat(c)); m.rotation.set(-Math.PI / 2, 0, yaw0 - Math.PI / 2 + .6 - 1.2 / 2 + Math.PI / 2 - .6); m.position.set(from.x, from.y + 1.4, from.z); m.rotation.z = Math.PI / 2 - yaw0 - .6 + .6;
+      fxAdd(m, .7, (o, k) => { o.scale.setScalar(1 + k * 10); o.material.opacity = .8 * (1 - k); }); }, i * 120); fxBurst(from.clone().setY(from.y + 1.6), c, 20, 3); }
+  if (id === 'moonveil_step') { fxBurst(from.clone().setY(from.y + .9), c, 26, 2, .7); fxRing(from, 1.8, c, .5); }
+  if (id === 'stoneheart') { fxRing(from, 2.2, c, .7, .05); fxBurst(from.clone().setY(from.y + .2), 0x9a7a50, 22, 2.5); }
+  if (id === 'starfall_palm') { const p = at || from.clone().addScaledVector(fwd, 8); p.y = groundY(p.x, p.z); fxPillar(p, c, 1.5, 36, 1); setTimeout(() => { fxRing(p, 3.4, c, .6); fxBurst(p.clone().setY(p.y + .3), 0xffffff, 30, 5); }, 280); }
+}
+
+// ---- using an art in a fight ----
+function foesIn(r, dot, origin = pos, dir) { const f = dir || new THREE.Vector3(Math.sin(player.rotation.y), 0, Math.cos(player.rotation.y)), out = [];
+  for (const e of enemies()) { if (e.dead > 0 || !e.g.visible) continue; const to = e.g.position.clone().sub(origin); to.y = 0; const d = to.length(); if (d < r && (dot <= -1 || d < .6 || to.normalize().dot(f) > dot)) out.push(e); } return out; }
+function shove(e, from, dist) { const to = e.g.position.clone().sub(from).setY(0); if (to.lengthSq() < 1e-4) return; to.normalize(); for (let i = 0; i < 6; i++) { const nx = e.g.position.x + to.x * dist / 6, nz = e.g.position.z + to.z * dist / 6; if (blocked(nx, nz, .4, e.g.position.y)) break; e.g.position.x = nx; e.g.position.z = nz; } }
+function useArt(id, quiet) { if (!L || !artKnown(id)) return false; const a = ARTS[id];
+  if (TRAIN || ARTUSE || riding || FORM || CLIMBING) return false;
+  if ((artCd[id] || 0) > 0) { if (!quiet) toast(`${a.name} is not ready yet (${Math.ceil(artCd[id])} s).`); return false; }
+  if (a.need && (!WEAPONS[L.weapon] || WEAPONS[L.weapon].kind !== a.need)) { if (!quiet) toast(`${a.name} needs a ${a.need} in your hand.`); return false; }
+  if (L.energy < a.cost) { if (!quiet) toast(`Not enough energy for ${a.name} (${a.cost}).`); return false; }
+  if (a.need && !drawn) drawWeapon();
+  L.energy -= a.cost; artCd[id] = a.cd; atkCd = Math.max(atkCd, a.dur * .8); drawT = 8; if (stance !== 'stand' && id !== 'stoneheart') { stance = 'stand'; updateMoveBtns(); }
+  const yaw0 = player.rotation.y; ARTUSE = { id, k: 0, done: false, yaw: yaw0 }; pv.st.art = { id, k: 0, err: 0, seed: 0 };
+  const M = L.mv[id]; M.m = Math.min(100, (M.m || 0) + 4 * learnRate(a.skill)); practice(a.skill, 1.2); if (M.m >= 100 && !M.told) { M.told = 1; toast(`You have mastered ${a.name}. Meditate on it, and insight may change it.`); }
+  if (a.magic) SFX.spell && SFX.spell(); else SFX.swing && SFX.swing();
+  return true; }
+function artImpact(id, yaw0) { const a = ARTS[id], P = artPow(id), fwd = new THREE.Vector3(Math.sin(yaw0), 0, Math.cos(yaw0)), from = pos.clone(); let hit = 0, at = null;
+  if (id === 'swallow_kick') { const [e] = foesIn(3.2, .3); if (e) { hitEnemy(e, P * 1.7); shove(e, pos, 2); hit++; if (L.mv[id].ev) setTimeout(() => e.dead <= 0 && hitEnemy(e, P * .9), 180); } }
+  if (id === 'crescent_sweep') for (const e of foesIn(3.6, -2)) { hitEnemy(e, P * 1.3); hit++; }
+  if (id === 'comet_thrust') { for (let i = 0; i < 8; i++) { const nx = pos.x + fwd.x * .25, nz = pos.z + fwd.z * .25; if (blocked(nx, nz, .22, pos.y)) break; pos.x = nx; pos.z = nz; }
+    for (const e of enemies()) { if (e.dead > 0 || !e.g.visible) continue; const to = e.g.position.clone().sub(from).setY(0), along = to.dot(fwd), side = Math.abs(to.x * fwd.z - to.z * fwd.x); if (along > 0 && along < 7 && side < 1) { hitEnemy(e, P * 1.9); hit++; } } }
+  if (id === 'triple_volley') { const fs = foesIn(Math.min(70, 18 + L.level * 1.2), .6); for (let i = 0; i < (L.mv[id].ev ? 5 : 3); i++) { const s = (i - 1) * .14, d = aimDir().clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), s); castBolt(fs[i] || null, P * .9, d, true); } hit = 1; }
+  if (id === 'azure_ward') { const amt = (30 + L.level * 5) * (L.mv[id].ev ? 1.6 : 1); L.ward = { hp: amt, t: 12 }; if (L.wardFx) L.wardFx.life = 0; L.wardFx = fxShell(player, a.col, 12); toast(`Azure Ward: it will swallow ${Math.round(amt)} damage.`); }
+  if (id === 'gale_step' || id === 'moonveil_step') { const far = id === 'gale_step' ? 7 : 10; artIframe = .45; artVisual(id, pos.clone(), yaw0);
+    for (let i = 0; i < far * 4; i++) { const nx = pos.x + fwd.x * .25, nz = pos.z + fwd.z * .25; if (id === 'gale_step' && blocked(nx, nz, .22, pos.y)) break; if (id === 'moonveil_step' && blocked(nx, nz, .22, pos.y) && i > far * 4 - 4) break; pos.x = nx; pos.z = nz; }
+    while (blocked(pos.x, pos.z, .22, pos.y) && pos.distanceTo(from) > .3) { pos.x -= fwd.x * .25; pos.z -= fwd.z * .25; } pos.y = Math.max(pos.y, floorAt(pos.x, pos.z, .15, pos.y + 1)); mvel.set(fwd.x * 3, 0, fwd.z * 3); }
+  if (id === 'ember_lotus') for (const e of foesIn(6, -2)) { hitEnemy(e, P * 2.2); hit++; }
+  if (id === 'beast_roar') { SFX.roar && SFX.roar(); for (const e of foesIn(10, .5)) { hitEnemy(e, P * 1.2); shove(e, pos, 3); e.cd = Math.max(e.cd || 0, 2.5); e.stun = 2.5; hit++; } for (const n of npcs) if (n.g.position.distanceTo(pos) < 14 && !n.guard) n.fear = 4; }
+  if (id === 'stoneheart') { L.stone = 15 * (L.mv[id].ev ? 1.5 : 1); toast('Stoneheart Body: physical blows do half damage for a while.'); }
+  if (id === 'starfall_palm') { const [e] = foesIn(16, .7); at = e ? e.g.position.clone() : pos.clone().addScaledVector(fwd, 8); setTimeout(() => { if (!L) return; for (const f of enemies()) { if (f.dead > 0 || !f.g.visible) continue; if (Math.hypot(f.g.position.x - at.x, f.g.position.z - at.z) < 3) hitEnemy(f, P * 3); } }, 300); hit = 1; }
+  if (id !== 'gale_step' && id !== 'moonveil_step') artVisual(id, from, yaw0, at); else artVisual(id, pos.clone(), yaw0);
+  if (hit && ['swallow_kick', 'crescent_sweep', 'comet_thrust'].includes(id)) SFX.hit && SFX.hit(); }
+var artIframe = 0;
+function artTick(dt, t) { for (const k in artCd) artCd[k] = Math.max(0, artCd[k] - dt); artIframe = Math.max(0, artIframe - dt); fxTick(dt);
+  if (L.ward) { L.ward.t -= dt; if (L.ward.t <= 0 || L.ward.hp <= 0) { L.ward = null; if (L.wardFx) L.wardFx.life = 0; L.wardFx = null; } }
+  if (L.stone > 0) L.stone = Math.max(0, L.stone - dt);
+  if (ARTUSE && pv) { const a = ARTS[ARTUSE.id]; ARTUSE.k += dt / a.dur; pv.st.art = { id: ARTUSE.id, k: ARTUSE.k, err: 0, seed: 0 };
+    if (!ARTUSE.done && ARTUSE.k >= a.hitK) { ARTUSE.done = true; artImpact(ARTUSE.id, ARTUSE.yaw); }
+    if (ARTUSE.k >= 1) { ARTUSE = null; pv.st.art = null; } }
+  for (const e of MONSTERS) if (e.stun > 0) e.stun -= dt;
+  trainTick(dt, t); ghostTick(dt, t); updateArtBtns(); insightTick(dt); }
+// absorb damage with the ward / harden with stoneheart / slip through blows during a step (called from damage())
+function artShield(n, type) { if (artIframe > 0 && type === 'phys') return 0; if (L.stone > 0 && type === 'phys') n = Math.ceil(n * .5);
+  if (L.ward && type !== 'fall') { const s = Math.min(L.ward.hp, n); L.ward.hp -= s; n -= s; if (L.ward.hp <= 0) toast('Your Azure Ward shatters.'); } return n; }
+// combos: each art answers one unique pattern of the buttons you already have
+function pressed(k) { INBUF.push({ k, t: performance.now() }); if (INBUF.length > 8) INBUF.shift(); }
+function recent(k, ms) { const now = performance.now(); for (let i = INBUF.length - 1; i >= 0; i--) if (INBUF[i].k === k && now - INBUF[i].t < ms) return true; return false; }
+function artCombo(k) { if (!L || !L.mv || FORM) { pressed(k); return false; } const run = (keys.shift || touchRun || pad.run) && mspeed > 3, air = pos.y > floorAt(pos.x, pos.z, .15, pos.y) + .25 && recent('jump', 1400);
+  let want = null;
+  if (k === 'atk') want = air ? 'jump_atk' : recent('roll', 700) || rollT > 0 ? 'roll_atk' : recent('spell', 600) ? 'spell_atk' : stance === 'crouch' ? 'crouch_atk' : stance === 'kneel' ? 'kneel_atk' : run ? 'run_atk' : null;
+  if (k === 'spell') want = air ? 'jump_spell' : stance === 'crouch' ? 'crouch_spell' : stance === 'kneel' ? 'kneel_spell' : run ? 'run_spell' : null;
+  if (k === 'roll') want = recent('roll', 800) || rollT > 0 ? 'roll_roll' : null;
+  pressed(k); if (!want) return false;
+  const id = Object.keys(ARTS).find(i => ARTS[i].combo === want && artKnown(i)); if (!id) return false;
+  if (useArt(id)) { INBUF.length = 0; if (rollT > 0) rollT = 0; return true; } return false; }
+
+// ---- the skill buttons (and keys 1-4): your four chosen arts ----
+function updateArtBtns() { if (!L) return; const sl = L.slots || []; for (let i = 0; i < 4; i++) { const b = document.querySelector(`#artbar [data-k="a${i + 1}"]`); if (!b) continue; const id = sl[i];
+    if (!id || !artKnown(id)) { if (b.style.display !== 'none') b.style.display = 'none'; continue; } if (b.style.display === 'none') b.style.display = '';
+    const cd = artCd[id] || 0, txt = cd > 0 ? `${Math.ceil(cd)}s` : ARTS[id].name.split(' ').map(w => w[0]).join(''); if (b.textContent !== txt) b.textContent = txt; b.classList.toggle('cool', cd > 0); b.style.borderColor = '#' + ARTS[id].col.toString(16).padStart(6, '0'); } }
+function slotPress(i) { const id = (L.slots || [])[i]; if (id) useArt(id); }
+
+// ---- seeing an art before you learn it: the preview card (the demonstrator keeps repeating the form behind it) ----
+function artCard(id, src) { closeArtCard(); const a = ARTS[id], R = artReqs(id), ok = R.every(r => r[1]), q = src.q || 1, sess = artSessions(id, q), prog = Math.round((L.mvp && L.mvp[id]) || 0), known = artKnown(id);
+  (L.seenArt ||= {})[id] = 1;
+  const d = document.createElement('div'); d.id = 'artCard'; ARTCARD = { id, src, d }; if (document.pointerLockElement) document.exitPointerLock();
+  d.style.cssText = 'position:fixed;right:12px;top:50%;transform:translateY(-50%);width:min(310px,38vw);max-height:84vh;overflow:auto;z-index:35;background:rgba(14,18,30,.84);border:1px solid rgba(160,190,255,.35);border-radius:14px;padding:11px;color:#e8eeff;font:13px system-ui;box-shadow:0 8px 30px rgba(0,0,0,.5)';
+  const col = '#' + a.col.toString(16).padStart(6, '0');
+  d.innerHTML = `<div style="font-size:11px;opacity:.7;letter-spacing:.08em;text-transform:uppercase">${esc(src.title)}</div><div style="font-size:20px;font-weight:700;color:${col};margin:2px 0">${esc(a.name)}</div>
+  <div class="small" style="opacity:.85">${ART_GRADE[a.grade]}-grade art · ${a.el} · trains ${SKILLS[a.skill]}</div>
+  <div style="margin:10px 0">${esc(a.desc)}</div>
+  <div class="small"><b>Cost:</b> ${a.cost} energy · <b>Cooldown:</b> ${a.cd} s${a.need ? ` · needs a ${a.need} in hand` : ''}</div>
+  <div class="small" style="margin-top:4px"><b>How to use it:</b> its own skill button, or <b>${ART_COMBO[a.combo]}</b></div>
+  <div class="small" style="margin-top:8px"><b>Requirements:</b> ${R.length ? R.map(r => `<div style="color:${r[1] ? '#9fe08a' : '#ff9a7a'}">${r[1] ? '✓' : '✗'} ${esc(r[0])}</div>`).join('') : '<span style="color:#9fe08a">none, anyone can learn it</span>'}</div>
+  <div class="small" style="margin-top:8px"><b>Learning time here:</b> about ${sess} session${sess > 1 ? 's' : ''} of ${ART_SESSION} s (${src.how})${prog ? `, you are ${prog}% of the way` : ''}. Your ${RACES[L.race].name.toLowerCase()} blood and ${CLASSES[L.cls].name} path learn ${SKILLS[a.skill].toLowerCase()} at ×${learnRate(a.skill).toFixed(2)}.</div>
+  ${src.note ? `<div class="small" style="margin-top:6px;color:#f1c86a">${esc(src.note)}</div>` : ''}
+  <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button id="acNo" style="flex:1">Not now</button><button id="acGo" class="on" style="flex:2"${known || !ok || src.block ? ' disabled' : ''}>${known ? 'Already learned' : src.block ? esc(src.block) : !ok ? 'Requirements not met' : prog ? 'Continue training' : src.verb || 'Begin training'}</button></div>`;
+  document.body.appendChild(d);
+  d.querySelector('#acNo').onclick = () => { closeArtCard(); endDemo(); };
+  d.querySelector('#acGo').onclick = () => { closeArtCard(); startTraining(id, src); }; }
+function closeArtCard() { if (ARTCARD) { ARTCARD.d.remove(); ARTCARD = null; } }
+// a teacher shows the art: they step back, face you and perform it at full speed with its effect, then keep repeating it slowly
+var DEMO = null;
+function demoArt(n, id) { if (!L) return; closeDialog(); const a = ARTS[id];
+  const to = new THREE.Vector3(pos.x - n.g.position.x, 0, pos.z - n.g.position.z); if (to.length() < 3) { to.normalize(); const p = n.g.position.clone().addScaledVector(to, 3.2); if (!blocked(p.x, p.z, .22, pos.y)) { pos.x = p.x; pos.z = p.z; } }
+  player.rotation.y = Math.atan2(n.g.position.x - pos.x, n.g.position.z - pos.z); n.drill = true; DEMO = { n, id, t: 0, src: { title: `${n.name} demonstrates`, how: `with ${n.name}`, q: teacherQ(n), teacher: n } };
+  toast(`${n.name}: "Watch closely. This is ${a.name}."`);
+  const S = DEMO.src; if (!L.masters || !L.masters[n.name]) { S.block = 'Ask to be their student first'; S.note = `Only ${n.name}'s students may train with them. Ask to be their student, then ask for this lesson again.`; } }
+function endDemo() { if (DEMO) { DEMO.n.drill = false; DEMO.n.st.art = null; DEMO = null; } }
+function demoTick(dt, t) { if (!DEMO) return; const D = DEMO, n = D.n, a = ARTS[D.id]; D.t += dt;
+  const first = D.t < a.dur + .6, per = a.dur * 2.2 + 1, k = first ? Math.max(0, (D.t - .6) / a.dur) : ((D.t - a.dur - .6) % per) / (a.dur * 2.2);
+  n.st.art = { id: D.id, k: Math.min(1, k), err: 0, seed: 0 }; const was = D.k || 0; D.k = Math.min(1, k);
+  if (was < a.hitK && D.k >= a.hitK) artVisual(D.id, n.g.position.clone(), n.g.rotation.y, n.g.position.clone().add(new THREE.Vector3(Math.sin(n.g.rotation.y), 0, Math.cos(n.g.rotation.y)).multiplyScalar(5)));
+  if (D.t > a.dur + 1.2 && !ARTCARD && !TRAIN && !D.carded) { D.carded = true; artCard(D.id, D.src); }
+  if (n.g.position.distanceTo(pos) > 12) { closeArtCard(); endDemo(); } }
+
+// ---- training: timed sessions in which you copy the form, a beat late and sloppy at first ----
+function startTraining(id, src) { const a = ARTS[id]; if (L.energy < 15) { toast('You are too tired to train. Rest first (15 energy).'); endDemo(); return; }
+  if (riding) dismount(); if (drawn) sheathe(true); if (stance !== 'stand') { stance = 'stand'; updateMoveBtns(); } setPose('stand');
+  const sess = artSessions(id, src.q || 1); L.mvp ||= {}; TRAIN = { id, src, t: 0, sess, start: L.mvp[id] || 0, lineT: 3, seed: Math.random() * 9 };
+  if (DEMO) { DEMO.n.drill = true; DEMO.keep = true; }
+  let bar = $('trainBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'trainBar'; bar.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:34;width:min(460px,70vw);background:rgba(14,18,30,.82);border:1px solid rgba(160,190,255,.35);border-radius:12px;padding:8px 12px;color:#e8eeff;font:13px system-ui;text-align:center';
+    bar.innerHTML = '<div id="tbT"></div><div style="height:8px;background:rgba(255,255,255,.12);border-radius:4px;margin:6px 0;overflow:hidden"><div id="tbF" style="height:100%;width:0;background:linear-gradient(90deg,#6ab0ff,#b8f0ff)"></div></div><div id="tbS" class="small" style="opacity:.8"></div><button id="tbX" style="margin-top:4px;padding:4px 14px">Stop</button>'; document.body.appendChild(bar);
+    bar.querySelector('#tbX').onclick = () => stopTraining('You stop to rest.'); }
+  bar.style.display = 'block'; toast(`Training ${a.name}: copy the movement. Moving away stops the session.`); }
+function stopTraining(msg) { if (!TRAIN) return; const T = TRAIN; TRAIN = null; const b = $('trainBar'); if (b) b.style.display = 'none'; if (pv) pv.st.art = null;
+  if (T.src.teacher) { T.src.teacher.drill = false; T.src.teacher.st.art = null; } if (DEMO) DEMO = null; if (ARTGHOST) ARTGHOST.on = false;
+  if (msg) toast(msg); save(); }
+var TRAIN_LINES = { hi: ['"No. Watch my hips, not my hands."', '"Too stiff. Breathe out as you move."', '"Your weight is on the wrong foot."', '"Slower. Get the shape first, speed comes later."', '"You are copying my face. Copy my feet."'],
+  mid: ['"Better. Again."', '"Keep the elbow in."', '"Good. Now don\'t think about it."', '"Almost. Finish the movement."'], lo: ['"Yes. That is it."', '"Again, and feel the energy follow."', '"Now you are not copying me any more."'] };
+function trainTick(dt, t) { demoTick(dt, t); if (!TRAIN || !pv || !L) return; const T = TRAIN, a = ARTS[T.id];
+  const mv = Math.hypot(touchMove.x + pad.move.x, touchMove.y + pad.move.y) > .3 || keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown;
+  if (mv) { stopTraining(`You break off the training. ${a.name}: ${Math.round(L.mvp[T.id])}%.`); return; }
+  const n = T.src.teacher; if (n && (n.dead > 0 || n.g.position.distanceTo(pos) > 8)) { stopTraining('Your teacher is gone.'); return; }
+  T.t += dt; const per = a.dur * 2.2 + 1, kk = (T.t % per) / (a.dur * 2.2), gain = 100 / T.sess / ART_SESSION * dt;
+  L.mvp[T.id] = Math.min(100, (L.mvp[T.id] || 0) + gain); L.energy = Math.max(0, L.energy - 15 / ART_SESSION * dt); const prog = L.mvp[T.id], err = Math.max(.04, 1 - prog / 100);
+  // the model (teacher or spirit echo) moves on the beat; you follow late by up to half a second, less as you learn
+  const lag = (.12 + .45 * err) / (a.dur * 2.2); if (n) { n.st.art = { id: T.id, k: Math.min(1, kk), err: 0, seed: 0 }; const want = Math.atan2(pos.x - n.g.position.x, pos.z - n.g.position.z); n.g.rotation.y = want; }
+  if (ARTGHOST && ARTGHOST.on) ARTGHOST.st.art = { id: T.id, k: Math.min(1, kk), err: 0, seed: 0 };
+  pv.st.art = { id: T.id, k: Math.max(0, Math.min(1, kk - lag)), err, seed: T.seed };
+  if (n) player.rotation.y = Math.atan2(n.g.position.x - pos.x, n.g.position.z - pos.z); else if (ARTGHOST && ARTGHOST.on) player.rotation.y = Math.atan2(ARTGHOST.g.position.x - pos.x, ARTGHOST.g.position.z - pos.z);
+  const was = T.prevK || 0; T.prevK = kk; if (was < a.hitK && kk >= a.hitK && prog > 55) artVisual(T.id, pos.clone(), player.rotation.y); // the effect starts to appear in your own copy past halfway
+  T.lineT -= dt; if (T.lineT <= 0) { T.lineT = 5 + Math.random() * 3; const who = n ? n.name : T.src.voice || 'The echo'; toast(`${who}: ${oneOf(TRAIN_LINES[err > .6 ? 'hi' : err > .25 ? 'mid' : 'lo'])}`); }
+  const sessDone = T.t >= ART_SESSION;
+  $('tbT').innerHTML = `<b>${esc(a.name)}</b> · ${esc(T.src.how)}`; $('tbF').style.width = prog.toFixed(1) + '%';
+  $('tbS').textContent = `${Math.round(prog)}% learned · session ${Math.min(T.sess, Math.floor((T.start + (prog - T.start)) / (100 / T.sess)) + 1)} of ${T.sess} · ${Math.max(0, Math.ceil(ART_SESSION - T.t))} s left · energy ${Math.round(L.energy)}`;
+  if (prog >= 100) { learnArt(T.id, T.src); stopTraining(); return; }
+  if (sessDone || L.energy <= 1) { L.hour += 1; if (L.hour >= 24) { L.hour -= 24; L.day++; } gainXp(Math.round(4 + ART_GRADE_T[a.grade] * 4), `training ${a.name}`); if (n) addRel(n.name, 1);
+    stopTraining(L.energy <= 1 ? `You are exhausted. ${a.name}: ${Math.round(prog)}%. Rest and train again.` : `An hour of drilling passes. ${a.name}: ${Math.round(prog)}%. Ask again for the next session.`); } }
+function learnArt(id, src) { const a = ARTS[id]; L.mv ||= {}; L.mv[id] = { m: 0, ev: 0, from: src ? src.how : '' }; L.mvp && delete L.mvp[id]; L.slots ||= [];
+  if (L.slots.filter(Boolean).length < 4) { let i = 0; while (L.slots[i]) i++; L.slots[i] = id; }
+  banner && banner(`New art: ${a.name}`); SFX.level && SFX.level(); gainXp(30 + a.grade * 40, `learning ${a.name}`);
+  toast(`You learned ${a.name}! Use its skill button${L.slots.includes(id) ? ` (key ${L.slots.indexOf(id) + 1})` : ''} or: ${ART_COMBO[a.combo]}.`); save(); }
+
+// ---- the spirit echo: a translucent figure that performs the art for scrolls, tablets and bloodline visions ----
+function ghostAt(p, yaw0, col) { if (!ARTGHOST) { const { holder, rig } = makeNPC(BASE[L.look || 0] || BASE[0], [], 1.72); const mat = new THREE.MeshBasicMaterial({ color: 0x6aa8ff, transparent: true, opacity: .5, depthWrite: false });
+    holder.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.renderOrder = 5; } }); ARTGHOST = { g: holder, rig, st: { walk: 0, phase: 0 }, mat, on: false }; }
+  ARTGHOST.mat.color.setHex(col || 0x6aa8ff); ARTGHOST.g.position.copy(p); ARTGHOST.g.rotation.y = yaw0; ARTGHOST.on = true; ARTGHOST.g.visible = true; ARTGHOST.t = 0; return ARTGHOST; }
+function ghostTick(dt, t) { if (!ARTGHOST) return; const G = ARTGHOST; G.g.visible = G.on; if (!G.on) return; G.t += dt;
+  if (!TRAIN && G.id) { const a = ARTS[G.id], per = a.dur * 2.2 + 1, k = (G.t % per) / (a.dur * 2.2); G.st.art = { id: G.id, k: Math.min(1, k), err: 0, seed: 0 }; const was = G.k || 0; G.k = k; if (was < a.hitK && k >= a.hitK && k < 1) artVisual(G.id, G.g.position.clone(), G.g.rotation.y); }
+  animate(G.rig, G.st, t); G.g.position.y = (G.base ?? G.g.position.y) + (G.st.artLift || 0); G.mat.opacity = .45 + Math.sin(t * 3) * .1;
+  if (!TRAIN && !ARTCARD && G.t > 2) G.on = false; if (G.g.position.distanceTo(pos) > 14 && !TRAIN) { G.on = false; closeArtCard(); } }
+// study a scroll, a tablet, or a vision: the echo appears in front of you and performs it, then the card shows what it is
+function studyArt(id, src) { if (!L) return; closeDialog(); if (panel) closePanel(); const yaw0 = player.rotation.y, f = new THREE.Vector3(Math.sin(yaw0), 0, Math.cos(yaw0));
+  const p = (src.at ? src.at.clone() : pos.clone().addScaledVector(f, 3)); p.y = floorAt(p.x, p.z, .15, pos.y + .5); const G = ghostAt(p, Math.atan2(pos.x - p.x, pos.z - p.z), src.col); G.id = id; G.base = p.y; G.t = 0;
+  if (src.at) player.rotation.y = Math.atan2(p.x - pos.x, p.z - pos.z); toast(src.intro); setTimeout(() => { if (ARTGHOST && ARTGHOST.on && !TRAIN) artCard(id, src); }, (ARTS[id].dur + 1.3) * 1000); }
+
+// ---- sources: scrolls you own, tablets in the Warren, the ruined Hollow Bell Sect and the Starveil secret realm ----
+function scrollSrc(id) { return { title: 'You unroll the scroll', how: 'studying the scroll', q: .85, intro: 'The brush strokes seem to move. A faint figure rises from the scroll and performs the art.', voice: 'The scroll', verb: 'Study it' }; }
+function tabletSrc(id, at, where) { return { title: `Stone tablet · ${where}`, how: `deciphering the tablet in ${where}`, q: .7, at, intro: 'You trace the worn carving. The echo of whoever carved it rises from the stone and moves through the art.', voice: 'The echo', verb: 'Decipher and copy it' }; }
+function artRows() { const rows = []; L.mv ||= {}; L.slots ||= []; L.scrolls ||= [];
+  for (const id of Object.keys(L.mv)) { const a = ARTS[id], M = L.mv[id], si = L.slots.indexOf(id);
+    rows.push({ label: `${M.ev ? a.evo : a.name}${si >= 0 ? ` · button ${si + 1}` : ''}`, col: '#' + a.col.toString(16).padStart(6, '0'), sub: `${ART_GRADE[a.grade]} · ${a.el} · ${ART_COMBO[a.combo]} · ${a.cost} energy · mastery ${Math.round(M.m || 0)}%${M.ev ? ' · evolved' : ''}`, btn: si >= 0 ? 'Unslot' : 'Put on a button', act: () => { if (si >= 0) L.slots[si] = null; else { let i = L.slots.findIndex(x => !x); if (i < 0 || i > 3) i = L.slots.length < 4 ? L.slots.length : 3; L.slots[i] = id; } } }); }
+  for (const id of L.scrolls) if (!artKnown(id)) rows.push({ label: `Scroll: ${ARTS[id].name}`, sub: `${Math.round((L.mvp && L.mvp[id]) || 0)}% learned · ${ART_GRADE[ARTS[id].grade]}-grade`, btn: 'Study', act: () => studyArt(id, scrollSrc(id)) });
+  for (const id of Object.keys(L.mvp || {})) if (!artKnown(id) && !L.scrolls.includes(id)) rows.push({ label: `Half-learned: ${ARTS[id].name}`, sub: `${Math.round(L.mvp[id])}% · go back to where you found it to continue` });
+  if (!rows.length) rows.push({ label: 'No arts yet', sub: 'Ask a teacher to show you a technique, buy a scroll, or find stone tablets in dungeons and ruins.' }); return rows; }
+function openArts() { openPanel('Your arts', () => ({ head: '<div class="small">Arts are techniques with their own button and combo. Up to four sit on your skill buttons (keys 1-4). Mastery grows each time you use one; a mastered art can evolve through insight while you meditate.</div>', rows: artRows() })); }
+// insight: meditating with a mastered art may evolve it (comprehension)
+function insightTick(dt) { if (!meditating || !L.mv) return; for (const id in L.mv) { const M = L.mv[id]; if (M.m >= 100 && !M.ev && Math.random() < dt / 40) { M.ev = 1; banner && banner('Insight'); toast(`Insight! Sitting with ${ARTS[id].name} in your mind, you see what it could be. It evolves into ${ARTS[id].evo} (+40% power).`); save(); return; } }
+  // bloodline awakening: a vision comes to dragon and tiger blood from level 10
+  if (!artKnown('beast_roar') && L.race === 2 && ['dragon', 'tiger'].includes(L.beast) && L.level >= 10 && !TRAIN && !ARTCARD && (!ARTGHOST || !ARTGHOST.on) && Math.random() < dt / 25) {
+    setPose('stand'); studyArt('beast_roar', { title: 'A vision in your blood', how: 'meditating on the vision', q: 1.1, col: 0xffd27a, intro: `Your ${BLOODLINES[L.beast].title.toLowerCase()} blood burns. A golden shade of an ancestor stands before you and roars.`, voice: 'The ancestor', verb: 'Follow the vision' }); } }
+
+// tablets and places
+var TABLETS = [], RUINS = null, REALM = { x: 700, z: 0, r: 30 };
+function tabletMesh(x, y, z, yaw0, glow) { const g = new THREE.Group(), st = std({ color: 0x7a7a70, roughness: 1, flatShading: true }); const slab = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.9, .28), st); slab.position.y = .95; slab.castShadow = true; g.add(slab);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.6, .3, .6), st); base.position.y = .15; g.add(base);
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 192; const c = cv.getContext('2d'); c.strokeStyle = '#' + glow.toString(16).padStart(6, '0'); c.lineWidth = 3; c.globalAlpha = .9;
+  for (let i = 0; i < 7; i++) { c.beginPath(); for (let j = 0; j < 5; j++) { const px = 18 + j * 22 + Math.sin(i * 3 + j) * 6, py = 18 + i * 24 + Math.cos(i + j * 2) * 5; j ? c.lineTo(px, py) : c.moveTo(px, py); } c.stroke(); }
+  c.beginPath(); c.arc(64, 100, 28, 0, 6.28); c.stroke(); const tex = new THREE.CanvasTexture(cv);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.65), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); face.position.set(0, .97, .145); g.add(face);
+  g.position.set(x, y, z); g.rotation.y = yaw0; scene.add(g); return { g, face }; }
+function addTablet(id, x, z, yaw0, where, y = null) { const T = tabletMesh(x, y ?? groundY(x, z), z, yaw0, ARTS[id].col); T.id = id; T.where = where; T.at = new THREE.Vector3(x + Math.sin(yaw0) * 2.2, 0, z + Math.cos(yaw0) * 2.2); TABLETS.push(T);
+  addCol(x, z, 1.5, .5, (y ?? groundY(x, z)) + 2, yaw0);
+  hint(new THREE.Vector3(x + Math.sin(yaw0) * 1, 0, z + Math.cos(yaw0) * 1), 2.4, () => artKnown(id) ? `E: Stone tablet (${ARTS[id].name}, learned)` : `E: Study the stone tablet`, () => {
+    if (artKnown(id)) { toast(`The carving of ${ARTS[id].name}. You know it by heart now.`); return; }
+    const src = tabletSrc(id, null, where); src.at = new THREE.Vector3(x + Math.sin(yaw0) * .9, 0, z + Math.cos(yaw0) * .9); src.at.add(new THREE.Vector3(Math.cos(yaw0), 0, -Math.sin(yaw0)).multiplyScalar(1.4));
+    if (!artReady(id)) src.note = 'You can see the art, but your body is not ready for it yet. Come back when you meet the requirements.';
+    studyArt(id, src); }); return T; }
+function buildArtPlaces() {
+  // 1) the Warren: a scout's tablet on the wall of the second chamber (no requirements: the danger of the place is the gate)
+  addTablet('gale_step', 392.2, -22, Math.PI / 2, 'Hollowroot Warren', 0);
+  // 2) the ruins of the Hollow Bell Sect: pick an empty spot of the wilds, away from towns, camps, roads and water
+  const free = (x, z) => groundY(x, z) > .2 && !VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 40) && !MON_CAMPS.some(C => Math.hypot(x - C.x, z - C.z) < 40) && !MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 25) && !inLand('demon', x, z) && !inLand('beast', x, z)
+    && !WORLD_ROADS.some(R => R.some((p, i) => i && segDist(x, z, [R[i - 1][0], R[i - 1][1], p[0], p[1]]) < 16)) && Math.abs(groundY(x + 6, z) - groundY(x - 6, z)) < 2 && Math.abs(groundY(x, z + 6) - groundY(x, z - 6)) < 2;
+  let at = null; for (const [x, z] of [[-95, -320], [95, -260], [-75, -95], [150, -150], [-250, -260], [80, 40], [-60, 80], [180, -40], [-170, -420], [110, -470]]) if (free(x, z)) { at = [x, z]; break; }
+  if (!at) at = [-95, -320]; const [rx, rz] = at, y0 = groundY(rx, rz); RUINS = { x: rx, z: rz };
+  const stone = std({ color: 0x5e5a52, roughness: 1, flatShading: true }), moss = std({ color: 0x4a6a34, roughness: 1 }), red = std({ color: 0x6a2a22, roughness: .9 }), bronze = std({ color: 0x6a5a30, roughness: .5, metalness: .6 });
+  // a cracked stone platform with steps, broken pillars, a fallen roof beam, a toppled bronze bell and a moss-eaten wall
+  { const p = mesh(new THREE.BoxGeometry(22, .6, 18), stone, rx, y0 + .1, rz, scene); p.receiveShadow = true; colliders.push({ x0: rx - 11, x1: rx + 11, z0: rz - 9, z1: rz + 9, y1: y0 + .4, plat: true, step: true }); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28, x = rx + Math.cos(a) * 8.5, z = rz + Math.sin(a) * 6.8, h = [4.5, 1.2, 3.1, .8, 4.2, 2.0, .6, 3.6][i];
+    const c = mesh(new THREE.CylinderGeometry(.42, .5, h, 10), stone, x, y0 + .4 + h / 2, z, scene); c.rotation.z = (i % 3 === 1) ? .08 : 0; addCol(x, z, 1, 1, y0 + h + .4); if (h > 3) mesh(new THREE.BoxGeometry(1.2, .3, 1.2), stone, x, y0 + .45 + h, z, scene); }
+  { const beam = mesh(new THREE.BoxGeometry(9, .5, .6), red, rx + 2, y0 + 1.1, rz - 3, scene); beam.rotation.set(.1, .4, .22); }
+  for (let i = 0; i < 5; i++) { const w = mesh(new THREE.BoxGeometry(2.4, 2.6 - i * .4, .6), stone, rx - 10 + i * 2.5, y0 + 1.3 - i * .2, rz + 8.6, scene); w.rotation.z = (i - 2) * .03; }
+  colliders.push({ x0: rx - 11.5, x1: rx + 1, z0: rz + 8.2, z1: rz + 9.2, y1: y0 + 2.6 });
+  { const bell = new THREE.Group(); const b1 = new THREE.Mesh(new THREE.CylinderGeometry(.9, 1.4, 2.4, 16, 1, true), bronze); b1.material.side = THREE.DoubleSide; bell.add(b1); const cap = new THREE.Mesh(new THREE.SphereGeometry(.9, 16, 8, 0, 6.28, 0, 1.57), bronze); cap.position.y = 1.2; bell.add(cap);
+    bell.position.set(rx + 6, y0 + 1.3, rz + 4); bell.rotation.set(0, .5, 1.35); scene.add(bell); addCol(rx + 6, rz + 4, 2.6, 2.4, y0 + 2); }
+  for (let i = 0; i < 30; i++) { const x = rx + (Math.random() - .5) * 24, z = rz + (Math.random() - .5) * 20; const r = mesh(new THREE.DodecahedronGeometry(.2 + Math.random() * .4), Math.random() < .4 ? moss : stone, x, y0 + .5, z, scene); r.rotation.set(Math.random() * 3, Math.random() * 3, 0); }
+  addTablet('ember_lotus', rx - 4, rz + 6.5, Math.PI, 'the Hollow Bell ruins', y0 + .4);
+  SKY_MARKS.push({ x: rx, z: rz, beam: skyBeam(rx, rz, .9, 90, 0xd8a060, .14), sp: skyLabel('Hollow Bell ruins', '#e8c890'), y: 30, near: 30, far: 260 });
+  zones.unshift({ name: 'Ruins of the Hollow Bell Sect', test: p => Math.abs(p.x) < 350 && Math.hypot(p.x - rx, p.z - rz) < 16 });
+  // 3) the Starveil Gate: a restricted portal in the ruins (level 8+) to a small secret realm floating in the void
+  const gx = rx + 4, gz = rz - 6; portalArch(gx, y0 + .4, gz, 0, 0xb8a0ff);
+  hint(new THREE.Vector3(gx, 0, gz + .6), 2.6, () => 'E: Step through the Starveil Gate', () => { if (L.level < 8) { toast('The gate\'s light pushes you back. A voice in the stone: "Return when you have reached level 8."'); return; } enterRealm(); });
+  buildRealm(); }
+function portalArch(x, y, z, yaw0, col) { const g = new THREE.Group(), st = std({ color: 0x5a5868, roughness: .8, flatShading: true });
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.6, 4, .6), st); p.position.set(s * 1.6, 2, 0); g.add(p); } const top = new THREE.Mesh(new THREE.BoxGeometry(4.4, .6, .8), st); top.position.y = 4.2; g.add(top);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), gr = c.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.35, '#' + col.toString(16).padStart(6, '0')); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(Math.random() * 128, Math.random() * 128, 1.5, 1.5); }
+  const tex = new THREE.CanvasTexture(cv), disc = new THREE.Mesh(new THREE.CircleGeometry(1.45, 40), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); disc.position.y = 2; disc.scale.y = 1.25; g.add(disc);
+  const light = new THREE.PointLight(col, 2, 9, 2); light.position.y = 2; g.add(light);
+  g.position.set(x, y, z); g.rotation.y = yaw0; scene.add(g); PORTALS.push(disc); addCol(x - 1.6, z, .7, .7, y + 4.5); addCol(x + 1.6, z, .7, .7, y + 4.5); return g; }
+var PORTALS = [];
+// the Starveil Realm: a floating island under a violet sky, with a Warden that tests you and a tablet left by a dead master
+var WARDEN = null, REALM_ITEMS = null;
+function inRealm(x, z) { return Math.hypot(x - REALM.x, z - REALM.z) < REALM.r - .6; }
+function buildRealm() { const { x, z, r } = REALM, rock = std({ color: 0x4a4458, roughness: 1, flatShading: true }), grass = std({ color: 0x6a8a9a, roughness: 1, emissive: 0x2a3050 });
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(r, r * .92, 1, 40), grass); top.position.set(x, -.5, z); top.receiveShadow = true; scene.add(top);
+  const under = new THREE.Mesh(new THREE.ConeGeometry(r * .92, r * 1.4, 16, 3), rock); under.rotation.x = Math.PI; under.position.set(x, -1 - r * .7, z); scene.add(under);
+  for (let i = 0; i < 24; i++) { const a = Math.random() * 6.28, d = r * (.35 + Math.random() * .55), cx = x + Math.cos(a) * d, cz = z + Math.sin(a) * d, h = .6 + Math.random() * 2.4; const c = mesh(new THREE.OctahedronGeometry(.3 + Math.random() * .4), new THREE.MeshBasicMaterial({ color: 0xc8b8ff }), cx, h, cz, scene, false); c.scale.y = 2.2; }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + .3, cx = x + Math.cos(a) * r * .8, cz = z + Math.sin(a) * r * .8, h = 3 + Math.random() * 4; mesh(new THREE.CylinderGeometry(.5, .6, h, 8), rock, cx, h / 2, cz, scene); addCol(cx, cz, 1.2, 1.2, h); }
+  const sg = new THREE.BufferGeometry(), sa = new Float32Array(600 * 3); for (let i = 0; i < 600; i++) { const a = Math.random() * 6.28, b = Math.random() * 3.14, R = 160; sa.set([x + Math.cos(a) * Math.sin(b) * R, Math.cos(b) * R * .8, z + Math.sin(a) * Math.sin(b) * R], i * 3); }
+  sg.setAttribute('position', new THREE.BufferAttribute(sa, 3)); scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.2, sizeAttenuation: false })));
+  for (const [dx, dz] of [[0, 0], [-14, -10], [14, -10], [0, 14]]) { const rl = new THREE.PointLight(0xc8b0ff, 4, 45, 1); rl.position.set(x + dx, 9, z + dz); scene.add(rl); }
+  addTablet('starfall_palm', x, z - 18, 0, 'the Starveil Realm', 0);
+  zones.unshift({ name: 'The Starveil Realm', test: p => p.x > 600 });
+  portalArch(x, 0, z + 22, Math.PI, 0x9fd8ff); hint(new THREE.Vector3(x, 0, z + 21.2), 2.6, () => 'E: Return through the gate', leaveRealm);
+  // the inheritance chest: once per life
+  { const ch = mesh(new THREE.BoxGeometry(1.2, .8, .8), std({ color: 0x5a3a2a }), x + 6, .4, z - 18, scene); addCol(x + 6, z - 18, 1.4, 1, .9);
+    hint(new THREE.Vector3(x + 6, 0, z - 17), 1.8, () => L.realmChest ? '' : (WARDEN && WARDEN.dead <= 0 ? 'The Warden guards the chest' : 'E: Open the inheritance chest'), () => { if (WARDEN && WARDEN.dead <= 0) { toast('The Starveil Warden turns its stone face toward you. Defeat it first.'); return; } if (L.realmChest) return; L.realmChest = 1; L.coins += 180; give('starsilver', 2, true); gainXp(150, 'the Starveil inheritance'); toast('A dead master\'s inheritance: 180 coins and two bars of starsilver. A note: "The palm on the tablet was my life\'s work. Take it further than I did."'); save(); }); }
+  // the Warden: a stone guardian that must be beaten before the tablet will answer
+  const M = makeMonster('troll', 2); M.g.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.lerp(new THREE.Color(0x8a90a8), .7); } }); M.g.position.set(x, 0, z - 8); scene.add(M.g); M.g.visible = false;
+  WARDEN = { kind: 'guardian', mk: 'troll', tier: 2, M, g: M.g, name: 'Starveil Warden', lv: 14, hp: 900, max: 900, dead: 0, cd: 0, home: new THREE.Vector3(x, 0, z - 8), last: M.g.position.clone() }; }
+function enterRealm() { if (riding) dismount(); fadeTo(() => { pos.set(REALM.x, 0, REALM.z + 18); vel.set(0, 0, 0); yaw = Math.PI; player.rotation.y = Math.PI; if (WARDEN && WARDEN.dead > 0 && WARDEN.dead < 1e8 && L.wardenDay !== L.day) { WARDEN.dead = 0; WARDEN.hp = WARDEN.max; }
+  toast(L.wardenBeat ? 'The Starveil Realm. The Warden stands silent; it remembers you.' : 'The Starveil Realm: a shard of a dead master\'s world, floating in the void. A stone Warden guards what he left behind.'); }); }
+function leaveRealm() { fadeTo(() => { const p = new THREE.Vector3(RUINS.x + 4, 0, RUINS.z - 3.6); pos.set(p.x, groundY(p.x, p.z) + .4, p.z); vel.set(0, 0, 0); yaw = 0; }); }
+function wardenTick(dt, t) { for (const d of PORTALS) d.rotation.z += dt * .8; const W = WARDEN; if (!W) return; const here = pos.x > 600; W.g.visible = here && W.dead <= 0; if (!here || W.dead > 0) return;
+  const g = W.g, d = Math.hypot(g.position.x - pos.x, g.position.z - pos.z); W.cd -= dt; if (W.stun > 0) { W.stun -= dt; W.M.update(dt, 0, t); return; }
+  let goal = null; if ((d < 14 || W.angry > 0) && L.hp > 0) goal = pos; else if (g.position.distanceTo(W.home) > 1) goal = W.home; W.angry = Math.max(0, (W.angry || 0) - dt);
+  if (goal) { const to = new THREE.Vector3(goal.x - g.position.x, 0, goal.z - g.position.z), l = to.length(); if (l > (goal === pos ? W.M.reach : .3)) { to.normalize(); const nx = g.position.x + to.x * 2.4 * dt, nz = g.position.z + to.z * 2.4 * dt; if (inRealm(nx, nz)) { g.position.x = nx; g.position.z = nz; } } g.rotation.y = Math.atan2(to.x, to.z); }
+  if (goal === pos && d < W.M.reach + .4 && W.cd <= 0) { W.cd = 2.2; W.M.swing(); setTimeout(() => { if (!L || W.dead > 0) return; if (Math.hypot(W.g.position.x - pos.x, W.g.position.z - pos.z) < W.M.reach + .9) damage(Math.round(14 + W.lv * 2.2), 'the Starveil Warden'); }, 450); }
+  const v = Math.hypot(g.position.x - W.last.x, g.position.z - W.last.z) / Math.max(dt, 1e-3); W.last.copy(g.position); g.position.y = 0; W.M.update(dt, v, t); }
+function hitWarden(e, dmg) { e.hp -= dmg; e.angry = 12; e.M.hurt = .25; target = { e, t: 5 }; if (e.hp > 0) return; e.dead = 1e9; e.g.visible = false; L.wardenBeat = 1; L.wardenDay = L.day;
+  gainXp(400, 'defeating the Starveil Warden'); banner && banner('The Warden yields'); toast('The Warden kneels and crumbles into starlit sand. The tablet behind it begins to glow. The chest is unguarded.'); trialDone && trialDone(e); save(); }
+
 function update(dt, t) {
   const sdt = dt * timeSpeed; pollPad(dt);
   advanceAge(sdt); L.hour += sdt * 24 / SEC_PER_DAY; if (L.hour >= 24) { L.hour -= 24; L.day++; }
-  climateTick(dt, sdt); caravanTick(dt, t);
+  climateTick(dt, sdt); caravanTick(dt, t); artTick(dt, t); wardenTick(dt, t);
   L.energy = Math.max(0, L.energy - sdt * .05);
   if (L.age >= lifespan(L)) { die('old age'); return; }
   const R = RACES[L.race], H = heightOf(L), ri = realmIdx(L.level);
@@ -3594,6 +3977,7 @@ function update(dt, t) {
     if (st.pose === 'roll') { const a = st.rollK * Math.PI * 2, c = H * .32; pv.holder.rotation.x = a; pv.holder.position.set(0, c - c * Math.cos(a) - H * .18 * Math.sin(st.rollK * Math.PI), -c * Math.sin(a)); } // tumble around the tucked hips, not the feet
     if (st.pose === 'climb') { pv.holder.position.z = -.05; pv.holder.rotation.x = -.08; }
     if (riding) pv.holder.position.y = horseSeat() - H * .44;
+    if (st.art) pv.holder.position.y += st.artLift || 0;
     // blinking and expressions
     pv.blinkT -= dt; const em = pv.vrm.expressionManager;
     if (em) { let b = 0; if (pv.blinkT < .15) b = 1 - Math.abs(pv.blinkT / .075 - 1); if (pv.blinkT < 0) pv.blinkT = 2 + Math.random() * 3; em.setValue('blink', pose === 'lie' && sleeping ? 1 : Math.max(0, b));
@@ -3738,7 +4122,7 @@ async function start() {
   const track = k => e => { prog[k] = { l: e.loaded, t: e.total }; upd(); };
   try {
     await Promise.all([loadBase(0, track(0)), loadBase(1, track(1))]);
-    spawnNPCs(); spawnGoblins(); spawnHunters(); spawnCaravans(); await spawnFoxes(); await loadHorse();
+    spawnNPCs(); spawnGoblins(); spawnHunters(); spawnCaravans(); buildArtPlaces(); await spawnFoxes(); await loadHorse();
   } catch (err) { $('loadMsg').textContent = 'Could not load the characters: ' + err.message; console.error(err); return; }
   $('loadMsg').textContent = 'Looking for your saved life…';
   const local = store.get(), remote = await cloud.get();
@@ -3814,7 +4198,7 @@ function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name ===
   if (!best) { bd = 1e9; for (const H of GHOMES) { if (H.V !== V) continue; const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
-window.__game = { reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
