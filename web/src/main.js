@@ -1142,9 +1142,9 @@ const DIALOGUE = {
   'Wen': () => [{ line: L.outfit === 'festival' ? 'Oh, my silks look lovely on you!' : 'Threadwell clothes, stitched by hand. Anything you buy, I send to your closet at home.', opts: [['Show me the clothes', -1, tailorShop], ['Not today.']] }],
   'Hessa': () => [{ line: L.guild ? `Welcome back, ${RANKS[L.guild.rank].name}-rank ${L.name}. The board has fresh notices every morning.` : 'The Lantern Road Guild takes anyone willing to work, even little ones for errands. Register here for a guild card. Then bring me notices from the board, or pick a job I offer you.', opts: [['Reception desk', -1, reception], ['How do ranks work?', 1], ['Goodbye.']] },
     { line: 'Copper, Iron, Silver, Gold, Jade. Finish jobs and grow stronger, and I stamp a better badge. Higher ranks get the goblin bounties and the Warren clearing.', opts: [['Understood.']] }],
-  'Kaelen': () => L.sect ? [{ line: 'Disciple. The Mission Pavilion has work, and the sect rewards effort with merit.', opts: [['Show me sect missions', -1, () => openBoard('sect')], ['Merit exchange', -1, meritShop], ['Farewell.']] }]
-    : L.level >= 10 ? [{ line: 'Your spirit veins have opened. The Azure Pine Sect on Skyreach Peak would take you as an outer disciple. Will you join?', opts: [['I will join the sect.', -1, () => { L.sect = true; banner('Azure Pine Sect'); toast('You are now an outer disciple of the Azure Pine Sect. Sect missions pay merit.'); }], ['Not yet.']] }]
-    : [{ line: `I look for children whose spirit veins have awakened. You are level ${L.level}. Reach level 10, the Awakened Vein realm, and I will test you.`, opts: [['What does the sect offer?', 1], ['I will train.']] }, { line: 'Teaching, manuals, robes, and the road up Skyreach Peak. Disciples earn merit from sect missions, not coins.', opts: [['I understand.']] }],
+  'Kaelen': () => L.sect || L.menial ? [{ line: `${SECT_RANKS[srank()].name} ${L.name}. The Mission Pavilion has work, and the sect rewards effort with merit. You have earned ${L.meritTotal || 0} merit for the sect.`, opts: [['Show me sect missions', -1, () => openBoard('sect')], ['Merit exchange', -1, meritShop], ...sectTalk(), ['Farewell.']] }]
+    : L.level >= 10 ? [{ line: 'Your spirit veins have opened. The Azure Pine Sect on Skyreach Peak would take you as an outer disciple. Will you join?', opts: [['I will join the sect.', -1, () => { L.sect = true; L.srank = 1; giveRobe('sect'); banner('Azure Pine Sect'); toast('You are now an outer disciple of the Azure Pine Sect. Sect missions pay merit.'); }], ['Not yet.']] }]
+    : [{ line: `I look for children whose spirit veins have awakened. You are level ${L.level}. Reach level 10, the Awakened Vein realm, and I will test you.`, opts: [...(L.level >= 5 && L.age >= 10 ? [['Let me serve as a menial disciple until then.', -1, () => { L.menial = true; L.srank = 0; giveRobe('sect_menial'); banner('Menial disciple'); toast('Kaelen hands you a grey tunic. "Chores first. Merit earned now counts toward your rise."'); }]] : []), ['What does the sect offer?', 1], ['I will train.']] }, { line: 'Teaching, manuals, robes, and the road up Skyreach Peak. Disciples earn merit from sect missions, not coins.', opts: [['I understand.']] }],
   'Tomo': () => [{ line: L.age < 12 ? 'Race you to the training yard! Last one there is a slime!' : "We're not kids anymore, huh? I'm going to join the Skyreach Sect one day.", opts: [["You're on!", -1, () => gainXp(5, 'playing with Tomo')], ['Maybe later.']] }],
 };
 function spawnNPCs() {
@@ -1266,7 +1266,7 @@ function completeQuest(a) {
   const q = questDef(a.id);
   if (q.type === 'gather') take(q.target, q.need);
   L.quests = L.quests.filter(x => x !== a); (L.doneDay ||= {})[q.id] = L.day;
-  if (q.coins) L.coins += q.coins; if (q.merit) L.merit += q.merit; deed(4 + (q.rank || 0) * 2, `finished the job "${q.title}"`);
+  if (q.coins) L.coins += q.coins; if (q.merit) { L.merit += q.merit; L.meritTotal = (L.meritTotal || 0) + q.merit; } deed(4 + (q.rank || 0) * 2, `finished the job "${q.title}"`);
   gainXp(Math.round(q.xp * (q.board === 'sect' && L.outfit === 'sect' ? 1.1 : 1)), q.title);
   toast(`Reward collected: ${reward(q)}.`);
   if (q.board === 'guild') { L.guild.jobs++; const nx = RANKS[L.guild.rank + 1];
@@ -1410,7 +1410,7 @@ function skillRow() { const s = Object.keys(SKILLS).filter(k => skill(k) > 0).ma
 function relRow() { const known = Object.keys(L.rel).sort((a, b) => rel(b) - rel(a)).slice(0, 8); return { label: 'People you know', sub: known.length ? known.map(n => `${esc(n)}: ${relName(n)}`).join(' · ') : 'Talk to people to get to know them.' }; }
 function openBag() {
   openPanel('Your bag', () => {
-    const rows = [{ label: 'Arts (techniques with their own buttons)', sub: `${Object.keys(L.mv || {}).length} learned${(L.scrolls || []).length ? ` · ${L.scrolls.length} scroll${L.scrolls.length > 1 ? 's' : ''}` : ''}`, btn: 'Open', act: openArts }, ...weaponRows(), ...techRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
+    const rows = [...stoneRows(), { label: 'Clothes and robes', sub: `Wearing: ${(OUTFITS[L.outfit] || OUTFITS.village).name}${srank() >= 0 ? ` · sect rank: ${SECT_RANKS[srank()].name}` : ''}`, btn: 'Change', act: changeClothes }, { label: 'Arts (techniques with their own buttons)', sub: `${Object.keys(L.mv || {}).length} learned${(L.scrolls || []).length ? ` · ${L.scrolls.length} scroll${L.scrolls.length > 1 ? 's' : ''}` : ''}`, btn: 'Open', act: openArts }, ...weaponRows(), ...techRows(), skillRow(), relRow(), ...Object.keys(L.inv).filter(k => ITEMS[k]).sort().map(k => { const it = ITEMS[k], n = count(k);
       const r = { label: `${it.name} ×${n}`, col: TIERCOL[it.tier], sub: it.tier ? `${MAT_GRADE[k] !== undefined ? GRADES[MAT_GRADE[k]] + '-grade material · ' : ''}${it.tier}${it.note ? ' · ' + it.note : ''}${it.price ? ` · sells for ${it.price} coins` : ''}` : 'Job item' };
       if (it.use) { r.btn = it.use; r.act = () => usePill(k); } return r; })];
     const tools = [L.tools.pickaxe && 'pickaxe', L.tools.sickle && 'sickle'].filter(Boolean).join(', ') || 'none';
@@ -1702,7 +1702,7 @@ function killGoblin(e) {
   if (e.boss) { L.dun.boss = true; give('tusk', 3, true); banner('Gnarltooth defeated'); toast(`Gnarltooth falls. You take his key and ${c} coins. His chest is by the throne.`); questKill('boss'); }
   else { if (rnd() < .6) give('tusk', 1, true); toast(`The goblin collapses. You find ${c} coins${count('tusk') ? ' and a tusk' : ''}.`); questKill('goblin'); }
 }
-const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable(), MONSTERS.filter(m => m.dead <= 0 && m.g.visible), WARDEN && WARDEN.dead <= 0 && WARDEN.g.visible ? [WARDEN] : []);
+const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable(), MONSTERS.filter(m => m.dead <= 0 && m.g.visible), WARDEN && WARDEN.dead <= 0 && WARDEN.g.visible ? [WARDEN] : [], EXAM && EXAM.e.dead <= 0 ? [EXAM.e] : []);
 let target = null;
 function hitEnemy(e, dmg) { if (e.kind === 'guardian') { hitWarden(e, dmg); return; } if (e.kind === 'animal') { FAUNA.hit(e, dmg); return; } if (e.kind === 'monster') { hitMonster(e, dmg); return; } if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
 function killFox(f) { f.dead = 45; f.g.visible = false; const c = 4 + f.lv; L.coins += c; gainXp(25 + f.lv * 8, 'defeated a spirit fox'); const core = rnd() < .5; if (core) give('foxcore', 1, true);
@@ -3390,7 +3390,7 @@ const RESIST = [
   { phys: 0, fire: .2, cold: .2, poison: .1, dark: .5, fall: .2 } ];    // spiritborn: the heavens guard them against dark arts
 const DMG_NAME = { fire: 'fire', cold: 'cold', poison: 'poison', dark: 'dark magic', fall: 'falls', phys: 'blows' };
 function resist(type) { return L ? (RESIST[L.race] || RESIST[0])[type] || 0 : 0; }
-function damage(n, src, type = 'phys') { if (phase !== 'play') return; n = artShield(n, type); if (n <= 0) return; if (rolling() && type === 'phys' && src !== 'a fall') { if (!L.rollTold) { L.rollTold = 1; toast('You roll under the blow!'); } return; } const r = resist(type); n = Math.max(1, Math.round(n * (1 - r)));
+function damage(n, src, type = 'phys') { if (phase !== 'play') return; n = artShield(n, type); if (n <= 0) return; if (type !== 'fall' && src !== 'a fall') n = Math.max(1, Math.round(n * (1 - robeArmor()))); if (rolling() && type === 'phys' && src !== 'a fall') { if (!L.rollTold) { L.rollTold = 1; toast('You roll under the blow!'); } return; } const r = resist(type); n = Math.max(1, Math.round(n * (1 - r)));
   if (Math.abs(r) >= .3 && type !== 'phys' && (!L.resTold || L.resTold[type] !== L.day)) { (L.resTold ||= {})[type] = L.day; toast(r > 0 ? `Your ${RACES[L.race].name.toLowerCase()} body resists ${DMG_NAME[type]} (-${Math.round(r * 100)}% damage).` : `${RACES[L.race].name}s are weak to ${DMG_NAME[type]} (+${Math.round(-r * 100)}% damage).`); }
   L.hp -= n; hurt = .3; if (L.hp <= 0) die(src); }
 function die(cause) {
@@ -3495,7 +3495,7 @@ function hud() {
    <div class="bl" style="margin-top:4px;color:var(--gold)"><span><b>Level ${L.level}</b> · ${REALMS[ri].name}</span><span>${L.xp}/${need} XP</span></div>${bar(L.xp / need, '#f1c86a')}
    <div class="bl"><span>Health</span><span>${Math.ceil(L.hp)}/${Math.round(maxHp(L))}</span></div>${bar(L.hp / maxHp(L), '#d8473a')}
    <div class="bl"><span>Energy</span><span>${Math.round(L.energy)}</span></div>${bar(L.energy / 100, '#4aa8e8')}
-   <div class="bl"><span>${dateStr(true)}, ${fmtHour(L.hour)}</span><span>${L.coins} coins${L.sect ? ` · ${L.merit} merit` : ''}</span></div>
+   <div class="bl"><span>${dateStr(true)}, ${fmtHour(L.hour)}</span><span>${L.coins} coins${ss('low') ? ` · ${ss('low')} stones` : ''}${L.sect ? ` · ${L.merit} merit` : ''}</span></div>
    <div class="bl" style="opacity:.85"><span>${CLIM ? SEASON_NAME[CLIM.cal.season] + ' · ' + CLIM.label : ''}</span><span>${CLIM ? Math.round(CLIM.temp) + '°C' : ''}</span></div>
    ${L.guild ? `<div class="bl"><span>${RANKS[L.guild.rank].name}-rank adventurer</span><span>${fp ? '1st' : '3rd'} person</span></div>` : ''}
 
@@ -3893,13 +3893,234 @@ function wardenTick(dt, t) { for (const d of PORTALS) d.rotation.z += dt * .8; c
   if (goal) { const to = new THREE.Vector3(goal.x - g.position.x, 0, goal.z - g.position.z), l = to.length(); if (l > (goal === pos ? W.M.reach : .3)) { to.normalize(); const nx = g.position.x + to.x * 2.4 * dt, nz = g.position.z + to.z * 2.4 * dt; if (inRealm(nx, nz)) { g.position.x = nx; g.position.z = nz; } } g.rotation.y = Math.atan2(to.x, to.z); }
   if (goal === pos && d < W.M.reach + .4 && W.cd <= 0) { W.cd = 2.2; W.M.swing(); setTimeout(() => { if (!L || W.dead > 0) return; if (Math.hypot(W.g.position.x - pos.x, W.g.position.z - pos.z) < W.M.reach + .9) damage(Math.round(14 + W.lv * 2.2), 'the Starveil Warden'); }, 450); }
   const v = Math.hypot(g.position.x - W.last.x, g.position.z - W.last.z) / Math.max(dt, 1e-3); W.last.copy(g.position); g.position.y = 0; W.M.update(dt, v, t); }
-function hitWarden(e, dmg) { e.hp -= dmg; e.angry = 12; e.M.hurt = .25; target = { e, t: 5 }; if (e.hp > 0) return; e.dead = 1e9; e.g.visible = false; L.wardenBeat = 1; L.wardenDay = L.day;
+function hitWarden(e, dmg) { if (e.puppet) { e.hp -= dmg; e.M.hurt = .25; target = { e, t: 5 }; if (e.hp <= 0) { e.dead = 1; e.g.visible = false; } return; } e.hp -= dmg; e.angry = 12; e.M.hurt = .25; target = { e, t: 5 }; if (e.hp > 0) return; e.dead = 1e9; e.g.visible = false; L.wardenBeat = 1; L.wardenDay = L.day;
   gainXp(400, 'defeating the Starveil Warden'); banner && banner('The Warden yields'); toast('The Warden kneels and crumbles into starlit sand. The tablet behind it begins to glow. The chest is unguarded.'); trialDone && trialDone(e); save(); }
+
+// ================= SOCIETY: spirit stones, the sect ladder and its robes, the auction house and the under-market =================
+// From Samba's world spec (2026-12-18), our own version: two currencies (coins for mortal life, graded spirit stones that are both
+// money and cultivation fuel), a disciple ladder where the robe you wear is your rank, a realm-tiered auction and a no-fighting black market.
+var STONES = [['low', 'Low-grade spirit stone', 0x8ad8ff], ['mid', 'Mid-grade spirit stone', 0x6ab0ff], ['high', 'High-grade spirit stone', 0xb08aff], ['top', 'Top-grade spirit stone', 0xffe08a]];
+var STONE_COIN = 100; // one low-grade stone is worth about 100 coins at the open changer; each grade is worth 100 of the one below
+function ss(k) { L.ss ||= { low: 0, mid: 0, high: 0, top: 0 }; return k ? L.ss[k] || 0 : L.ss; }
+function addSS(k, n) { ss(); L.ss[k] = Math.max(0, (L.ss[k] || 0) + n); }
+function ssText() { const s = ss(); const t = STONES.filter(([k]) => s[k]).map(([k]) => `${s[k]} ${k}`); return t.length ? t.join(' · ') : 'none'; }
+// absorbing a stone: raw qi straight into your veins. Better while meditating, and worth less once your realm outgrows the grade
+function absorbStone(k) { if (ss(k) < 1) return; const gi = STONES.findIndex(s => s[0] === k), ri = realmIdx(L.level), base = [60, 900, 9000, 60000][gi];
+  addSS(k, -1); const eff = base * (meditating ? 1.5 : 1) * (ri > gi + 1 ? .35 : 1); gainXp(Math.round(eff), `absorbing a ${k}-grade spirit stone`); L.energy = Math.min(100, L.energy + 15);
+  toast(`The stone crumbles to grey dust as its qi floods your veins${meditating ? ' (meditating: ×1.5)' : ''}.`); }
+function stoneRows() { const rows = []; for (const [k, name] of STONES) if (ss(k)) rows.push({ label: `${name} ×${ss(k)}`, col: '#' + STONES.find(s => s[0] === k)[2].toString(16), sub: `Money and cultivation fuel. Absorb for XP${meditating ? ' (you are meditating: ×1.5)' : ' (×1.5 while meditating)'}.`, btn: 'Absorb one', act: () => absorbStone(k) }); return rows; }
+// the money changer: buys and sells stones for coins at the open market rate (taxed, so you lose a little each way)
+function changerPanel(where) { openPanel(`${where} · Money changer`, () => ({ head: `<div>You have <b>${L.coins}</b> coins and ${ssText()} stones. Open-market rate: 1 low-grade stone = ${STONE_COIN} coins; each higher grade is worth 100 of the grade below. The changer takes a 10% fee each way.</div>`, rows: [
+  { label: 'Buy a low-grade spirit stone', sub: `${Math.round(STONE_COIN * 1.1)} coins`, btn: 'Buy', off: L.coins < STONE_COIN * 1.1, act: () => { L.coins -= Math.round(STONE_COIN * 1.1); addSS('low', 1); } },
+  { label: 'Sell a low-grade spirit stone', sub: `${Math.round(STONE_COIN * .9)} coins`, btn: 'Sell', off: ss('low') < 1, act: () => { L.coins += Math.round(STONE_COIN * .9); addSS('low', -1); } },
+  { label: 'Change 100 low-grade into 1 mid-grade', sub: 'Lighter to carry, same value', btn: 'Change', off: ss('low') < 100, act: () => { addSS('low', -100); addSS('mid', 1); } },
+  { label: 'Break 1 mid-grade into 95 low-grade', sub: 'The changer keeps 5', btn: 'Break', off: ss('mid') < 1, act: () => { addSS('mid', -1); addSS('low', 95); } }] })); }
+
+// ---- the disciple ladder: rank shows in the robe; the robe is armour; promotion by realm, merit and an examination ----
+var SECT_RANKS = [
+  { name: 'Menial disciple', robe: 'sect_menial', lv: 5, merit: 0, stip: 0, note: 'chores for merit; no sect techniques' },
+  { name: 'Outer disciple', robe: 'sect', lv: 10, merit: 0, stip: 1, note: 'blue robe; sect missions and the merit exchange' },
+  { name: 'Inner disciple', robe: 'sect_inner', lv: 15, merit: 250, stip: 3, note: 'white robe; inner scrolls, a private room' },
+  { name: 'Core disciple', robe: 'sect_core', lv: 22, merit: 800, stip: 8, note: 'white robe with gold trim; core scrolls; an elder\'s attention' },
+  { name: 'Direct disciple', robe: 'sect_direct', lv: 30, merit: 2000, stip: 15, note: 'personal student of an elder; heir to a lineage' }];
+Object.assign(OUTFITS, {
+  sect_menial: { name: 'Menial disciple tunic', tint: 0x9a9488, acc: 'sash', accCol: 0x5a5448, note: 'Sect rank: menial. Armour 5%.', armor: .05, rank: 0 },
+  sect_inner: { name: 'Inner disciple robe (white)', tint: 0xf0f2f8, acc: 'robe', accCol: 0xdfe8ff, note: 'Sect rank: inner. Dawn-grade robe, armour 15%.', armor: .15, rank: 2 },
+  sect_core: { name: 'Core disciple robe (white and gold)', tint: 0xf4f2ea, acc: 'robe', accCol: 0xe0b040, note: 'Sect rank: core. Dusk-grade robe, armour 22%.', armor: .22, rank: 3 },
+  sect_direct: { name: 'Direct disciple robe (white, azure sash)', tint: 0xf4f6fb, acc: 'sash', accCol: 0x3a7ae8, note: 'Sect rank: direct. Earthbound-grade robe, armour 30%.', armor: .3, rank: 4 } });
+OUTFITS.sect.armor = .08; OUTFITS.sect.rank = 1; OUTFITS.sect.note = 'Sect rank: outer. +10% XP from sect missions, armour 8%.';
+function srank() { return L.sect ? (L.srank ?? 1) : L.menial ? 0 : -1; }
+function robeArmor() { const o = OUTFITS[L.outfit]; return o && o.armor ? o.armor : 0; }
+function giveRobe(k) { if (!L.wardrobe.includes(k)) L.wardrobe.push(k); L.outfit = k; applyOutfit(); }
+// sect grounds: around the Mission Pavilion (the envoy's post); the mountain terraces join this later
+function onSectGrounds() { if (sectTier(pos) >= 0) return true; const k = npcs.find(n => n.name === 'Kaelen'); return !!k && Math.hypot(pos.x - k.g.position.x, pos.z - k.g.position.z) < 14; }
+function sectTalk() { const r = srank(), R = SECT_RANKS[r], next = SECT_RANKS[r + 1], opts = [];
+  if (r >= 0) opts.push([`Collect my stipend (${R.stip} low-grade stone${R.stip === 1 ? '' : 's'})`, -1, collectStipend]);
+  if (next) opts.push([`Request the ${next.name.toLowerCase()} examination`, -1, () => requestExam(r + 1)]);
+  opts.push(['Explain the ranks to me.', -1, () => openRanks()]); return opts; }
+function collectStipend() { const r = srank(), R = SECT_RANKS[r]; if (!R.stip) { toast('Kaelen: "Menial disciples earn merit, not stones. Work, and rise."'); return; }
+  if (L.stipDay === L.day) { toast('Kaelen: "You have had today\'s allowance."'); return; }
+  const o = OUTFITS[L.outfit]; if (!o || o.rank === undefined) { toast(`Kaelen: "Where is your robe? A disciple on sect grounds wears the sect's robe. No allowance today."`); L.stipDay = L.day; return; }
+  if (o.rank > r) { suspicion(true); return; }
+  L.stipDay = L.day; addSS('low', R.stip); toast(`Kaelen counts ${R.stip} low-grade spirit stone${R.stip === 1 ? '' : 's'} into your palm. "Cultivate well."`); }
+function openRanks() { openPanel('Azure Pine Sect · The ladder', () => ({ head: `<div class="small">Rank shows in the robe: the colour is the rank, and the robe's grade is its armour. You rise by realm, by merit earned for the sect (you have earned <b>${L.meritTotal || 0}</b> in all), and by passing an examination: a sparring bout with a sect puppet. Disciples must wear their robe on sect grounds or lose that day's allowance. Wearing a higher rank's robe that you did not earn is an offence.</div>`,
+  rows: SECT_RANKS.map((R, i) => ({ label: `${i === srank() ? '▶ ' : ''}${R.name}`, sub: `Level ${R.lv}+${R.merit ? ` · ${R.merit} merit earned` : ''} · stipend ${R.stip} low-grade stone${R.stip === 1 ? '' : 's'} a day · ${R.note}`, col: '#' + OUTFITS[R.robe].tint.toString(16) })) })); }
+function requestExam(to) { const R = SECT_RANKS[to];
+  if (L.level < R.lv) { toast(`Kaelen: "The ${R.name.toLowerCase()} examination needs level ${R.lv}. You are level ${L.level}."`); return; }
+  if ((L.meritTotal || 0) < R.merit) { toast(`Kaelen: "You have earned ${L.meritTotal || 0} merit for the sect. The ${R.name.toLowerCase()} rank asks ${R.merit}."`); return; }
+  if (L.examDay === L.day) { toast('Kaelen: "One examination a day. Rest, and come back tomorrow."'); return; }
+  L.examDay = L.day; closeDialog(); startExam(to); }
+// the examination: a wooden sparring puppet animated by an array; beat it within 90 seconds
+var EXAM = null;
+function startExam(to) { const k = npcs.find(n => n.name === 'Kaelen'), base = k ? k.g.position : pos, a = Math.atan2(pos.x - base.x, pos.z - base.z), p = new THREE.Vector3(base.x + Math.sin(a) * 6, 0, base.z + Math.cos(a) * 6);
+  const M = makeMonster('kobold', Math.min(3, to)); M.g.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.lerp(new THREE.Color(0xb08a5a), .8); } });
+  M.g.position.set(p.x, groundY(p.x, p.z), p.z); scene.add(M.g); const lv = SECT_RANKS[to].lv, max = Math.round((40 + lv * 16) * (1 + to * .3));
+  EXAM = { to, t: 90, e: { kind: 'guardian', puppet: true, mk: 'kobold', tier: to, M, g: M.g, name: 'Sparring puppet', lv, hp: max, max, dead: 0, cd: 1, home: p.clone(), last: p.clone() } };
+  banner(`${SECT_RANKS[to].name} examination`); toast(`Kaelen: "Defeat the puppet within 90 seconds. Begin!"`); }
+function examTick(dt, t) { if (!EXAM) return; const E = EXAM, e = E.e, g = e.g; E.t -= dt; if (L.hp <= 0) return;
+  if (E.t <= 0 || e.dead > 0 || Math.hypot(pos.x - g.position.x, pos.z - g.position.z) > 30) { const won = e.dead > 0; scene.remove(g); EXAM = null;
+    if (won) { L.srank = E.to; if (E.to >= 1) L.sect = true; giveRobe(SECT_RANKS[E.to].robe); banner(SECT_RANKS[E.to].name); gainXp(80 + E.to * 120, 'passing the sect examination'); deed(4, `rose to ${SECT_RANKS[E.to].name.toLowerCase()} of the Azure Pine Sect`);
+      toast(`Kaelen bows slightly. "You are now a ${SECT_RANKS[E.to].name.toLowerCase()}. Wear this robe; it is your rank and your armour."`); save(); }
+    else toast(E.t <= 0 ? 'Time! The puppet still stands. Kaelen: "Not today. Come back tomorrow."' : 'You left the examination ground. The examination is failed.'); return; }
+  const d = Math.hypot(g.position.x - pos.x, g.position.z - pos.z); e.cd -= dt; const to = new THREE.Vector3(pos.x - g.position.x, 0, pos.z - g.position.z); g.rotation.y = Math.atan2(to.x, to.z);
+  if (d > e.M.reach) { to.normalize(); g.position.x += to.x * 2.6 * dt; g.position.z += to.z * 2.6 * dt; }
+  else if (e.cd <= 0) { e.cd = 1.6; e.M.swing(); setTimeout(() => { if (EXAM && EXAM.e === e && Math.hypot(g.position.x - pos.x, g.position.z - pos.z) < e.M.reach + .9) damage(Math.round(6 + e.lv * 1.2), 'a sparring puppet'); }, 400); }
+  g.position.y = groundY(g.position.x, g.position.z); const v = Math.hypot(g.position.x - e.last.x, g.position.z - e.last.z) / Math.max(dt, 1e-3); e.last.copy(g.position); e.M.update(dt, v, t);
+  if (Math.floor(E.t + dt) !== Math.floor(E.t) && Math.floor(E.t) % 15 === 0) toast(`${Math.floor(E.t)} seconds left. The puppet has ${Math.max(0, Math.round(e.hp / e.max * 100))}% left.`); }
+// a robe you didn't earn: sect members notice the wrong rank. Your stealth and persuasion decide whether you talk your way out
+var suspT = 0;
+function suspicion(direct) { const o = OUTFITS[L.outfit]; if (!o || o.rank === undefined || o.rank <= srank()) return;
+  const chance = Math.max(.15, .8 - skill('stealth') / 120 - skill('persuasion') / 150);
+  if (!direct && Math.random() > chance) return;
+  const fine = 80 + o.rank * 60; L.coins = Math.max(0, L.coins - fine); L.wardrobe = L.wardrobe.filter(k => k !== L.outfit); L.outfit = 'village'; applyOutfit(); addRel('Kaelen', -15); deed(-6, 'wore a sect robe of a rank they never earned', nearestVillage(pos));
+  toast(`Kaelen: "That ${o.name.split(' (')[0].toLowerCase()} is not yours. No ${SECT_RANKS[o.rank].name.toLowerCase()} has your face." The robe is taken and you are fined ${fine} coins.`); }
+function societyTick(dt, t) { examTick(dt, t); suspT -= dt; if (suspT <= 0) { suspT = 20; if (onSectGrounds()) suspicion(false); } }
+
+// ---- the auction house (Varenhold): a hall for each realm, so wealth and strength meet their match. Bids are in coins or spirit stones ----
+var AUCTION = null;
+var HALLS = [{ name: 'Mortal Hall', realm: 0, cur: 'coins' }, { name: 'Awakened Vein Hall', realm: 1, cur: 'low' }, { name: 'Flowing Core Hall', realm: 2, cur: 'low' }];
+function lotsFor(h, day) { const r = (i) => fhash('lot' + day + h + i);
+  const pool = [[{ k: 'w', id: 'iron_sword' }, 140], [{ k: 'w', id: 'moon_mirror' }, 320], [{ k: 'i', id: 'starsilver', n: 3 }, 160], [{ k: 'i', id: 'spiritpill', n: 1 }, 90], [{ k: 'i', id: 'healpill', n: 3 }, 70], [{ k: 'scroll', id: 'azure_ward' }, 120], [{ k: 'scroll', id: 'triple_volley' }, 150], [{ k: 'scroll', id: 'comet_thrust' }, 150], [{ k: 's', id: 'mid', n: 1 }, 10000]];
+  const P2 = h ? pool.filter(x => x[1] >= 140) : pool.slice(0, -1), out = []; for (let i = 0; i < 3; i++) { const [L1, v] = P2[Math.floor(r(i) * P2.length)]; out.push({ ...L1, v: h === 0 ? v : Math.max(1, Math.round(v / STONE_COIN * (1 + h * .6))), i }); } return out; }
+function lotName(o) { return o.k === 'w' ? WEAPONS[o.id].name : o.k === 'i' ? `${ITEMS[o.id].name} ×${o.n}` : o.k === 'scroll' ? `Art scroll: ${ARTS[o.id].name}` : `${STONES.find(s => s[0] === o.id)[1]} ×${o.n}`; }
+function payable(h) { return HALLS[h].cur === 'coins' ? L.coins : ss('low'); }
+function pay(h, n) { if (HALLS[h].cur === 'coins') L.coins -= n; else addSS('low', -n); }
+function curName(h, n) { return HALLS[h].cur === 'coins' ? `${n} coins` : `${n} low-grade stone${n === 1 ? '' : 's'}`; }
+function openAuction() { openPanel('Varenhold Auction House', () => ({ head: `<div class="small">Three halls; each admits only cultivators of its realm or higher. Lots change every day. You have ${L.coins} coins and ${ssText()} stones.</div>`,
+  rows: HALLS.map((H, h) => { const ok = realmIdx(L.level) >= H.realm; return { label: H.name, sub: ok ? `Bids in ${H.cur === 'coins' ? 'coins' : 'spirit stones'} · today: ${lotsFor(h, L.day).filter(o => !(L.won || []).includes(L.day + ':' + h + ':' + o.i)).map(lotName).join(', ') || 'all sold'}` : `The doorman bars the way: ${REALMS[H.realm].name} realm only`, btn: ok ? 'Enter' : 'Closed', off: !ok, act: () => openHall(h) }; }) })); }
+function openHall(h) { openPanel(`${HALLS[h].name}`, () => ({ head: `<div class="small">Bid against the room. Each raise is +10%; rivals drop out as the price passes what the lot is worth to them. You have ${curName(h, payable(h))}.</div>${AUCTION && AUCTION.h === h ? `<div style="margin:6px 0"><b>${esc(lotName(AUCTION.o))}</b>: highest bid ${curName(h, AUCTION.bid)} by <b>${esc(AUCTION.by)}</b>. ${AUCTION.log}</div>` : ''}`,
+  rows: lotsFor(h, L.day).map(o => { const key = L.day + ':' + h + ':' + o.i, sold = (L.won || []).includes(key), cur = AUCTION && AUCTION.h === h && AUCTION.o.i === o.i;
+    if (sold) return { label: lotName(o), sub: 'Sold' };
+    if (!cur) return { label: lotName(o), sub: `Opening bid ${curName(h, Math.max(1, Math.round(o.v * .5)))}`, btn: 'Open bidding', act: () => { AUCTION = { h, o, bid: Math.max(1, Math.round(o.v * .5)), by: 'the opening', log: '', rivals: ['a merchant of the Silk Road House', 'a clan steward in grey', 'a masked buyer', 'a sect elder\'s servant'].map((nm, j) => ({ nm, max: o.v * (.75 + fhash(key + j) * .85) })) }; } };
+    const next = Math.max(AUCTION.bid + 1, Math.round(AUCTION.bid * 1.1)), mine = AUCTION.by === 'you';
+    return { label: `▶ ${lotName(o)}`, sub: mine ? `You lead at ${curName(h, AUCTION.bid)}. Wait for the hammer.` : `Raise to ${curName(h, next)}`, btn: mine ? 'Hammer' : 'Bid', off: !mine && payable(h) < next, act: () => mine ? hammer() : bidUp(next) }; }) })); }
+function bidUp(n) { const A = AUCTION; A.bid = n; A.by = 'you'; const r = A.rivals.filter(x => x.max >= Math.round(n * 1.1)); if (r.length) { const x = oneOf(r); A.bid = Math.round(n * 1.1); A.by = x.nm; A.log = `${x.nm} raises at once.`; } else A.log = 'The room goes quiet.'; }
+function hammer() { const A = AUCTION, h = A.h; if (payable(h) < A.bid) { toast('You cannot cover your bid. The lot goes to the next bidder, and the house remembers.'); AUCTION = null; return; }
+  pay(h, A.bid); (L.won ||= []).push(L.day + ':' + h + ':' + A.o.i); const o = A.o; if (o.k === 'w') { if (!L.weapons.includes(o.id)) L.weapons.push(o.id); } else if (o.k === 'i') give(o.id, o.n, true); else if (o.k === 'scroll') (L.scrolls ||= []).includes(o.id) || L.scrolls.push(o.id); else addSS(o.id, o.n);
+  toast(`The hammer falls: ${lotName(o)} is yours for ${curName(h, A.bid)}.`); AUCTION = null; save(); }
+
+// ---- the Under-Lantern Market beneath Accord: no questions asked, and no fighting (the market's own enforcers see to that) ----
+function openUnder() { openPanel('Under-Lantern Market', () => ({ head: '<div class="small">Lanterns under the streets of Accord. The only law here: no blades drawn. Goods come without stories, and stones fetch more coins than upstairs (130 each).</div>',
+  rows: [
+    { label: 'Sell a low-grade spirit stone', sub: '130 coins (open rate 90)', btn: 'Sell', off: ss('low') < 1, act: () => { addSS('low', -1); L.coins += 130; } },
+    { label: 'A "spare" inner disciple robe', sub: '260 coins · white, Azure Pine cut. Wear it at your own risk: the sect knows its own.', btn: L.wardrobe.includes('sect_inner') ? 'Owned' : 'Buy', off: L.wardrobe.includes('sect_inner') || L.coins < 260, act: () => { L.coins -= 260; L.wardrobe.push('sect_inner'); toast('You roll the robe into your pack. Change into it from your bag.'); } },
+    { label: 'Art scroll: Gale Step (a rubbing of the Warren tablet)', sub: '220 coins · a smudged copy; studying it is slower than the stone itself', btn: (L.scrolls || []).includes('gale_step') ? 'Owned' : 'Buy', off: (L.scrolls || []).includes('gale_step') || artKnown('gale_step') || L.coins < 220, act: () => { L.coins -= 220; (L.scrolls ||= []).push('gale_step'); } },
+    { label: 'Moon mirror (no questions)', sub: `${Math.round(WEAPONS.moon_mirror.price * .7)} coins · 30% under Sable's price`, btn: L.weapons.includes('moon_mirror') ? 'Owned' : 'Buy', off: L.weapons.includes('moon_mirror') || L.coins < Math.round(WEAPONS.moon_mirror.price * .7), act: () => { L.coins -= Math.round(WEAPONS.moon_mirror.price * .7); L.weapons.push('moon_mirror'); } },
+    ...sellRows(() => true).map(r => r)] })); }
+function changeClothes() { openPanel('Change clothes', () => ({ head: '<div class="small">You carry your robes with you. The robe you wear shows your rank to anyone who looks.</div>', rows: L.wardrobe.map(k => ({ label: OUTFITS[k].name, sub: OUTFITS[k].note, btn: L.outfit === k ? 'Wearing' : 'Wear', off: L.outfit === k, act: () => { L.outfit = k; applyOutfit(); } })) })); }
+// the places: a changer's table and the auction pavilion in Varenhold, a changer and the under-market stair in Accord
+function buildMarkets() { const spot = (V, a0) => { for (let i = 0; i < 40; i++) { const a = a0 + i * .37, r = V.r * (.35 + (i % 5) * .1), x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r; let ok = true; for (let dx = -3; dx <= 3 && ok; dx += 1.5) for (let dz = -3; dz <= 3 && ok; dz += 1.5) if (blocked(x + dx, z + dz, .3, groundY(x, z))) ok = false; if (ok) return [x, z]; } return [V.x + V.r * .4, V.z]; };
+  const wood = std({ color: 0x6a4a2a }), cloth = std({ color: 0x8a2a2a }), gold = std({ color: 0xc8a040, metalness: .5, roughness: .4 });
+  const stall = (x, z, col, label) => { const y = groundY(x, z); mesh(new THREE.BoxGeometry(2.4, .9, 1), wood, x, y + .45, z, scene); for (const s of [-1, 1]) mesh(new THREE.CylinderGeometry(.06, .06, 2.4, 6), wood, x + s * 1.1, y + 1.2, z - .4, scene);
+    mesh(new THREE.BoxGeometry(2.6, .08, 1.4), std({ color: col }), x, y + 2.4, z - .2, scene); for (let i = 0; i < 5; i++) mesh(new THREE.OctahedronGeometry(.08), new THREE.MeshBasicMaterial({ color: 0x8ad8ff }), x - .6 + i * .3, y + .98, z, scene); addCol(x, z, 2.4, 1, y + 1); return y; };
+  const V = VILLAGES.find(v => v.id === 'varenhold'), A = VILLAGES.find(v => v.id === 'accord');
+  if (V) { const [x, z] = spot(V, .4); stall(x, z, 0x2a5a8a); hint(new THREE.Vector3(x, 0, z + 1.3), 2.2, () => 'E: Money changer (spirit stones)', () => changerPanel('Varenhold'));
+    const [ax, az] = spot(V, 2.2), y = groundY(ax, az); // the auction pavilion: a raised hall with red pillars and a gold-roofed bell gable
+    const p = mesh(new THREE.BoxGeometry(9, .5, 7), std({ color: 0x7a7468 }), ax, y + .25, az, scene); for (const [dx, dz] of [[-4, -3], [4, -3], [-4, 3], [4, 3]]) mesh(new THREE.CylinderGeometry(.22, .25, 4, 10), cloth, ax + dx, y + 2.5, az + dz, scene);
+    const roof = mesh(new THREE.ConeGeometry(7, 2.4, 4), gold, ax, y + 5.6, az, scene); roof.rotation.y = Math.PI / 4; roof.scale.z = .8;
+    mesh(new THREE.BoxGeometry(1.4, .9, .9), wood, ax, y + .95, az - 1.5, scene); addCol(ax, az - 1.5, 1.4, .9, y + 1.4);
+    SKY_MARKS.push({ x: ax, z: az, beam: new THREE.Object3D(), sp: skyLabel('Auction House', '#f1c86a', 384), y: 9, near: 0, far: 90 }); hint(new THREE.Vector3(ax, 0, az), 3.5, () => 'E: Varenhold Auction House', openAuction); }
+  if (A) { const [x, z] = spot(A, 1.1); stall(x, z, 0x5a3a7a); hint(new THREE.Vector3(x, 0, z + 1.3), 2.2, () => 'E: Money changer (spirit stones)', () => changerPanel('Accord'));
+    const [ux, uz] = spot(A, 4), y = groundY(ux, uz); mesh(new THREE.BoxGeometry(2.2, .2, 2.2), std({ color: 0x2a2620 }), ux, y + .1, uz, scene); const hole = mesh(new THREE.PlaneGeometry(1.6, 1.6), new THREE.MeshBasicMaterial({ color: 0x050403 }), ux, y + .22, uz, scene, false); hole.rotation.x = -Math.PI / 2;
+    for (const s of [-1, 1]) { mesh(new THREE.CylinderGeometry(.05, .05, 1.8, 6), wood, ux + s * 1.2, y + .9, uz - 1.2, scene); const l = mesh(new THREE.SphereGeometry(.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff9a3a }), ux + s * 1.2, y + 1.9, uz - 1.2, scene, false); }
+    hint(new THREE.Vector3(ux, 0, uz), 2.2, () => 'E: Go down to the Under-Lantern Market', openUnder); } }
+
+// ================= THE AZURE PINE SECT ON ITS TERRACES: the higher you stand, the higher your rank =================
+// Samba's spec (our own version): a sect reads as a hierarchy you can see. Four stone terraces climb the slope. The Outer Court has the
+// gate, the training yard, the mission pavilion and outer quarters (open to visitors). The Inner Court has the five-storey Scripture
+// Pavilion and the pill hall (inner disciples). The Core Court has the grand hall and the ancestral shrine (core disciples). The summit
+// has the sect master's residence and the sealed Forbidden Ground (direct disciples). Robes are checked at each stair.
+var SECT = null;
+function buildSect() {
+  const free = (x, z) => !VILLAGES.some(V => Math.hypot(x - V.x, z - V.z) < V.r + 45) && !MON_CAMPS.some(C => Math.hypot(x - C.x, z - C.z) < 55) && !MED_SPOTS.some(m => Math.hypot(x - m.x, z - m.z) < 40) && !inLand('demon', x, z) && !inLand('beast', x, z)
+    && !(RUINS && Math.hypot(x - RUINS.x, z - RUINS.z) < 60) && !WORLD_ROADS.some(R => R.some((p, i) => i && segDist(x, z, [R[i - 1][0], R[i - 1][1], p[0], p[1]]) < 40)) && Math.abs(x) < 262 && z < 140 && z > -780;
+  let at = null; for (let z = 100; z > -740 && !at; z -= 15) for (let x = -230; x <= 230 && !at; x += 15) for (const ff of [1, -1]) { let ok = true, lo = 1e9, hi = -1e9; for (let a = -28; a <= 28 && ok; a += 7) for (let b = -10; b <= 76 && ok; b += 7) { const px = x + a, pz = z + b * ff; if (!free(px, pz)) ok = false; const y = groundY(px, pz); lo = Math.min(lo, y); hi = Math.max(hi, y); } if (ok && lo > -.2 && hi - lo < 6) { at = [x, z, ff]; break; } }
+  if (!at) at = [-200, 60, -1]; const [ox, oz, f] = at; // the first open, fairly flat stretch of land big enough for the four terraces
+  const W = (lx, lz) => [ox + lx, oz + lz * f]; let y0 = -1e9; for (let a = -26; a <= 26; a += 4) for (let b = 0; b <= 72; b += 4) { const [x, z] = W(a, b); y0 = Math.max(y0, groundY(x, z)); }
+  y0 += .3; SECT = { ox, oz, f, y0, W, tiers: [] };
+  const stone = std({ color: 0x8c8a84, roughness: .95 }), stone2 = std({ color: 0x77736c, roughness: 1 }), red = std({ color: 0x9a2a22, roughness: .7 }), wallM = std({ color: 0xcfc4ae, roughness: .9 }), wood = std({ color: 0x5a3a24 }), tileB = std({ color: 0x24304a, roughness: .55, metalness: .1 }), gold = std({ color: 0xc8a040, metalness: .5, roughness: .35 }), jade = std({ color: 0x6aa890, roughness: .4 });
+  const box = (lx, lz, w, d, yb, h, m, col = true, plat = false) => { const [x, z] = W(lx, lz); const g = mesh(new THREE.BoxGeometry(w, h, d), m, x, yb + h / 2, z, scene); g.receiveShadow = true; if (col) { const c = addCol(x, z, w, d, yb + h); if (plat) c.plat = true; } return g; };
+  // terraces: [half width, front lz, back lz, top height]
+  const T = [[25, 0, 70, 0], [17, 20, 70, 4], [12, 34, 70, 8], [7, 56, 70, 12]];
+  T.forEach(([hw, z0, z1, h], k) => { const top = y0 + h + .5; box(0, (z0 + z1) / 2, hw * 2, z1 - z0, top - (h + 3), h + 3, k ? stone2 : stone, true, true); SECT.tiers.push({ hw, z0, z1, top });
+    // a low balustrade on the front edge (with a gap for the stair)
+    if (k) for (const s of [-1, 1]) box(s * (hw + 2.5) / 2, z0 + .3, hw - 2.5, .35, top, .7, stone, true); });
+  // stairs: 16 steps of 25 cm over 8 m in front of each upper terrace, with red-lacquered lantern posts
+  for (let k = 1; k < 4; k++) { const [, z0] = T[k], lo = SECT.tiers[k - 1].top, hi = SECT.tiers[k].top, n = 16;
+    for (let i = 0; i < n; i++) { const lz = z0 - 8 + (i + .5) * .5, yt = lo + (hi - lo) * (i + 1) / n, [x, z] = W(0, lz), g = mesh(new THREE.BoxGeometry(4, yt - lo + .02, .5), stone, x, lo + (yt - lo) / 2, z, scene); const c = addCol(x, z, 4, .5, yt); c.plat = true; c.step = true; }
+    for (const s of [-1, 1]) { const [x, z] = W(s * 2.6, z0 - 8.4); mesh(new THREE.CylinderGeometry(.12, .14, 2.4, 8), red, x, lo + 1.2, z, scene); mesh(new THREE.SphereGeometry(.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffb060 }), x, lo + 2.5, z, scene, false); } }
+  // a Chinese-style hall: stone plinth, red pillars, pale walls with a dark doorway, and a wide curved-looking hip roof (one or two eaves)
+  const hall = (lx, lz, w, d, h, yb, roofM = tileB, eaves = 1, label) => { box(lx, lz, w + 1, d + 1, yb, .4, stone, false); box(lx, lz, w - .4, d - .4, yb + .4, h, wallM, true);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const [x, z] = W(lx + a * w / 2, lz + b * d / 2); mesh(new THREE.CylinderGeometry(.2, .22, h, 10), red, x, yb + .4 + h / 2, z, scene); }
+    { const [x, z] = W(lx, lz - d / 2 * 1); const door = mesh(new THREE.PlaneGeometry(Math.min(2, w * .3), h * .7), new THREE.MeshBasicMaterial({ color: 0x1a120c }), x, yb + .4 + h * .35, z - .21 * f, scene, false); door.rotation.y = f > 0 ? Math.PI : 0; }
+    for (let e = 0; e < eaves; e++) { const s = 1 - e * .3, [x, z] = W(lx, lz), r = mesh(new THREE.ConeGeometry(Math.hypot(w, d) * .62 * s + .8, 1.6 + e * .4, 4), roofM, x, yb + .4 + h + .8 + e * 1.5, z, scene); r.rotation.y = Math.PI / 4; r.scale.set(1, 1, d / w); }
+    if (label) { const [x, z] = W(lx, lz); SKY_MARKS.push({ x, z, beam: new THREE.Object3D(), sp: skyLabel(label, '#f1e0b0', 384), y: yb - groundY(x, z) + h + 4.2, near: 0, far: 45 }); } };
+  const t0 = SECT.tiers[0].top, t1 = SECT.tiers[1].top, t2 = SECT.tiers[2].top, t3 = SECT.tiers[3].top;
+  // the mountain gate: two red pillars, two beams and a little roof, with the sect's name
+  { const yb = t0; for (const s of [-1, 1]) box(s * 3.4, -1, .7, .7, yb, 6, red, true); box(0, -1, 8.4, .5, yb + 5.2, .5, wood, false); box(0, -1, 7.6, .4, yb + 4.2, .4, red, false);
+    const [x, z] = W(0, -1); const r = mesh(new THREE.ConeGeometry(5.4, 1.4, 4), tileB, x, yb + 6.4, z, scene); r.rotation.y = Math.PI / 4; r.scale.set(1, 1, .2);
+    SKY_MARKS.push({ x, z, beam: skyBeam(x, z, 1, 120, 0x8ab8ff, .16), sp: skyLabel('Azure Pine Sect', '#bcd8ff'), y: 40, near: 25, far: 700 }); }
+  // Outer Court: mission pavilion, outer quarters (two long halls), the training yard with posts, the stipend hall and examination ring
+  hall(-15, 9, 8, 6, 3.6, t0, tileB, 1, 'Mission Pavilion'); hall(15, 9, 8, 6, 3.6, t0, tileB, 1, 'Stipend Hall');
+  hall(-21.5, 32, 6, 22, 3.2, t0, tileB, 1, 'Outer Quarters'); hall(21.5, 32, 6, 22, 3.2, t0, tileB, 1, 'Outer Quarters');
+  { const [x, z] = W(0, 15); const ring = mesh(new THREE.RingGeometry(3.2, 3.5, 40), new THREE.MeshBasicMaterial({ color: 0xc8a040 }), x, t0 + .03, z, scene, false); ring.rotation.x = -Math.PI / 2; }
+  // Inner Court: the five-storey Scripture Pavilion and the pill hall
+  { const lx = -10, lz = 27, yb = t1; box(lx, lz, 7.5, 7.5, yb, .4, stone, false); let y = yb + .4; for (let s = 0; s < 5; s++) { const w = 6 - s * .8, h = 2.4; box(lx, lz, w, w, y, h, wallM, s === 0); for (const a of [-1, 1]) for (const b of [-1, 1]) { const [x, z] = W(lx + a * w / 2, lz + b * w / 2); mesh(new THREE.CylinderGeometry(.14, .16, h, 8), red, x, y + h / 2, z, scene); }
+      const [x, z] = W(lx, lz), r = mesh(new THREE.ConeGeometry(w * .95 + .6, 1, 4), tileB, x, y + h + .4, z, scene); r.rotation.y = Math.PI / 4; y += h + .6; }
+    const [x, z] = W(lx, lz); mesh(new THREE.ConeGeometry(.3, 1.6, 8), gold, x, y + .8, z, scene); SKY_MARKS.push({ x, z, beam: new THREE.Object3D(), sp: skyLabel('Scripture Pavilion', '#f1e0b0', 384), y: y - groundY(x, z) + 3, near: 0, far: 60 }); }
+  hall(10, 27, 8, 6, 3.6, t1, tileB, 1, 'Pill Hall'); { const [x, z] = W(10, 22.5); const c = mesh(new THREE.CylinderGeometry(.9, .7, 1.2, 12), std({ color: 0x5a4a30, metalness: .6, roughness: .4 }), x, t1 + .6, z, scene); addCol(x, z, 1.8, 1.8, t1 + 1.2); }
+  // Core Court: the grand hall with a double gold roof, nine-bronze-cauldron plaza (three here), the ancestral shrine
+  hall(0, 40, 14, 6, 5, t2, gold, 2, 'Grand Hall'); for (const s of [-9, 9]) { const [x, z] = W(s, 46); mesh(new THREE.CylinderGeometry(.8, .55, 1.3, 12), std({ color: 0x4a5a40, metalness: .6, roughness: .45 }), x, t2 + .65, z, scene); addCol(x, z, 1.6, 1.6, t2 + 1.3); }
+  hall(-8, 52, 3, 3, 2.6, t2, jade, 1); // ancestral shrine
+  // Summit: the sect master's residence and the Forbidden Ground's sealed cave in the cliff behind
+  hall(0, 64, 9, 5, 3.6, t3, gold, 2, "Sect Master's Residence");
+  { const [x, z] = W(0, 72.5); const cliff = mesh(new THREE.BoxGeometry(30, 22, 4), stone2, x, y0 + 11, z, scene); addCol(x, z, 30, 4, y0 + 22); const [cx, cz] = W(5.5, 70.4); const cave = mesh(new THREE.CircleGeometry(1.4, 20, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x050505 }), cx, t3, cz, scene, false); cave.rotation.y = f > 0 ? Math.PI : 0; const seal = mesh(new THREE.CircleGeometry(1.5, 32), fxMat(0x9a7aff, .35), cx, t3 + 1.1, cz - .05 * f, scene, false); seal.rotation.y = f > 0 ? Math.PI : 0; PORTALS.push(seal); }
+  // terraces for meditation: disciples sit on the outer court; the Forbidden Ground is the strongest spot in the land
+  const med = (lx, lz, top, name, lv, mult) => { const [x, z] = W(lx, lz); MED_SPOTS.push({ name, x, z, lv, mult, y: top - groundY(x, z) + .02, sect: true }); };
+  med(0, 15, t0, 'the outer court meditation ring', 10, 1.6); med(5.5, 68.6, t3, 'the Forbidden Ground', 30, 2.6);
+  // places to use: board, stipend, examination, scripture floors, pill hall, master, forbidden ground
+  const H = (lx, lz, top, r, prompt, use) => { const [x, z] = W(lx, lz); const p = new THREE.Vector3(x, top, z); interactables.push({ pos: p, range: r, prompt: () => Math.abs(pos.y - top) < 1.5 ? prompt() : '', use }); };
+  H(-15, 5.2, t0, 2.6, () => 'E: Mission Pavilion (sect missions)', () => { if (srank() < 0) { toast('A disciple at the desk: "Missions are for disciples. Speak to the sect envoy, Kaelen, in Willowmere."'); return; } openBoard('sect'); });
+  H(15, 5.2, t0, 2.6, () => 'E: Stipend Hall (daily spirit stones)', () => { if (srank() < 0) { toast('"Only disciples draw an allowance."'); return; } collectStipend(); });
+  H(0, 15, t0, 3.6, () => srank() >= 0 && SECT_RANKS[srank() + 1] ? `E: Examination ring (${SECT_RANKS[srank() + 1].name})` : '', () => requestExam(srank() + 1));
+  H(-10, 22.5, t1, 3, () => 'E: Scripture Pavilion', openScripture);
+  H(10, 23.2, t1, 2.4, () => 'E: Pill Hall', () => openPanel('Pill Hall', () => ({ head: '<div class="small">The alchemists trade pills for merit.</div>', rows: [
+    { label: 'Healing pill', sub: '25 merit', btn: 'Exchange', off: L.merit < 25, act: () => { L.merit -= 25; give('healpill'); } }, { label: 'Spirit-gathering pill', sub: '60 merit · inner disciples and above', btn: 'Exchange', off: L.merit < 60 || srank() < 2, act: () => { L.merit -= 60; give('spiritpill'); } }] })));
+  H(0, 60.5, t3, 3, () => 'E: Pay respects to the Sect Master', () => toast(srank() >= 4 ? 'Sect Master Orlan Vey: "My student. The Forbidden Ground is open to you; sit there when you are ready to break a wall."' : srank() >= 2 ? 'Sect Master Orlan Vey looks up from a scroll. "Climb further, and we will speak of lineages."' : 'An attendant bows. "The Sect Master does not receive visitors today."'));
+  H(5.5, 69.4, t3, 2.4, () => 'E: The sealed Forbidden Ground', () => toast(srank() >= 4 ? 'The seal knows your robe and parts like water. Sit here to meditate: qi pours from the mountain\'s heart (×2.6, level 30+).' : 'The seal hums and pushes you back. Only direct disciples may enter the Forbidden Ground.'));
+  zones.unshift({ name: 'Azure Pine Sect · Outer Court', test: p => Math.abs(p.x) < 350 && sectTier(p) === 0 }); zones.unshift({ name: 'Azure Pine Sect · Inner Court', test: p => Math.abs(p.x) < 350 && sectTier(p) === 1 });
+  zones.unshift({ name: 'Azure Pine Sect · Core Court', test: p => Math.abs(p.x) < 350 && sectTier(p) === 2 }); zones.unshift({ name: 'Azure Pine Sect · Summit', test: p => Math.abs(p.x) < 350 && sectTier(p) === 3 });
+  buildSectFolk(); }
+// which terrace you're standing on (-1: not in the sect)
+function sectTier(p) { if (!SECT) return -1; const lx = p.x - SECT.ox, lz = (p.z - SECT.oz) * SECT.f; let k = -1; SECT.tiers.forEach((T, i) => { if (Math.abs(lx) <= T.hw && lz >= T.z0 - (i ? 8 : 0) && lz <= T.z1 && p.y >= T.top - (i ? 4.5 : 1.5)) k = i; }); return k; }
+var TIER_RANK = [-1, 2, 3, 4], TIER_NAME = ['Outer Court', 'Inner Court', 'Core Court', 'Summit'];
+// robes are checked at each stair: the rank you wear decides where you may stand (a stolen robe lets you in, but risks being noticed)
+function sectGate(dt) { if (!SECT) return; const k = sectTier(pos); if (k < 1) { SECT.last = pos.clone(); return; } const need = TIER_RANK[k], o = OUTFITS[L.outfit], worn = o && o.rank !== undefined ? o.rank : -1, have = Math.max(worn, -1);
+  const lz = (pos.z - SECT.oz) * SECT.f; if (lz < SECT.tiers[k].z0) { return; } // still on the stair
+  if (have < need) { const back = SECT.W(0, SECT.tiers[k].z0 - 9); pos.set(back[0], SECT.tiers[k - 1].top, back[1]); vel.set(0, 0, 0); mvel.set(0, 0, 0);
+    toast(`A disciple in ${['', 'white', 'white and gold', 'an azure sash'][k]} blocks the top of the stair. "The ${TIER_NAME[k]} is for ${SECT_RANKS[need].name.toLowerCase()}s${need < 4 ? ' and above' : ''}. Your robe says otherwise."`); return; }
+  if (worn > srank() && Math.random() < dt / 12) suspicion(true); }
+function openScripture() { const floors = [[0, 'Ground floor · outer disciples', 'azure_ward'], [1, 'Second floor · outer disciples', 'triple_volley'], [2, 'Third floor · inner disciples', 'comet_thrust'], [3, 'Fourth floor · core disciples', 'ember_lotus'], [4, 'Top floor · direct disciples', 'starfall_palm']];
+  openPanel('Scripture Pavilion', () => ({ head: `<div class="small">Each floor holds copies of arts; the floor you may climb depends on your rank (${srank() >= 0 ? SECT_RANKS[srank()].name : 'not a disciple'}). Copying a scroll costs merit. Copies teach more slowly than a master, but you can study them anywhere. You have ${L.merit} merit.</div>`,
+    rows: floors.map(([r, label, id]) => { const own = (L.scrolls || []).includes(id) || artKnown(id), cost = 60 + ARTS[id].grade * 80, ok = srank() >= Math.max(1, r === 0 ? 1 : r);
+      return { label: `${label}: ${ARTS[id].name}`, sub: ok ? `${ART_GRADE[ARTS[id].grade]}-grade · copy for ${cost} merit` : 'Your rank does not open this floor', btn: own ? 'Owned' : 'Copy', off: own || !ok || L.merit < cost, act: () => { L.merit -= cost; (L.scrolls ||= []).push(id); toast(`An archivist copies ${ARTS[id].name} for you. Study it from your bag (Arts).`); } }; }) })); }
+// disciples in their robes: outer disciples drill a form in the yard (in time with each other), inner ones read, core ones guard, an elder watches
+var SECT_FOLK = [];
+function buildSectFolk() { if (!BASE[0] || !SECT) return; const S = SECT, t = S.tiers.map(x => x.top);
+  const add = (lx, lz, top, robe, art, face) => { const o = OUTFITS[robe]; const { holder, rig } = makeNPC(BASE[SECT_FOLK.length % 2 ? 1 : 0] || BASE[0], [[/^huku|wear|Tops|Bottoms/i, o.tint], [/^hair/i, 0x1a1a24]], 1.66 + (SECT_FOLK.length % 3) * .05); const [x, z] = S.W(lx, lz); holder.position.set(x, top, z); holder.rotation.y = face ?? (S.f > 0 ? 0 : Math.PI);
+    SECT_FOLK.push({ g: holder, rig, st: { walk: 0, phase: 0 }, art, top, off: SECT_FOLK.length * .13 }); };
+  for (let i = 0; i < 6; i++) add(-5 + (i % 3) * 5, 2.5 + Math.floor(i / 3) * 3.5, t[0], 'sect', 'swallow_kick');
+  add(-6, 22.5, t[1], 'sect_inner', null); add(-14.5, 23, t[1], 'sect_inner', 'ward'); add(14, 31, t[1], 'sect_inner', 'stance');
+  for (const s of [-1, 1]) { add(s * 2.9, 20.8, t[1], 'sect_inner', null); add(s * 2.9, 34.8, t[2], 'sect_core', null); add(s * 2.9, 56.8, t[3], 'sect_direct', null); }
+  add(-9.5, 40, t[2], 'sect_core', 'stance'); add(9.5, 40, t[2], 'sect_core', 'palm'); add(0, 60, t[3], 'sect_direct', null); }
+function sectTick(dt, t) { sectGate(dt); if (!SECT) return; const near = Math.hypot(pos.x - SECT.ox, pos.z - (SECT.oz + 28 * SECT.f)) < 110;
+  for (const F of SECT_FOLK) { F.g.visible = near; if (!near) continue; if (F.art) { const a = ARTS[F.art] ? ARTS[F.art] : { dur: 1.1 }, per = (a.dur || 1) * 2.4 + 1.2, k = ((t + (F.art === 'swallow_kick' ? 0 : F.off)) % per) / ((a.dur || 1) * 2.4); F.st.art = { id: F.art, k: Math.min(1, k), err: F.art === 'swallow_kick' ? .12 : 0, seed: F.off * 7 }; } else F.st.art = null;
+    animate(F.rig, F.st, t + F.off); F.g.position.y = F.top + (F.st.artLift || 0); } }
 
 function update(dt, t) {
   const sdt = dt * timeSpeed; pollPad(dt);
   advanceAge(sdt); L.hour += sdt * 24 / SEC_PER_DAY; if (L.hour >= 24) { L.hour -= 24; L.day++; }
-  climateTick(dt, sdt); caravanTick(dt, t); artTick(dt, t); wardenTick(dt, t);
+  climateTick(dt, sdt); caravanTick(dt, t); artTick(dt, t); wardenTick(dt, t); societyTick(dt, t); sectTick(dt, t);
   L.energy = Math.max(0, L.energy - sdt * .05);
   if (L.age >= lifespan(L)) { die('old age'); return; }
   const R = RACES[L.race], H = heightOf(L), ri = realmIdx(L.level);
@@ -4122,7 +4343,7 @@ async function start() {
   const track = k => e => { prog[k] = { l: e.loaded, t: e.total }; upd(); };
   try {
     await Promise.all([loadBase(0, track(0)), loadBase(1, track(1))]);
-    spawnNPCs(); spawnGoblins(); spawnHunters(); spawnCaravans(); buildArtPlaces(); await spawnFoxes(); await loadHorse();
+    spawnNPCs(); spawnGoblins(); spawnHunters(); spawnCaravans(); buildArtPlaces(); buildMarkets(); buildSect(); await spawnFoxes(); await loadHorse();
   } catch (err) { $('loadMsg').textContent = 'Could not load the characters: ' + err.message; console.error(err); return; }
   $('loadMsg').textContent = 'Looking for your saved life…';
   const local = store.get(), remote = await cloud.get();
@@ -4198,7 +4419,7 @@ function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name ===
   if (!best) { bd = 1e9; for (const H of GHOMES) { if (H.V !== V) continue; const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
-window.__game = { ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { get SECT() { return SECT; }, sectTier, openScripture, changerPanel, openAuction, openHall, openUnder, startExam, srank, addSS, ss, get EXAM() { return EXAM; }, get AUCTION() { return AUCTION; }, giveRobe, ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
