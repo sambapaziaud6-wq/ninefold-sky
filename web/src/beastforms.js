@@ -71,6 +71,7 @@ export function makeQuad(kind) {
   const state = { ph: 0, bite: 0, t: 0 };
   return {
     g, kind, height: S.sh * 1.25, reach: S.len * .9 + .6, spd: S.spd, quad: true, roar: !!S.roar,
+    parts: { body, head, jaw, tail, segs, legs, coat, hs, bh, L2, G, S },
     pounce() { state.bite = .45; },
     update(dt, speed, t) { // speed in m/s along the ground
       const run = Math.min(1, Math.max(0, (speed - S.sh * 1.6) / (S.sh * 2))), moving = speed > .1;

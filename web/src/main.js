@@ -12,6 +12,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { ecoNew, ecoDay, ecoKill, fed, SPECIES as ECO_SPECIES, SP, HABITATS, LEVEL, heads, trend } from './ecosystem.js';
+import { makeVariant, TIERS, TIER_LV, TIER_HP, SHAPES } from './variants.js';
 import { calendar, sunInfo, solarHour, seasonLook, moonLight, moonName, baseTemp, diurnal, WEATHER, weatherAt, SEASON_NAME } from './climate.js';
 
 const $ = id => document.getElementById(id);
@@ -1211,6 +1212,7 @@ function sellRows(filter) {
     return { label: `${ITEMS[k].name} ×${n}`, col: TIERCOL[ITEMS[k].tier], sub: `${ITEMS[k].tier} · sells for ${p} coins each`, btn: `Sell all (${n * p})`, act: () => { L.coins += n * p; take(k, n); toast(`Sold ${n} ${ITEMS[k].name} for ${n * p} coins.`); } }; });
 }
 function usePill(k) {
+  if (CORE_XP[k]) return absorbCore(k);
   if (k.startsWith('d_') || ['spirit_rice', 'spirit_meat', 'wine', 'lotus_seed', 'ember_peach'].includes(k)) return eatFood(k);
   take(k, 1);
   if (k === 'healpill') { L.hp = maxHp(L); toast('Warmth spreads through you. Health restored.'); }
@@ -1704,9 +1706,9 @@ function killGoblin(e) {
   if (e.boss) { L.dun.boss = true; give('tusk', 3, true); banner('Gnarltooth defeated'); toast(`Gnarltooth falls. You take his key and ${c} coins. His chest is by the throne.`); questKill('boss'); }
   else { if (rnd() < .6) give('tusk', 1, true); toast(`The goblin collapses. You find ${c} coins${count('tusk') ? ' and a tusk' : ''}.`); questKill('goblin'); }
 }
-const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable(), MONSTERS.filter(m => m.dead <= 0 && m.g.visible), WARDEN && WARDEN.dead <= 0 && WARDEN.g.visible ? [WARDEN] : [], EXAM && EXAM.e.dead <= 0 ? [EXAM.e] : []);
+const enemies = () => foxes.concat(goblins, hunters, FAUNA.huntable(), WILDB.filter(b => b.dead <= 0 && b.g.visible), MONSTERS.filter(m => m.dead <= 0 && m.g.visible), WARDEN && WARDEN.dead <= 0 && WARDEN.g.visible ? [WARDEN] : [], EXAM && EXAM.e.dead <= 0 ? [EXAM.e] : []);
 let target = null;
-function hitEnemy(e, dmg) { if (e.kind === 'guardian') { hitWarden(e, dmg); return; } if (e.kind === 'animal') { FAUNA.hit(e, dmg); return; } if (e.kind === 'monster') { hitMonster(e, dmg); return; } if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
+function hitEnemy(e, dmg) { if (e.kind === 'wildbeast') { hitWild(e, dmg); return; } if (e.kind === 'guardian') { hitWarden(e, dmg); return; } if (e.kind === 'animal') { FAUNA.hit(e, dmg); return; } if (e.kind === 'monster') { hitMonster(e, dmg); return; } if (e.kind === 'npc') { hitVillager(e, dmg); return; } if (e.kind === 'hunter') { hitHunter(e, dmg); return; } e.hp -= dmg; e.flash = .2; e.angry = 8; target = { e, t: 5 }; if (e.hp <= 0) (e.kind === 'goblin' ? killGoblin : killFox)(e); }
 function killFox(f) { f.dead = 45; f.g.visible = false; ecoTake('spiritfox', f.g.position.x, f.g.position.z); const c = 4 + f.lv; L.coins += c; gainXp(25 + f.lv * 8, 'defeated a spirit fox'); const core = rnd() < .5; if (core) give('foxcore', 1, true); if (rnd() < .6) give('spirit_meat', 1, true);
   toast(`The spirit fox fades into mist. You find ${c} coins${core ? ' and a glowing spirit core' : ''}.`); questKill('fox'); }
 function updateGoblins(dt, t) {
@@ -2921,7 +2923,7 @@ addEventListener('mousemove', e => {
   lastMX = e.clientX; lastMY = e.clientY;
   yaw -= dx * .004 * SENS; pitch = Math.max(fp ? -1.3 : -.85, Math.min(1.3, pitch + dy * .004 * SENS));
 });
-cv.addEventListener('wheel', e => { dist = Math.max(1.4, Math.min(12, dist + Math.sign(e.deltaY) * .5)); }, { passive: true });
+cv.addEventListener('wheel', e => { dist = Math.max(1.4, Math.min(12, dist + Math.sign(e.deltaY) * .5)); localStorage.setItem('ninefold.camdist', dist); const sl = $('camd'); if (sl) { sl.value = dist; $('camdV').textContent = dist.toFixed(1) + ' m'; } }, { passive: true });
 { const st = $('stick'), knob = st.querySelector('i'); let id = null, cx = 0, cy = 0;
   st.addEventListener('pointerdown', e => { id = e.pointerId; const r = st.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; st.setPointerCapture(id); });
   st.addEventListener('pointermove', e => { if (e.pointerId !== id) return; let dx = e.clientX - cx, dy = e.clientY - cy; const m = Math.hypot(dx, dy); if (m > 50) { dx *= 50 / m; dy *= 50 / m; }
@@ -3203,7 +3205,7 @@ function toggleForm() { const B = bloodOf(); if (!B || FX) return;
   FX = transformFX(scene, new THREE.Vector3(pos.x, FORM && FORM.beast.fly ? groundY(pos.x, pos.z) : pos.y, pos.z), B.form === 'dragon' ? (DRAGON_KINDS[L.dragonKind] || DRAGON_KINDS.storm).col : B.form === 'snake' ? 0xb8ffb0 : 0xffd8a0, B.form === 'dragon' ? 2 : 1); FX.going = !FORM; SFX.spell && SFX.spell(); }
 function setForm(on, quiet) { const B = bloodOf();
   if (FORM) { if (FORM.beast.g.parent) FORM.beast.g.parent.remove(FORM.beast.g); FORM = null; } if (pv) pv.holder.visible = true;
-  if (on && B) { if (B.form === 'dragon' && !DRAGON_KINDS[L.dragonKind]) L.dragonKind = 'storm'; const sc = (.45 + .55 * growth(L.age)) * (L.level >= 30 ? 1.2 : 1), kind = B.form, dk = L.dragonKind, beast = kind === 'dragon' ? (dk === 'storm' ? makeSerpent('dragon', sc) : makeWyvernForm(dk, sc)) : kind === 'snake' ? makeSerpent(kind, sc) : kind === 'eagle' ? makeEagleForm(sc) : realQuad(kind);
+  if (on && B) { if (B.form === 'dragon' && !DRAGON_KINDS[L.dragonKind]) L.dragonKind = 'storm'; const sc = (.45 + .55 * growth(L.age)) * (L.level >= 30 ? 1.2 : 1) * (B.form === 'dragon' ? DRAGON_GROW[realmIdx(L.level)] || 1 : 1), kind = B.form, dk = L.dragonKind, beast = kind === 'dragon' ? (dk === 'storm' ? makeSerpent('dragon', sc) : makeWyvernForm(dk, sc)) : kind === 'snake' ? makeSerpent(kind, sc) : kind === 'eagle' ? makeEagleForm(sc) : realQuad(kind);
     if (beast.serpent) { scene.add(beast.g); beast.reset(pos.clone(), new THREE.Vector3(Math.sin(player.rotation.y), 0, Math.cos(player.rotation.y))); } else { player.add(beast.g); if (!beast.wyvern) beast.g.scale.setScalar(sc); }
     FORM = { beast, kind, sc, alt: 0, altT: beast.fly ? 3 : 0 }; if (pv) pv.holder.visible = false; }
   L.form = FORM ? 'beast' : 'human'; if (!quiet) hud(); }
@@ -3433,13 +3435,16 @@ let bannerT; function banner(t) { const b = $('banner'); b.textContent = t; b.st
 let cRace = 0, cCls = 0, cElem = 0, cLook = 0;
 function renderCreate() {
   $('looks').innerHTML = LOOKS.map((r, i) => `<button data-i="${i}" class="${i === cLook ? 'on' : ''}">${r}</button>`).join('');
-  $('races').innerHTML = RACES.map((r, i) => `<button data-i="${i}" class="${i === cRace ? 'on' : ''}">${r.name}</button>`).join('');
+  $('races').innerHTML = RACES.map((r, i) => `<button data-i="${i}" class="rcard ${i === cRace ? 'on' : ''}"><b data-i="${i}">${r.name}</b><span data-i="${i}">${RACE_LORE[i][0]}</span><i data-i="${i}">${r.h} m · lives ${r.life} years</i></button>`).join('');
   $('classes').innerHTML = CLASSES.map((c, i) => `<button data-i="${i}" class="${i === cCls ? 'on' : ''}">${c.name}</button>`).join('');
   $('elems').innerHTML = ELEMENTS.map((e, i) => `<button data-i="${i}" class="${i === cElem ? 'on' : ''}">${e[0]}</button>`).join('');
   const r = RACES[cRace], c = CLASSES[cCls];
   $('raceNote').textContent = `Strong: ${r.strong}. Weak: ${r.weak}. Adult height ${r.h} m, natural lifespan ${r.life} years.`;
   $('classNote').textContent = `Weapon: ${c.weapon}. Starting skills: ${c.skills}.`;
   $('elemWrap').style.display = (r.name === 'Spiritborn' || c.name === 'Elementalist') ? 'block' : 'none';
+  $('stageCap').innerHTML = `<div class="sn">${r.name}</div><div class="st">${RACE_LORE[cRace][0]}</div><div class="sp">${c.name} · ${LOOKS[cLook]}${cRace === 2 ? ' · bloodline decided at birth' : ''} · drag to turn</div>`;
+  $('raceNote').textContent = `${RACE_LORE[cRace][1]} Strong: ${r.strong}. Weak: ${r.weak}. Adult height ${r.h} m, natural lifespan ${r.life} years.`;
+  if (typeof stageModel === 'function' && typeof renderer !== 'undefined') stageModel();
 }
 const pick = (id, f) => $(id).onclick = e => { if (e.target.dataset.i) { f(+e.target.dataset.i); renderCreate(); } };
 pick('looks', i => cLook = i); pick('races', i => cRace = i); pick('classes', i => cCls = i); pick('elems', i => cElem = i);
@@ -3457,6 +3462,8 @@ function escapeKey() {
 $('tBag').onclick = () => { if (phase === 'play') { if (panel) closePanel(); else openBag(); } };
 $('tMenu').onclick = () => { if (phase === 'play') { renderSpeeds(); show('menu'); } };
 $('mResume').onclick = hideScreens; $('mCam').onclick = () => { hideScreens(); toggleCam(); }; $('mLight').onclick = () => { hideScreens(); toggleLight(); };
+{ const sl = $('camd'), sv = () => { $('camdV').textContent = (+sl.value).toFixed(1) + ' m'; }; const saved = +localStorage.getItem('ninefold.camdist'); if (saved) dist = saved; sl.value = dist; sv();
+  sl.oninput = () => { dist = +sl.value; localStorage.setItem('ninefold.camdist', dist); sv(); }; }
 { const sl = $('sens'); sl.value = SENS; const sv = () => { $('sensV').textContent = '×' + (+sl.value).toFixed(1); }; sv(); sl.oninput = () => { SENS = +sl.value; localStorage.setItem('ninefold.sens', SENS); sv(); }; }
 function renderSpeeds() { $('speeds').innerHTML = [1, 10, 60].map(s => `<button data-s="${s}" class="${s === timeSpeed ? 'on' : ''}">×${s}</button>`).join(''); }
 $('speeds').onclick = e => { if (e.target.dataset.s) { timeSpeed = +e.target.dataset.s; renderSpeeds(); } };
@@ -3517,6 +3524,7 @@ function frame() {
   lighting(L ? (CLIM ? solarHour(L.hour, CLIM.sun) : L.hour) : 17.2, t, dt);
   for (const n of npcs) if (phase !== 'play') animate(n.rig, n.st, t);
   if (phase !== 'play') { const a = t * .04; camera.position.set(Math.sin(a) * 30, 9, Math.cos(a) * 30 - 2); camera.lookAt(0, 2.5, 0); }
+  if (phase === 'create' && $('create').classList.contains('show')) { stageModel(); stageFrame(dt, t); return; }
   renderer.render(scene, camera);
 }
 // ================= ARTS: techniques you learn by watching a teacher, copying, reading scrolls, deciphering tablets and awakening your blood =================
@@ -4262,10 +4270,137 @@ function ecoPanel(h) { if (!ECO) ECO = ecoLoad(); h = h || habitatAt(pos.x, pos.
  }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-hab]'); if (a) { e.preventDefault(); ecoPanel(a.dataset.hab); } });
 
+// ================= WILD BEASTS: fantasy variants of real animals (src/variants.js) living in lairs =================
+// Each lair holds a family of one variant in the habitat that suits it: Elder wolf packs and Awakened beasts in the forests,
+// prides of lions on the steppe, crystal tigers and armoured bears in the crags, Blighted beasts in the Ember Wastes,
+// and one Beast Monarch deep in the southern forest. Threat is readable before the fight: size, colour, glow, aura, shape.
+var WILDB = [], WILD_LAIRS = [];
+// a dragon's true body grows with its realm (our own ladder): Mortal Shell 1×, Awakened Vein 1.3×, Flowing Core 1.65×, Radiant Soul 2.1×, Sky Sovereign 2.7×
+var DRAGON_GROW = [1, 1.3, 1.65, 2.1, 2.7];
+var WILD_KIND = { wolf: { hp: 45, dmg: 1, spd: 6.2, eco: 'wolf' }, tiger: { hp: 90, dmg: 1.35, spd: 6.6, eco: 'snowpard' }, lion: { hp: 100, dmg: 1.3, spd: 6, eco: 'steppelion' }, bear: { hp: 130, dmg: 1.5, spd: 5.2, eco: 'ironbear' } };
+var EL_DMG = { Ember: 'fire', Frost: 'cold', Storm: 'phys', Shade: 'dark', Dawn: 'phys', Stone: 'phys', Gale: 'phys', Tide: 'cold', Venom: 'poison' };
+var CORE_ITEM = [null, null, 'core_aw', 'core_as', 'core_so', 'core_mo', 'core_bl'];
+Object.assign(ITEMS, {
+  core_aw: { name: 'Awakened beast core', tier: 'Fine', price: 60, use: 'Absorb', note: 'a beast core of the low orders · absorb for 300 XP, or sell' },
+  core_as: { name: 'Ascended beast core', tier: 'Rare', price: 400, use: 'Absorb', note: 'a mid-order beast core · absorb for 2,500 XP' },
+  core_so: { name: 'Sovereign beast core', tier: 'Treasure', price: 2500, use: 'Absorb', note: 'a high-order beast core · absorb for 15,000 XP' },
+  core_mo: { name: 'Monarch core', tier: 'Treasure', price: 12000, use: 'Absorb', note: 'the heart-core of a Beast Monarch · absorb for 60,000 XP' },
+  core_bl: { name: 'Blighted core', tier: 'Rare', price: 300, use: 'Absorb', note: 'corrupted: 2,000 XP, but it burns your meridians (−30% health)' } });
+var CORE_XP = { core_aw: 300, core_as: 2500, core_so: 15000, core_mo: 60000, core_bl: 2000 };
+function absorbCore(k) { take(k); const xp = CORE_XP[k]; if (realmIdx(L.level) >= 2 && k === 'core_aw') { gainXp(Math.round(xp * .35), 'a beast core'); toast('The small core barely stirs your qi now.'); return; }
+  gainXp(xp, 'absorbing a beast core'); if (k === 'core_bl') { damage(Math.round(maxHp(L) * .3), 'a Blighted core', 'dark'); toast('Black heat claws through your meridians. Power, at a price.'); } else toast(`The core melts into your dantian. +${xp} XP.`); }
+function buildWildLairs() { const R = (i, k) => fhash('lair' + i + ':' + k);
+  const LAIRS = [
+    ['forest', 'wolf', 1, 'Ember', null, 3], ['forest', 'wolf', 2, 'Frost', null, 2], ['forest', 'bear', 1, 'Stone', null, 1], ['forest', 'tiger', 2, 'Ember', null, 1],
+    ['forest', 'tiger', 3, 'Storm', null, 1], ['forest', 'bear', 3, 'Stone', null, 1], ['forest', 'wolf', 3, 'Shade', null, 2], ['forest', 'wolf', 4, 'Shade', 'twin', 1],
+    ['forest', 'tiger', 4, 'Gale', 'wings', 1], ['forest', 'tiger', 5, 'Dawn', null, 1],
+    ['steppe', 'lion', 1, 'Dawn', null, 3], ['steppe', 'lion', 3, 'Dawn', null, 1], ['steppe', 'lion', 4, 'Ember', 'tails', 1], ['steppe', 'tiger', 2, 'Venom', null, 1],
+    ['mountain', 'tiger', 3, 'Frost', null, 1], ['mountain', 'bear', 4, 'Frost', 'armour', 1], ['mountain', 'wolf', 2, 'Storm', null, 2],
+    ['wastes', 'wolf', 6, 'Shade', null, 3], ['wastes', 'tiger', 6, 'Shade', null, 1], ['wastes', 'lion', 6, 'Shade', null, 1], ['wetland', 'bear', 2, 'Tide', null, 1] ];
+  LAIRS.forEach(([hab, kind, tier, el, shape, n], i) => { let at = null;
+    for (let t = 0; t < 400 && !at; t++) { const x = -285 + R(i, t * 2) * 570, z = -790 + R(i, t * 2 + 1) * 1080; if (habitatAt(x, z) !== hab || groundY(x, z) < .3) continue;
+      if ([WILLOW, ...VILLAGES].some(V => Math.hypot(x - V.x, z - V.z) < V.r + 55) || MON_CAMPS.some(C => Math.hypot(x - C.x, z - C.z) < 35) || WILD_LAIRS.some(L2 => Math.hypot(x - L2.x, z - L2.z) < 45)) continue;
+      if (tier === 5 && z > -380) continue; if (blocked(x, z, 1.2, groundY(x, z))) continue; at = [x, z]; }
+    if (!at) return; const lair = { x: at[0], z: at[1], kind, tier, el, hab }; WILD_LAIRS.push(lair);
+    for (let j = 0; j < n; j++) spawnWild(kind, tier, el, shape || SHAPES[(i + j) % 4], lair, j); }); }
+function spawnWild(kind, tier, el, shape, lair, j) { const M = makeVariant(kind, tier, el, shape), K = WILD_KIND[kind], x = lair.x + (j % 2 ? 4 : -4) * j, z = lair.z + j * 3;
+  M.g.position.set(x, groundY(x, z), z); M.g.traverse(o => { if (o.isMesh) o.frustumCulled = true; }); scene.add(M.g);
+  const lv = TIER_LV[tier] + j, max = Math.round(K.hp * TIER_HP[tier] * (1 + lv / 30));
+  WILDB.push({ kind: 'wildbeast', base: kind, M, g: M.g, name: M.name, grade: TIERS[tier], tier, el, lv, hp: max, max, dead: 0, cd: 1, ecd: 3, lair, home: new THREE.Vector3(x, 0, z), goal: null, wait: Math.random() * 5, angry: 0, warned: 0, spd: 0 }); }
+var wildTalk = { wolf: ['"Two-legged one. You walk in my hunting ground."', '"The pack remembers your scent. Go."'], tiger: ['"Little cultivator, this forest is mine. Leave, or be eaten."', '"You fight well... for food."'], lion: ['"Kneel to the pride, or feed it."', '"Your blood is warm. I will remember it."'], bear: ['"These mountains were old before your kind. Leave."', '"Hm. You sting."'] };
+function wildTick(dt, t) { if (!L || phase !== 'play') return; const inside = pos.x < -350 || pos.x > 350;
+  for (const B of WILDB) { const g = B.g, d = Math.hypot(g.position.x - pos.x, g.position.z - pos.z);
+    if (B.dead > 0) { B.dead -= dt; if (B.dead <= 0 && d > 60) { B.hp = B.max; g.position.set(B.home.x, groundY(B.home.x, B.home.z), B.home.z); g.visible = true; B.angry = 0; B.warned = 0; } else B.dead = Math.max(B.dead, .01); continue; }
+    g.visible = !inside && d < 150; if (!g.visible) continue;
+    const homeD = Math.hypot(g.position.x - B.home.x, g.position.z - B.home.z), aggro = B.tier === 6 ? 26 : 6 + B.tier * 3.5;
+    let tx = null, tz = null, run = false;
+    if (homeD > 45) { B.angry = 0; tx = B.home.x; tz = B.home.z; run = true; B.hp = Math.min(B.max, B.hp + B.max * .05 * dt); }
+    else if ((B.angry > 0 || d < aggro) && B.tier >= 1 && !anyOverlay()) {
+      if (!B.warned) { B.warned = 1; SFX.growl && SFX.growl(); if (B.tier >= 3) { fxRing(g.position, 3 * B.M.size, B.M.col, 1.2); fxBurst(g.position.clone().setY(g.position.y + B.M.size), B.M.col, 30, 6, 1); }
+        toast(B.tier === 5 ? `${B.name}: ${wildTalk[B.base][0]}` : B.tier === 6 ? `The ${B.name.toLowerCase()} shrieks and charges. Its red eyes do not blink.` : B.tier >= 3 ? `The ${B.name.toLowerCase()} roars. Its aura flares (level ${B.lv}).` : `The ${B.name.toLowerCase()} growls and lowers its head (level ${B.lv}).`); }
+      if (B.tier <= 1 && !B.angry && d > 5) { tx = null; } else { tx = pos.x; tz = pos.z; run = true; }
+      B.angry = Math.max(0, B.angry - dt);
+      const reach = B.M.reach * B.M.size * .75 + .7;
+      B.cd -= dt; if (d < reach && B.cd <= 0) { B.cd = 1.7 - B.tier * .08; B.M.pounce(); damage(Math.round((4 + B.lv * 1.6) * WILD_KIND[B.base].dmg * (B.tier === 6 ? 1.3 : 1)), `the ${B.name.toLowerCase()}`, B.tier === 6 ? 'dark' : 'phys'); }
+      B.ecd -= dt; if (B.tier >= 3 && d < 16 && B.ecd <= 0) { B.ecd = 7 - Math.min(3, B.tier - 3); wildSpell(B); } }
+    else { B.wait -= dt; if (B.wait <= 0) { B.wait = 4 + Math.random() * 8; const a = Math.random() * 6.28, r = Math.random() * 12; B.goal = Math.random() < .6 ? [B.home.x + Math.cos(a) * r, B.home.z + Math.sin(a) * r] : null; } if (B.goal) { tx = B.goal[0]; tz = B.goal[1]; } }
+    let speed = 0; if (tx !== null) { const dx = tx - g.position.x, dz = tz - g.position.z, dd = Math.hypot(dx, dz), stop = tx === pos.x ? B.M.reach * B.M.size * .6 : .8;
+      if (dd > stop) { const want = run ? WILD_KIND[B.base].spd * (1 + B.tier * .06) : 1.3 * Math.sqrt(B.M.size); B.spd += (want - B.spd) * Math.min(1, dt * 3); const nx = g.position.x + dx / dd * B.spd * dt, nz = g.position.z + dz / dd * B.spd * dt;
+        if (!blocked(nx, nz, .4 * B.M.size, g.position.y)) { g.position.x = nx; g.position.z = nz; } else B.goal = null; speed = B.spd; }
+      else { B.spd = 0; if (!run) B.goal = null; }
+      const ry = Math.atan2(dx, dz); let dr = ry - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * Math.min(1, dt * 6); }
+    g.position.y = groundY(g.position.x, g.position.z);
+    if (d < 90) B.M.update(dt, speed / B.M.size, t); } }
+function wildSpell(B) { const p = pos.clone(), c = B.M.col, el = B.tier === 6 ? 'Shade' : B.tier === 5 ? 'Dawn' : B.el, dmg = Math.round((6 + B.lv * 1.3) * (B.tier === 6 ? 1.2 : 1));
+  if (el === 'Storm' || el === 'Dawn') fxPillar(p, c, 1.2, 30, .8); else if (el === 'Frost' || el === 'Stone' || el === 'Tide') { fxRing(p, 3.5, c, .9); fxBurst(p.clone().setY(p.y + .3), c, 24, 5, .9); } else { fxBurst(B.g.position.clone().setY(B.g.position.y + B.M.size), c, 36, 9, 1); fxRing(p, 2.5, c, .8); }
+  const verb = { Ember: 'breathes fire', Frost: 'breathes freezing mist', Storm: 'calls down lightning', Shade: 'lashes out with shadow', Dawn: 'blazes with golden light', Stone: 'splits the ground with crystal spikes', Gale: 'slashes the air into blades', Tide: 'crashes a wave over you', Venom: 'spits venom' }[el];
+  if (Math.hypot(B.g.position.x - pos.x, B.g.position.z - pos.z) < 16) { damage(dmg, `the ${B.name.toLowerCase()}'s ${el.toLowerCase()} attack`, B.tier === 6 ? 'dark' : EL_DMG[el]); toast(`The ${B.name.toLowerCase()} ${verb}!`); } }
+function hitWild(e, dmg) { e.hp -= dmg; e.angry = 15; target = { e, t: 5 }; if (e.hp > 0) { if (e.tier === 5 && e.hp < e.max * .3 && !e.said) { e.said = 1; toast(`${e.name}: ${wildTalk[e.base][1]}`); } return; }
+  e.dead = e.tier >= 5 ? 2400 : e.tier >= 3 ? 900 : 300; e.g.visible = false; e.M.g.visible = false;
+  const xp = Math.round(20 * (1 + e.tier) ** 2 * (1 + e.lv / 20) * (e.tier === 6 ? 1.3 : 1)), c = Math.round(3 + e.lv * (1 + e.tier)); L.coins += c; gainXp(xp, `defeating a ${e.name.toLowerCase()}`);
+  give(e.base === 'wolf' ? 'pelt' : 'hide', 1, true); give('meat', 2 + e.tier, true); if (e.tier >= 2) give('spirit_meat', 1, true); const ci = CORE_ITEM[e.tier]; if (ci) give(ci, 1, true);
+  ecoTake(e.tier === 6 ? 'emberhound' : WILD_KIND[e.base].eco, e.g.position.x, e.g.position.z);
+  toast(`The ${e.name.toLowerCase()} falls. +${c} coins, meat and ${e.base === 'wolf' ? 'a pelt' : 'a hide'}${ci ? `, and a ${ITEMS[ci].name.toLowerCase()}` : ''}.`);
+  if (e.tier >= 4) { deed(e.tier === 5 ? 8 : 4, `slew the ${e.name}`); banner(`${e.name} slain`); } }
+
+// ================= CHARACTER CREATION STAGE: your future self stands on a spirit-stone dais while you choose =================
+// Samba asked for a creation screen that feels like the game already started: the chosen people shown in 3D, turning slowly
+// on a rune-ringed dais under the first sky, with mist and drifting motes; drag to turn them. The cards on the right carry each
+// people's story and numbers. Our own presentation, inspired by how big RPGs stage their character creators.
+var STAGE = null;
+var RACE_LORE = [
+  ['Children of the river towns of Varendell', 'Short-lived and restless, humans learn every art faster than any other people, and their kingdoms cover the Cradle.'],
+  ['Wardens of the Silverleaf woods', 'They live four centuries, hear danger before it comes and shape qi like water, but their bodies are slight.'],
+  ['Peoples of the Ashmane Steppe', 'Each is born with a beast\'s blood: wolf, tiger, snake, even the rare dragon. Some are born in beast shape.'],
+  ['Stone-born folk of Ironhold', 'Their forges ring day and night and their oaths bind like law. No people crafts or mines as well.'],
+  ['Born where a spirit vein breaks the earth', 'One element sings in their blood, and the heavens guard them against the dark arts.']];
+var CLASS_WEAPON = { Mage: 'oak_staff', 'Weapon Master': 'iron_sword', Elementalist: 'oak_staff' };
+function buildStage() { const S = new THREE.Scene(); S.background = new THREE.Color(0x0b1020); S.fog = new THREE.Fog(0x0b1020, 9, 26);
+  S.add(new THREE.HemisphereLight(0x8aa0ff, 0x1a1408, .9));
+  const key = new THREE.DirectionalLight(0xffe2b8, 2.4); key.position.set(3, 6, 5); S.add(key);
+  const rim = new THREE.DirectionalLight(0x7ab0ff, 2.2); rim.position.set(-4, 3, -5); S.add(rim);
+  const up = new THREE.PointLight(0xffc860, 6, 5, 2); up.position.set(0, .3, .8); S.add(up);
+  const stone = new THREE.MeshStandardMaterial({ color: 0x3a3e4a, roughness: .85, metalness: .1 });
+  const dais = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, .4, 48), stone); dais.position.y = -.2; S.add(dais);
+  const step = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, .2, 48), stone); step.position.y = -.5; S.add(step);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.38, 64), new THREE.MeshBasicMaterial({ color: 0xf1c86a, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = .01; S.add(ring);
+  const runes = new THREE.Group(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = new THREE.Mesh(new THREE.PlaneGeometry(.12, .2), ring.material); r.position.set(Math.cos(a) * 1.1, .015, Math.sin(a) * 1.1); r.rotation.set(-Math.PI / 2, 0, -a); runes.add(r); } S.add(runes);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 12, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0x9fb8ff, transparent: true, opacity: .06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 6; S.add(beam);
+  const g = new THREE.BufferGeometry(), n = 260, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([(Math.random() - .5) * 14, Math.random() * 6, (Math.random() - .5) * 10 - 2], i * 3); g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+  const motes = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffe0a0, size: .045, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false })); S.add(motes);
+  for (let i = 0; i < 9; i++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(.4 + Math.random() * .8, 0), stone); const ang = -1.2 + i * .35; r.position.set(Math.sin(ang) * (7 + Math.random() * 3), 1 + Math.random() * 4, -Math.cos(ang) * (7 + Math.random() * 3)); r.userData.bob = Math.random() * 6; S.add(r); }
+  const sky = new THREE.BufferGeometry(), sa = new Float32Array(500 * 3); for (let i = 0; i < 500; i++) { const th = Math.random() * 6.28, ph = Math.random() * 1.4; sa.set([Math.cos(th) * Math.cos(ph) * 40, Math.sin(ph) * 40, Math.sin(th) * Math.cos(ph) * 40 - 10], i * 3); } sky.setAttribute('position', new THREE.BufferAttribute(sa, 3));
+  S.add(new THREE.Points(sky, new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, sizeAttenuation: false })));
+  const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .1, 100);
+  STAGE = { S, cam, ring, runes, motes, up, holder: null, rig: null, st: { phase: 0 }, key: '', tok: 0, rot: .4, spin: 0, drag: null };
+  const cv = renderer.domElement;
+  $('create').addEventListener('pointerdown', e => { if (e.target === $('create') || e.target.id === 'stageHint') STAGE.drag = e.clientX; });
+  addEventListener('pointermove', e => { if (STAGE.drag !== null) { STAGE.rot += (e.clientX - STAGE.drag) * .012; STAGE.drag = e.clientX; STAGE.spin = 3; } });
+  addEventListener('pointerup', () => { STAGE.drag = null; }); }
+async function stageModel() { if (!STAGE) buildStage(); const key = [cRace, cLook, cCls, cElem].join(':'); if (STAGE.key === key) return; STAGE.key = key; const tok = ++STAGE.tok;
+  const base = await loadBase(cLook); if (tok !== STAGE.tok) return;
+  if (STAGE.holder) STAGE.S.remove(STAGE.holder);
+  const root = SkeletonUtils.clone(base.vrm.scene), holder = new THREE.Group(); holder.add(root); const rig = new Rig(root, base.names);
+  const R = RACES[cRace], C = CLASSES[cCls], useEl = R.name === 'Spiritborn' || C.name === 'Elementalist', col = useEl ? ELEMENTS[cElem][1] : 0x9fd0ff;
+  try { raceLook({ root, rig, race: cRace, seed: .37, beast: cRace === 2 ? 'tiger' : undefined, elem: col, female: cLook === 1, beard: cLook !== 1, robe: 0x6f9a78, cape: 0x2e4a3a, hair: 0x8a4a22 }); } catch (e) { console.warn('stage look', e); }
+  if (R.halo && rig.b.head) { const h = new THREE.Mesh(new THREE.TorusGeometry(.12, .006, 8, 40), new THREE.MeshBasicMaterial({ color: col })); h.position.set(0, .25, -.02); h.rotation.x = Math.PI / 2 - .2; rig.b.head.add(h); }
+  const wid = CLASS_WEAPON[C.name]; if (wid && WEAPONS[wid]) { const keep = L; try { L = { weapon: wid }; mountWeapon(rig, col); } catch (e) { console.warn('stage weapon', e); } L = keep; }
+  holder.scale.setScalar(R.h / base.height); STAGE.S.add(holder); STAGE.holder = holder; STAGE.rig = rig; STAGE.st = { phase: 0 }; STAGE.h = R.h;
+  STAGE.ring.material.color.setHex(useEl ? col : C.magic ? 0xb8a8ff : 0xf1c86a); STAGE.up.color.setHex(useEl ? col : 0xffc860);
+  holder.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); }
+function stageFrame(dt, t) { if (!STAGE) return; const S = STAGE, w = innerWidth, h = innerHeight, wide = w > h * 1.2;
+  S.cam.aspect = w / h; const H = Math.max(1.5, S.h || 1.75), d = 2.6 + H * 2.1; S.cam.position.set(0, H * .75, d); S.cam.lookAt(0, H * .66, 0);
+  if (wide) S.cam.setViewOffset(w, h, w * .2, 0, w, h); else S.cam.clearViewOffset(); S.cam.updateProjectionMatrix();
+  S.spin = Math.max(0, S.spin - dt); if (!S.spin) S.rot += dt * .25; if (S.holder) { S.holder.rotation.y = S.rot; animate(S.rig, S.st, t); }
+  S.runes.rotation.y = t * .15; S.ring.material.opacity = .6 + Math.sin(t * 2) * .25;
+  const a = S.motes.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let y = a.getY(i) + dt * (.15 + (i % 7) * .04); if (y > 6) y = 0; a.setY(i, y); } a.needsUpdate = true;
+  for (const o of S.S.children) if (o.userData.bob !== undefined) o.position.y += Math.sin(t * .6 + o.userData.bob) * .002;
+  renderer.render(S.S, S.cam); }
+
 function update(dt, t) {
   const sdt = dt * timeSpeed; pollPad(dt);
   advanceAge(sdt); L.hour += sdt * 24 / SEC_PER_DAY; if (L.hour >= 24) { L.hour -= 24; L.day++; }
-  climateTick(dt, sdt); caravanTick(dt, t); artTick(dt, t); buffTick(dt); ecoTick(dt); wardenTick(dt, t); societyTick(dt, t); sectTick(dt, t);
+  climateTick(dt, sdt); caravanTick(dt, t); artTick(dt, t); buffTick(dt); ecoTick(dt); wildTick(dt, t); wardenTick(dt, t); societyTick(dt, t); sectTick(dt, t);
   L.energy = Math.max(0, L.energy - sdt * .05);
   if (L.age >= lifespan(L)) { die('old age'); return; }
   const R = RACES[L.race], H = heightOf(L), ri = realmIdx(L.level);
@@ -4488,7 +4623,7 @@ async function start() {
   const track = k => e => { prog[k] = { l: e.loaded, t: e.total }; upd(); };
   try {
     await Promise.all([loadBase(0, track(0)), loadBase(1, track(1))]);
-    spawnNPCs(); spawnGoblins(); spawnHunters(); spawnCaravans(); buildArtPlaces(); buildMarkets(); buildSect(); buildFoodPlaces(); await spawnFoxes(); await loadHorse();
+    spawnNPCs(); spawnGoblins(); spawnHunters(); spawnCaravans(); buildArtPlaces(); buildMarkets(); buildSect(); buildFoodPlaces(); buildWildLairs(); await spawnFoxes(); await loadHorse();
   } catch (err) { $('loadMsg').textContent = 'Could not load the characters: ' + err.message; console.error(err); return; }
   $('loadMsg').textContent = 'Looking for your saved life…';
   const local = store.get(), remote = await cloud.get();
@@ -4564,7 +4699,7 @@ function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name ===
   if (!best) { bd = 1e9; for (const H of GHOMES) { if (H.V !== V) continue; const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
-window.__game = { get ECO() { return ECO; }, ecoPanel, habitatAt, ecoTick, ecoEvents, wolfRaid, ecoFed: (h, id) => fed(ECO, h, id), eatFood, openCook, restaurant, openDining, banquet, foodEffect, get BUFFS() { return L.buffs; }, FOODSPOTS, lifespan, REALM, get SECT() { return SECT; }, sectTier, openScripture, changerPanel, openAuction, openHall, openUnder, startExam, srank, addSS, ss, get EXAM() { return EXAM; }, get AUCTION() { return AUCTION; }, giveRobe, ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { get STAGE() { return STAGE; }, get dist() { return dist; }, WILDB, WILD_LAIRS, hitWild, makeVariant, absorbCore, get ECO() { return ECO; }, ecoPanel, habitatAt, ecoTick, ecoEvents, wolfRaid, ecoFed: (h, id) => fed(ECO, h, id), eatFood, openCook, restaurant, openDining, banquet, foodEffect, get BUFFS() { return L.buffs; }, FOODSPOTS, lifespan, REALM, get SECT() { return SECT; }, sectTier, openScripture, changerPanel, openAuction, openHall, openUnder, startExam, srank, addSS, ss, get EXAM() { return EXAM; }, get AUCTION() { return AUCTION; }, giveRobe, ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
