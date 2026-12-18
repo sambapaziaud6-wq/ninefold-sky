@@ -12,15 +12,24 @@ const mat = (color, o = {}) => { const k = color + JSON.stringify(o); if (!M.has
 function canvasTex(w, h, draw, rep = [1, 1]) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); t.colorSpace = THREE.SRGBColorSpace; return t; }
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 
-// fur coat: back colour fading to a pale belly, with optional stripes (tiger) or rosettes
-function coatTex(S) { return canvasTex(256, 128, (c, w, h) => {
-  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, hex(S.dark || S.col)); g.addColorStop(.35, hex(S.col)); g.addColorStop(.72, hex(S.col)); g.addColorStop(.9, hex(S.belly)); g.addColorStop(1, hex(S.belly)); c.fillStyle = g; c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1400; i++) { c.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${Math.random() * .06})`; c.fillRect(Math.random() * w, Math.random() * h, 1, 3 + Math.random() * 4); } // hair texture
-  if (S.stripe) { c.fillStyle = hex(S.stripe); for (let i = 0; i < 22; i++) { const x = (i + .5) / 22 * w + (Math.random() - .5) * 6; c.beginPath(); c.moveTo(x - 3, 0); for (let y = 0; y <= h * .78; y += 6) c.lineTo(x + Math.sin(y * .08 + i) * 4 - 3 + y * .01, y); for (let y = h * .78; y >= 0; y -= 6) c.lineTo(x + Math.sin(y * .08 + i) * 4 + 3 - y * .015 * (i % 3), y); c.fill(); } }
+// fur coat, painted the way real fur is coloured: a darker saddle along the spine fading through the flank colour to a pale
+// belly (countershading), fine hair streaks, and for tigers real stripe shapes: narrow double-pointed bars that taper at both
+// ends, run down from the spine, fork or break now and then, and vary in width (S.wide: pseudo-melanistic, merged; S.thin: golden/snow).
+function coatTex(S) { return canvasTex(512, 256, (c, w, h) => {
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, hex(S.dark || S.col)); g.addColorStop(.3, hex(S.col)); g.addColorStop(.68, hex(S.col)); g.addColorStop(.86, hex(S.belly)); g.addColorStop(1, hex(S.belly)); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${Math.random() * .07})`; c.fillRect(Math.random() * w, Math.random() * h, 1, 4 + Math.random() * 7); } // hair streaks
+  if (S.guard) for (let i = 0; i < 900; i++) { c.fillStyle = hex(S.guard) + '30'; c.fillRect(Math.random() * w, Math.random() * h * .6, 1, 3 + Math.random() * 4); } // silver-tipped guard hairs
+  if (S.stripe) { c.fillStyle = hex(S.stripe); const n = S.wide ? 18 : 26, wk = S.wide ? 2.2 : S.thin ? .55 : (S.stripeW || 1);
+    const bar = (x, y0, y1, wd, bend) => { c.beginPath(); c.moveTo(x, y0); for (let y = y0; y <= y1; y += 4) { const u = (y - y0) / (y1 - y0), t = Math.sin(u * Math.PI) * wd; c.lineTo(x + Math.sin(u * 3 + bend) * 5 + bend * u * 10 - t, y); }
+      for (let y = y1; y >= y0; y -= 4) { const u = (y - y0) / (y1 - y0), t = Math.sin(u * Math.PI) * wd; c.lineTo(x + Math.sin(u * 3 + bend) * 5 + bend * u * 10 + t, y); } c.fill(); };
+    for (let i = 0; i < n; i++) { const x = (i + .5) / n * w + (Math.random() - .5) * 8, wd = (2.5 + Math.random() * 3.5) * wk, bend = (Math.random() - .5) * 1.4, end = h * (.55 + Math.random() * .25);
+      if (Math.random() < .25) { bar(x, 0, end * .45, wd, bend); bar(x + 3, end * .55, end, wd * .8, bend); } else bar(x, 0, end, wd, bend); // broken bar
+      if (Math.random() < .3) bar(x + 9 + bend * 6, end * .35, end * .8, wd * .6, bend + .5); } // a fork
+    if (S.wide) { c.globalAlpha = .55; c.fillRect(0, 0, w, h * .14); c.globalAlpha = 1; } } // the dark merged saddle of a "black" tiger
 }, [1, 1]); }
 
 export const QUADS = {
-  tiger: { sh: 1.05, len: 1.9, girth: .34, col: 0xd9782a, dark: 0xb85a1a, belly: 0xf4ece0, stripe: 0x1a1210, ear: [.07, .08, 'round'], earIn: 0xf0e8e0, snout: .2, tail: { n: 9, len: .11, r: .05, stripes: true, tip: 0x1a1210 }, spd: 2.1, roar: 1 },
+  tiger: { sh: 1.05, len: 1.9, girth: .34, col: 0xd9782a, dark: 0xb85a1a, belly: 0xf4ece0, stripe: 0x1a1210, ear: [.07, .08, 'round'], earIn: 0xf0e8e0, snout: .2, muzzle: 0xf4f0e8, nose: 0x8a5050, tail: { n: 9, len: .11, r: .05, stripes: true, tip: 0x1a1210 }, spd: 2.1, roar: 1 },
   lion: { sh: 1.1, len: 1.85, girth: .34, col: 0xc49a5a, belly: 0xe8d4b0, mane: 0x6a3a18, ear: [.06, .06, 'round'], earIn: 0x8a6a4a, snout: .2, tail: { n: 9, len: .1, r: .035, tuft: 0x3a2210 }, spd: 1.9, roar: 1 },
   wolf: { sh: .85, len: 1.35, girth: .24, col: 0x7c7872, dark: 0x4a4642, belly: 0xd8d4cc, ear: [.055, .12, 'point'], earIn: 0xd8c8b8, snout: .26, tail: { n: 6, len: .09, r: .06, bush: true, tip: 0x2a2622 }, spd: 2.0 },
   bear: { sh: 1.25, len: 1.85, girth: .45, col: 0x5a3e2a, dark: 0x3a2818, belly: 0x6a4a32, ear: [.06, .05, 'round'], earIn: 0x3a2818, snout: .2, hump: true, tail: { n: 1, len: .08, r: .06 }, spd: 1.5, roar: 1 },
@@ -31,24 +40,25 @@ export const QUADS = {
 
 function legMesh(len, r0, r1, m) { const g = new THREE.CylinderGeometry(r1, r0, len, 10); g.translate(0, -len / 2, 0); const o = new THREE.Mesh(g, m); o.castShadow = true; return o; }
 
-export function makeQuad(kind) {
-  const S = QUADS[kind], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+export function makeQuad(kind, over) {
+  const S = over ? { ...QUADS[kind], ...over, tail: { ...QUADS[kind].tail, ...(over.tail || {}) } } : QUADS[kind], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const coat = new THREE.MeshStandardMaterial({ map: coatTex(S), roughness: 1 }), legM = S.legCol ? mat(S.legCol) : coat, dark = mat(0x1a1410, { roughness: .4 });
   const bh = S.sh * .74, L2 = S.len / 2, G = S.girth;
   const blob = (r, sx, sy, sz, x, y, z, m = coat) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 14), m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; body.add(o); return o; };
   blob(G, .95, 1, L2 / G * .78, 0, bh, 0); // barrel
-  blob(G * 1.12, 1, 1.12, 1.05, 0, bh + G * .1, L2 * .5); // chest and shoulders
-  blob(G * 1.0, 1, 1, 1.05, 0, bh + .02, -L2 * .52); // hips
+  const SH = S.shoulder || 1, HK = S.hindK || 1, drop = (1 - HK) * S.sh * .78; // shoulder mass; HK < 1 = hind legs shorter, back slopes down to the hips (saber-tooth)
+  blob(G * 1.12 * SH, 1, 1.12, 1.05, 0, bh + G * .1 * SH, L2 * .5); // chest and shoulders
+  blob(G * (HK < 1 ? .9 : 1.0), 1, 1, 1.05, 0, bh + .02 - drop, -L2 * .52); // hips
   if (S.hump) blob(G * .7, 1, .8, 1.1, 0, bh + G * .75, L2 * .45);
   // neck and head
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(G * .55, G * .8, S.len * .32, 14), coat); neck.position.set(0, bh + G * .55, L2 * .82); neck.rotation.x = .9; body.add(neck);
   const head = new THREE.Group(); head.position.set(0, bh + G * 1.05, L2 * 1.02); body.add(head);
-  const hs = G * .7; const skull = new THREE.Mesh(new THREE.SphereGeometry(hs, 20, 14), coat); skull.scale.set(1, .9, 1.05); head.add(skull);
-  const sn = new THREE.Mesh(new THREE.CapsuleGeometry(hs * .45, S.snout, 6, 12), coat); sn.rotation.x = Math.PI / 2; sn.position.set(0, -hs * .25, hs * .7 + S.snout * .3); sn.scale.set(1.15, 1, .9); head.add(sn);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(hs * .18, 10, 8), dark); nose.position.set(0, -hs * .1, hs * .75 + S.snout * .8); head.add(nose);
+  const hs = G * .7 * (S.headK || 1); const skull = new THREE.Mesh(new THREE.SphereGeometry(hs, 20, 14), coat); skull.scale.set(1, .9, 1.05); head.add(skull);
+  const sn = new THREE.Mesh(new THREE.CapsuleGeometry(hs * .45, S.snout, 6, 12), coat); sn.rotation.x = Math.PI / 2; sn.position.set(0, -hs * .25, hs * .7 + S.snout * .3); sn.scale.set(1.15, 1, .9); head.add(sn); if (S.muzzle) { const mz = new THREE.Mesh(new THREE.SphereGeometry(hs * .36, 12, 10), mat(S.muzzle)); mz.scale.set(1.25, .8, 1); mz.position.set(0, -hs * .32, hs * .78 + S.snout * .45); head.add(mz); }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(hs * .18, 10, 8), S.nose ? mat(S.nose, { roughness: .4 }) : dark); nose.position.set(0, -hs * .1, hs * .75 + S.snout * .8); head.add(nose);
   const jaw = new THREE.Group(); jaw.position.set(0, -hs * .45, hs * .3); head.add(jaw); const jm = new THREE.Mesh(new THREE.CapsuleGeometry(hs * .3, S.snout * .8, 4, 10), mat(S.belly)); jm.rotation.x = Math.PI / 2; jm.position.z = S.snout * .45 + hs * .2; jaw.add(jm);
-  for (let k = 0; k < 2; k++) { const fang = new THREE.Mesh(new THREE.ConeGeometry(hs * .05, hs * .22, 6), mat(0xf4f0e4, { roughness: .3 })); fang.rotation.x = Math.PI; fang.position.set((k ? 1 : -1) * hs * .2, -hs * .35, hs * .7 + S.snout * .62); head.add(fang); }
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(hs * .14, 12, 8), mat(0xd8a020, { roughness: .2, emissive: 0x3a2400 })); e.position.set(s * hs * .45, hs * .2, hs * .72); head.add(e); const p = new THREE.Mesh(new THREE.SphereGeometry(hs * .07, 8, 6), dark); p.scale.set(.5, 1, .5); p.position.set(s * hs * .48, hs * .2, hs * .82); head.add(p);
+  for (let k = 0; k < 2; k++) { const fang = new THREE.Mesh(new THREE.ConeGeometry(hs * (S.saber ? .07 : .05), hs * .22 * (S.saber || 1), 6), mat(0xf4f0e4, { roughness: .3 })); fang.rotation.x = Math.PI; fang.position.set((k ? 1 : -1) * hs * .2, -hs * .35 - (S.saber ? hs * .22 * (S.saber - 1) / 2 : 0), hs * .7 + S.snout * .62); head.add(fang); }
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(hs * .14, 12, 8), mat(S.eye || 0xd8a020, { roughness: .2, emissive: new THREE.Color(S.eye || 0xd8a020).multiplyScalar(.15).getHex() })); e.position.set(s * hs * .45, hs * .2, hs * .72); head.add(e); const p = new THREE.Mesh(new THREE.SphereGeometry(hs * .07, 8, 6), dark); p.scale.set(.5, 1, .5); p.position.set(s * hs * .48, hs * .2, hs * .82); head.add(p);
     const [er, eh, shape] = S.ear, ear = new THREE.Group(); ear.position.set(s * hs * .6, hs * .7, -hs * .1); ear.rotation.z = -s * .35; head.add(ear);
     const eo = shape === 'round' ? new THREE.Mesh(new THREE.SphereGeometry(er, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), coat) : new THREE.Mesh(new THREE.ConeGeometry(er, eh, 10), coat); eo.scale.z = .4; if (shape !== 'round') eo.position.y = eh / 2; else eo.scale.y = eh / er * 1.4; ear.add(eo);
     const ei = eo.clone(); ei.material = mat(S.earIn); ei.scale.multiplyScalar(.7); ei.scale.z = .2; ei.position.z += er * .15; ear.add(ei); }
@@ -56,16 +66,16 @@ export function makeQuad(kind) {
     const ms = new THREE.Mesh(new THREE.SphereGeometry(hs * 1.35, 16, 12), mm); ms.scale.set(1.05, 1.1, .9); ms.position.set(0, -hs * .15, -hs * .45); head.add(ms); }
   // legs: shoulder/hip, knee (front) or hock (hind), paw
   const legs = [];
-  for (const [fx, fz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const hip = new THREE.Group(); hip.position.set(fx * G * .62, bh - G * .1, fz * L2 * .55); body.add(hip);
-    const ul = S.sh * .4, ll = S.sh * .38, up = legMesh(ul, G * .42, G * .3, fz > 0 ? coat : coat); hip.add(up);
+  for (const [fx, fz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const hip = new THREE.Group(); hip.position.set(fx * G * .62, bh - G * .1 - (fz < 0 ? drop : 0), fz * L2 * .55); body.add(hip);
+    const lk = fz < 0 ? HK : 1, ul = S.sh * .4 * lk, ll = S.sh * .38 * lk, PK = S.paw || 1, up = legMesh(ul, G * .42, G * .3, fz > 0 ? coat : coat); hip.add(up);
     const knee = new THREE.Group(); knee.position.y = -ul; hip.add(knee); knee.add(legMesh(ll, G * .24, G * .18, legM));
-    const paw = new THREE.Mesh(new THREE.SphereGeometry(G * .26, 10, 8), legM); paw.scale.set(1, .55, 1.3); paw.position.set(0, -ll, G * .1); knee.add(paw);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(G * .26 * PK, 10, 8), legM); paw.scale.set(1, .55, 1.3); paw.position.set(0, -ll, G * .1); knee.add(paw);
     for (let c = -1; c <= 1; c++) { const cl = new THREE.Mesh(new THREE.ConeGeometry(G * .045, G * .16, 5), mat(0x2a2420, { roughness: .4 })); cl.rotation.x = Math.PI / 2 + .5; cl.position.set(c * G * .1, -ll - G * .06, G * .38); knee.add(cl); }
     legs.push({ hip, knee, front: fz > 0, side: fx }); }
   // tail
   const T = S.tail, tail = new THREE.Group(); tail.position.set(0, bh + G * .3, -L2 * 1.0); body.add(tail); const segs = []; let par = tail;
   for (let k = 0; k < T.n; k++) { const s = new THREE.Group(); s.position.z = k ? -T.len : 0; par.add(s); segs.push(s); const u = k / Math.max(1, T.n - 1);
-    const rr = T.bush ? T.r * (.6 + Math.sin(u * Math.PI) * .7) : T.r * (1 - u * .4); const col = T.tip && k >= T.n - 2 ? mat(T.tip) : T.stripes && k % 2 ? mat(0x1a1210) : coat;
+    const rr = T.bush ? T.r * (.6 + Math.sin(u * Math.PI) * .7) : T.r * (1 - u * .4); const col = T.tip && k >= T.n - 2 ? mat(T.tip) : T.stripes && k % 2 ? mat(S.stripe || 0x1a1210) : coat;
     const m = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), col); m.scale.z = T.len / rr * .8; m.position.z = -T.len / 2; s.add(m); par = s; }
   if (T.tuft) { const tf = new THREE.Mesh(new THREE.SphereGeometry(T.r * 2.4, 10, 8), mat(T.tuft)); tf.scale.z = 1.6; tf.position.z = -T.len; par.add(tf); }
   const state = { ph: 0, bite: 0, t: 0 };

@@ -7,7 +7,7 @@
 //   Common    the real animal.
 //   Elder     1.4× size, heavier and darker, longer fangs. No magic yet.
 //   Awakened  1.7×, glowing eyes, a faint aura, spirit veins on the flanks, one element trait (embers, frost, sparks...).
-//   Ascended  2.3×, coat takes the element's colour, horns or crystal spines, a core glowing in the chest, elemental attacks.
+//   Ascended  2.3×, coat turns to a real colour morph picked by the element (white, golden, black, slate...), horns or crystal spines, a core glowing in the chest, elemental attacks.
 //   Sovereign 3.1×, a new body plan: two heads, a fan of tails, wings or plated armour. Full elemental manifestation.
 //   Beast Monarch  3.4×, gold-marked, crowned with horns, speaks; rules a territory.
 //   Blighted  1.7×, corrupted: near-black coat, red eyes (and a second pair), black mist, glowing red cracks,
@@ -25,6 +25,43 @@ export const ELEMENTS = {
   Dawn: { col: 0xffd890, coat: 0xfff0c8, glow: 0x6a5020, pale: 1 }, Stone: { col: 0xc8e8ff, coat: 0x9a8a72, glow: 0x101418 },
   Gale: { col: 0xb8ffd8, coat: 0xd8ece0, glow: 0x2a4a3a, pale: 1 }, Tide: { col: 0x3aa0ff, coat: 0x6a9ac8, glow: 0x0a2a4a },
   Venom: { col: 0x7aff3a, coat: 0x5a7a3a, glow: 0x1a3a08 } };
+// Real coat colours. Spirit energy changes a beast's colour the way real genetics do, so every coat is one a real animal
+// can have (white tigers, golden tabbies, "black" tigers, the slate "blue" tiger of old reports, arctic and black wolves,
+// white lions, polar, black, cinnamon and Kermode bears) rather than a paint tint. Elements pick the coat.
+const MORPHS = {
+  // tigers differ in BODY as well as coat (Samba's spec): the white is heavier with a broad head and ice-blue eyes; the snow tiger
+  // is long, short-eared and big-pawed with yellow eyes; the black is lean and long-legged; the golden is round and soft-striped;
+  // the saber-tooth has a short back, huge forequarters, sloping hips, a stub tail and long upper fangs; the dire is a heavier,
+  // darker, thick-striped tiger. All colours are ones real (or once-real) cats have.
+  tiger: { white: { col: 0xe2dccf, dark: 0xc8c0b2, belly: 0xf2efe8, stripe: 0x1a1614, stripeW: .8, eye: 0x9cc8e0, nose: 0xd89a9a, girth: .37, headK: 1.08, shoulder: 1.12, tail: { tip: 0x2b2522, n: 8, r: .06 } },
+    snow: { col: 0xe6e4e0, dark: 0xcccac6, belly: 0xf4f4f2, stripe: 0xb8b4b0, thin: 1, eye: 0xe0cc6a, nose: 0x1a1414, len: 2.05, sh: .98, ear: [.055, .055, 'round'], paw: 1.3, guard: 0xffffff, tail: { tip: 0xb8b4b0, n: 12 } },
+    frost: { col: 0xe2e6ea, dark: 0xc2cad2, belly: 0xf6f8fa, stripe: 0x3a4656, eye: 0xa8d0e8, nose: 0x3a3a40, girth: .36, shoulder: 1.1, ear: [.055, .06, 'round'], paw: 1.25, guard: 0xffffff, tail: { tip: 0x3a4656, n: 11 } },
+    golden: { col: 0xe8c07c, dark: 0xd9a65a, belly: 0xf8f1e2, stripe: 0xa86a34, stripeW: 1.4, nose: 0xd89a9a, girth: .38, headK: 1.06, tail: { tip: 0xa86a34 } },
+    black: { col: 0x251d18, dark: 0x141010, belly: 0x3a302a, stripe: 0x45403c, stripeW: .8, eye: 0xe0b020, nose: 0x141010, muzzle: 0x3a322c, girth: .3, sh: 1.12, headK: .92, tail: { tip: 0x0e0c0a, n: 11 } },
+    blue: { col: 0x8a8d94, dark: 0x5e6168, belly: 0xdcdcd8, stripe: 0x1c1c20, nose: 0x3a3a40, tail: { tip: 0x1c1c20 } },
+    red: { col: 0xc4501a, dark: 0x8a3210, belly: 0xf0dcc6, stripe: 0x140a06, stripeW: 1.3 },
+    saber: { col: 0xa86a3a, dark: 0x7a4a24, belly: 0xe0cfb4, stripe: 0x3a2414, stripeW: .9, len: 1.6, sh: 1.25, girth: .37, shoulder: 1.28, hindK: .8, headK: 1.12, saber: 3.4, muzzle: 0xd8c8b0, nose: 0x2a1a14, tail: { n: 4, r: .065, stripes: false, tip: 0x3a2414 } },
+    dire: { col: 0xb4561c, dark: 0x6e300e, belly: 0xe8d8c4, stripe: 0x0c0806, stripeW: 1.6, girth: .38, shoulder: 1.15, headK: 1.08, muzzle: 0xd0c4b4, tail: { r: .06 } },
+    sable: { col: 0x9a6a34, dark: 0x5e3e1e, belly: 0xd8c8a8, stripe: 0x140e08 },
+    dusk: { col: 0x6e6274, dark: 0x4a4050, belly: 0xc8c0cc, stripe: 0x1e1822, eye: 0xc8d060, nose: 0x2a2230, girth: .32, len: 2.0, tail: { tip: 0x1e1822, n: 10 } } }, // a muted plum-grey coat (Samba: purple is fine if it looks natural)
+  wolf: { white: { col: 0xe6e1d6, dark: 0xcdc5b6, belly: 0xf6f3ec, tail: { tip: 0xd8d0c2 } }, snow: { col: 0xf2f0ea, dark: 0xdcd6cc, belly: 0xffffff, tail: { tip: 0xe6e0d6 } },
+    golden: { col: 0xc8a678, dark: 0x86684a, belly: 0xece0c8 }, black: { col: 0x2a2826, dark: 0x181716, belly: 0x4a4642, tail: { tip: 0x121110 } },
+    blue: { col: 0x9a9ca2, dark: 0x5a5c62, belly: 0xe6e6e6, guard: 0xffffff }, red: { col: 0xa8663a, dark: 0x5a3e2c, belly: 0xe2d2ba }, sable: { col: 0x6a5a48, dark: 0x3e3428, belly: 0xc8bca8 } },
+  lion: { white: { col: 0xe8dcc6, belly: 0xfaf4e8, mane: 0xd6c4a2, tail: { tuft: 0xb8a684 } }, snow: { col: 0xf0e8d8, belly: 0xfffaf0, mane: 0xe4d6bc, tail: { tuft: 0xc8b898 } },
+    golden: { col: 0xd8ae6a, belly: 0xf0e0c0, mane: 0xa6682a }, black: { col: 0xb08a52, belly: 0xe0cca8, mane: 0x1e140e, tail: { tuft: 0x140e0a } },
+    blue: { col: 0xb4a68e, belly: 0xe4dac8, mane: 0x4a3e34 }, red: { col: 0xb87442, belly: 0xe8d0b0, mane: 0x5a2210 }, sable: { col: 0xa48452, belly: 0xdcc8a4, mane: 0x3a2414 } },
+  bear: { white: { col: 0xece5d4, dark: 0xdad0ba, belly: 0xf2ecdc }, snow: { col: 0xf4f0e6, dark: 0xe2dccc, belly: 0xfaf6ec },
+    golden: { col: 0xdccaa0, dark: 0xc4ae84, belly: 0xe6d8b8 }, black: { col: 0x1e1a18, dark: 0x121010, belly: 0x2c2622 },
+    blue: { col: 0x6a4a30, dark: 0x40281a, belly: 0x7a5a3c, guard: 0xe8dcc8 }, red: { col: 0x8a4c24, dark: 0x5a3014, belly: 0x9c6038 }, sable: { col: 0x4a3424, dark: 0x2e2016, belly: 0x5a4030 } } };
+const EL_MORPH = { Frost: 'white', Gale: 'white', Dawn: 'golden', Shade: 'black', Storm: 'blue', Stone: 'blue', Tide: 'blue', Ember: 'red', Venom: 'sable' };
+const TIGER_MORPH = { Frost: 'frost', Gale: 'white', Dawn: 'golden', Shade: 'black', Storm: 'blue', Stone: 'saber', Tide: 'snow', Ember: 'red', Venom: 'dusk' };
+const shade = (c, k) => { const C = new THREE.Color(c); C.multiplyScalar(k); return C.getHex(); };
+function coatFor(kind, tier, el) { const M = MORPHS[kind] || {}, Q = {};
+  if (tier === 6) return { col: 0x2e2228, dark: 0x1a1216, belly: 0x4a3a3e, stripe: kind === 'tiger' ? 0x0a0608 : undefined, mane: 0x120a0c, guard: 0x5a1a1a, tail: { tip: 0x0a0608, tuft: 0x0a0608 } };
+  if (tier === 5) return M.golden ? { ...M.golden, guard: 0xfff0c0 } : null;
+  if (tier === 1) return M.dire || null; // Elder: the natural coat (a tiger turns into the heavier, darker dire tiger)
+  if (tier >= 2) { let k = kind === 'tiger' ? TIGER_MORPH[el] : EL_MORPH[el]; if (k === 'white' && tier >= 4 && kind !== 'tiger') k = 'snow'; return M[k] || null; }
+  return null; }
 export const SHAPES = ['twin', 'tails', 'wings', 'armour'];
 const SHAPE_NAME = { twin: 'Twin-headed', tails: 'Nine-tailed', wings: 'Winged', armour: 'Armoured' };
 const BASE = { wolf: 'Wolf', tiger: 'Tiger', lion: 'Lion', bear: 'Bear' };
@@ -45,22 +82,21 @@ const groupChain = root => { const out = []; let c = root.children.find(o => o.i
 
 // kind: wolf | tiger | lion | bear;  tier 0..6;  el: element name;  shape: for Sovereigns
 export function makeVariant(kind, tier, el = 'Ember', shape = 'tails') {
-  const M = makeQuad(kind), P = M.parts, { body, head, tail, segs, coat, hs, bh, L2, G, S } = P, E = ELEMENTS[el] || ELEMENTS.Ember;
+  const M = makeQuad(kind, coatFor(kind, tier, el)), P = M.parts, { body, head, tail, segs, coat, hs, bh, L2, G, S } = P, E = ELEMENTS[el] || ELEMENTS.Ember;
   const fx = [], extraHeads = [], extraTails = [], wings = [];
   const blighted = tier === 6, col = blighted ? 0xff2a1a : tier === 5 ? 0xffd860 : E.col;
   const add = (o, parent = body) => { o.castShadow = true; parent.add(o); return o; };
   const fang = (len) => { for (const s of [-1, 1]) { const f = add(new THREE.Mesh(new THREE.ConeGeometry(hs * .07, len, 6), bone()), head); f.rotation.x = Math.PI; f.position.set(s * hs * .22, -hs * .45 - len * .35, hs * .85); } };
   // ---- surface: coat colour ----
-  if (tier === 1) coat.color.setHex(0x9a9690);
-  if (tier >= 3 && tier <= 4) { coat.color.setHex(E.coat); if (E.pale) { coat.emissive = new THREE.Color(E.coat).multiplyScalar(.28); } coat.emissive ||= new THREE.Color(0); }
-  if (tier === 5) { coat.color.setHex(0xffe0a0); coat.emissive = new THREE.Color(0x4a3008); coat.metalness = .35; coat.roughness = .5; }
-  if (blighted) { coat.color.setHex(0x2a1a24); coat.emissive = new THREE.Color(0x0a0004); }
+  // (the colour itself is in the fur texture, from coatFor; only the Monarch's gold gets a sheen, and corruption a faint red bleed)
+  if (tier === 5) { coat.emissive = new THREE.Color(0x3a2408); coat.metalness = .25; coat.roughness = .6; }
+  if (blighted) coat.emissive = new THREE.Color(0x140004);
   // ---- face ----
   if (tier >= 1) fang(hs * (tier === 1 ? .45 : .6));
-  if (tier >= 2) for (const s of [-1, 1]) { const e = add(new THREE.Mesh(new THREE.SphereGeometry(hs * .17, 10, 8), em(col)), head); e.position.set(s * hs * .45, hs * .2, hs * .76); const hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: col, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending })); hl.scale.setScalar(hs * .9); e.add(hl); }
+  if (tier >= 2) for (const s of [-1, 1]) { const e = add(new THREE.Mesh(new THREE.SphereGeometry(hs * .17, 10, 8), em(col)), head); e.position.set(s * hs * .45, hs * .2, hs * .76); const hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: col, transparent: true, opacity: .45, depthWrite: false, blending: THREE.AdditiveBlending })); hl.scale.setScalar(hs * .7); e.add(hl); }
   if (blighted) for (const s of [-1, 1]) { const e = add(new THREE.Mesh(new THREE.SphereGeometry(hs * .09, 8, 6), em(0xff2a1a)), head); e.position.set(s * hs * .25, hs * .55, hs * .62); }
   // ---- energy: veins, core, aura ----
-  if (tier >= 2 && !blighted) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const v = add(new THREE.Mesh(new THREE.CapsuleGeometry(G * .025, L2 * (.5 + i * .15), 3, 6), em(col, .85))); v.rotation.x = Math.PI / 2 + (i - 1) * .25; v.position.set(s * G * .93, bh + (i - 1) * G * .3, L2 * .05); }
+  if (tier >= 2 && !blighted) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const v = add(new THREE.Mesh(new THREE.CapsuleGeometry(G * .018, L2 * (.5 + i * .15), 3, 6), em(col, .4))); v.rotation.x = Math.PI / 2 + (i - 1) * .25; v.position.set(s * G * .93, bh + (i - 1) * G * .3, L2 * .05); }
   if (tier >= 3 && !blighted) { const c = add(new THREE.Mesh(new THREE.SphereGeometry(G * .28, 14, 10), em(col, .9))); c.position.set(0, bh + G * .1, L2 * .75); }
   if (tier >= 2) { const p = particles(tier >= 4 ? 90 : 40, blighted ? 0x050308 : col, G * 1.6, S.sh * 1.8, blighted ? .22 : .07); p.position.y = 0; body.add(p); fx.push(p); }
   // ---- one element trait (Awakened and up) ----
