@@ -695,8 +695,13 @@ for (const [x, z] of [[-17, -8], [17, -6], [-12, 17], [12, 16], [-6, -3], [6, 4]
 const villageLights = [new THREE.PointLight(0xffb060, 0, 26, 1.6), new THREE.PointLight(0xffb060, 0, 26, 1.6)];
 villageLights[0].position.set(-6, 5, -2); villageLights[1].position.set(8, 5, 6); villageLights.forEach(l => scene.add(l));
 
+// a cluster of leaf cards on a squashed shell: the leafy shape used for shrubs, ferns and crowns instead of solid blobs
+function leafCluster(n, card, sx, sy, sz, seed = 5, droop = 0) { let sd = seed; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647; const gs = [];
+  for (let i = 0; i < n; i++) { const th = r() * Math.PI * 2, ph = Math.acos(1 - r() * 1.3), rad = .55 + r() * .5, g = new THREE.PlaneGeometry(card, card); g.translate(0, card / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6.3 * (1 - droop) + droop * (Math.PI / 2 + .5), th, r() * 6.3 * (1 - droop)))); g.translate(Math.sin(ph) * Math.cos(th) * rad * sx, Math.cos(ph) * rad * sy, Math.sin(ph) * Math.sin(th) * rad * sz); gs.push(g); }
+  return mergeGeometries(gs); }
 // ================= NATURE: pines, grass, flowers, rocks =================
-const treeCam = [], TREE_COLS = [], SWAY_MATS = [], CANOPY = [], ROAD_PTS = []; let LEAF_MAT, BUILD_BROAD;
+const treeCam = [], TREE_COLS = [], SWAY_MATS = [], CANOPY = [], ROAD_PTS = [], CROWN_CARDS = []; let LEAF_MAT, BUILD_BROAD;
 const WORLD_ROADS = [[[48, -98], [40, -200], [30, -300], [20, -392]], [[20, -448], [30, -560], [40, -622]], [[-8, -420], [-80, -470], [-140, -505], [-160, -515]],
   [[20, -6], [60, -20], [100, -36]], [[-70, -30], [-95, -80], [-112, -122]], [[120, -120], [140, -220], [150, -308]], [[138, -36], [190, 22], [218, 66]]];
 function nearRoad(x, z) { let best = 1e9; for (const R of WORLD_ROADS) for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return best; }
@@ -2090,10 +2095,17 @@ let DF_GATE = null;
   // the mountain the dwarves live under. Its base is walled off all round (you can't walk into the rock), and a carved stone
   // facade holds the great gate of the Forge-lord's Hall, the chief's seat
   const MX = V.x - 50, MZ = V.z, MR = 30, MH = 40, mk = (y, a) => 1 + Math.sin(y * .3 + a * 4) * .1;
-  const mtn = new THREE.ConeGeometry(MR, MH, 28, 8); const mp = mtn.attributes.position; for (let i = 0; i < mp.count; i++) { const k = mk(mp.getY(i), Math.atan2(mp.getZ(i), mp.getX(i))); mp.setX(i, mp.getX(i) * k); mp.setZ(i, mp.getZ(i) * k); } mtn.computeVertexNormals();
-  const mtnM = std({ map: repTex(TEX.stone, 10, 6), color: 0x7a6e64, roughness: 1, flatShading: true }); mesh(mtn, mtnM, MX, MH / 2 - .5, MZ, scene);
-  for (const [dx, dz, r, h] of [[-22, -30, 22, 30], [-18, 32, 20, 26], [-40, 4, 24, 44]]) { const c = new THREE.ConeGeometry(r, h, 18, 5); const cp = c.attributes.position; for (let i = 0; i < cp.count; i++) { const k = mk(cp.getY(i) + dx, Math.atan2(cp.getZ(i), cp.getX(i))); cp.setX(i, cp.getX(i) * k); cp.setZ(i, cp.getZ(i) * k); } c.computeVertexNormals(); mesh(c, mtnM, MX + dx, h / 2 - .5, MZ + dz, scene); }
-  const snow = new THREE.ConeGeometry(MR * .28, MH * .28, 28, 1); mesh(snow, std({ color: 0xf2f4f8, roughness: .9, flatShading: true }), MX, MH * .86 - .5, MZ, scene, false);
+  // rocky peaks: ridges and gullies carved into each cone (several octaves of noise), bare rock below, scree, then snow
+  // on the high faces; the foot stays exactly where the collider ring is
+  const rocky = (r, h, seg, off, snowAt) => { const c = new THREE.ConeGeometry(r, h, seg, 18); const cp = c.attributes.position, cl = [], cc = new THREE.Color();
+    for (let i = 0; i < cp.count; i++) { const y = cp.getY(i), a = Math.atan2(cp.getZ(i), cp.getX(i)), u = (y + h / 2) / h, base = mk(y + off, a);
+      const n = Math.sin(a * 9 + y * .7) * .5 + Math.sin(a * 23 - y * 1.3) * .25 + Math.sin(a * 51 + y * 2.9) * .12, k = base * (1 + n * .16 * Math.min(1, u * 6) * (1 - u * .5));
+      cp.setX(i, cp.getX(i) * k); cp.setZ(i, cp.getZ(i) * k); cp.setY(i, y + n * .9 * Math.min(1, u * 4) * (u < .98 ? 1 : 0));
+      const snow = u > snowAt + n * .08, crev = n < -.25; cc.setRGB(...(snow ? [.93, .95, .98] : crev ? [.32, .29, .27] : u < .12 ? [.48, .44, .36] : [.52 + n * .08, .48 + n * .07, .44 + n * .06])); cl.push(cc.r, cc.g, cc.b); }
+    c.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); c.computeVertexNormals(); return c; };
+  const mtnM = std({ map: repTex(TEX.stone, 10, 6), color: 0xffffff, vertexColors: true, roughness: 1, flatShading: true });
+  mesh(rocky(MR, MH, 56, 0, .72), mtnM, MX, MH / 2 - .5, MZ, scene);
+  for (const [dx, dz, r, h] of [[-22, -30, 22, 30], [-18, 32, 20, 26], [-40, 4, 24, 44]]) mesh(rocky(r, h, 40, dx, .66), mtnM, MX + dx, h / 2 - .5, MZ + dz, scene);
   // a wall of short colliders that follows the real foot of each peak
   for (const [cx, cz, r, h, off] of [[MX, MZ, MR, MH, 0], [MX - 22, MZ - 30, 22, 30, -22], [MX - 18, MZ + 32, 20, 26, -18]]) { const seg = 64;
     for (let i = 0; i < seg; i++) { const a = (i + .5) / seg * Math.PI * 2, rr = r * mk(-h / 2 + off, a) - .4, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr; if (x > MX + 22 && Math.abs(z - MZ) < 7.5) continue; const L2 = 2 * Math.PI * rr / seg + .5; addCol(x, z, Math.max(.6, L2 * Math.abs(Math.sin(a))), Math.max(.6, L2 * Math.abs(Math.cos(a))), 99); } }
@@ -2123,6 +2135,31 @@ let DF_GATE = null;
     const roof = mesh(boxG(5.6, .5, 4.8), VMAT.moss, 0, 2.85, 0, h); mesh(boxG(1.1, 1.9, .02), DOORWAY_MAT, 0, .95, 2.11, h, false); { const hg = new THREE.Group(); hg.position.set(-.55, 0, 2.16); h.add(hg); mesh(boxG(1.1, 1.9, .1), MAT.darkwood, .55, .95, 0, hg); addDoor(hg, x, z, 2.1, ry); } mesh(new THREE.CircleGeometry(.35, 16), VMAT.glow, 1.6, 1.7, 2.12, h, false);
     mesh(worldUV(boxG(.7, 1.6, .7), .6), VMAT.stoneDark, 1.8, 3.6, -1.2, h); addCol(x, z, 5.4, 5.4, 9, ry); };
   for (const [dx, dz, ry] of [[-6, -14, 0], [4, -15, 0], [12, -6, -Math.PI / 2], [12, 6, -Math.PI / 2], [3, 15, Math.PI], [-7, 14, Math.PI]]) dh(V.x + dx, V.z + dz, ry);
+  // Deepforge is a capital: a second ring of stone houses, a curtain wall with towers, a statue of the first forge-lord,
+  // iron lamp posts, market stalls for ore and gems, and the timbered mouth of the deep mines beside the hall
+  for (const deg of [60, 90, 120, 240, 270, 300]) { const a = deg * Math.PI / 180, x = V.x + Math.cos(a) * 24, z = V.z + Math.sin(a) * 24; dh(x, z, Math.atan2(V.x - x, V.z - z)); }
+  { const WR = 31, wallM = std({ map: repTex(TEX.stone, 2, 1), color: 0x8a8278 }); const nseg = 44;
+    for (let i = 0; i < nseg; i++) { const a = (i + .5) / nseg * Math.PI * 2, x = V.x + Math.cos(a) * WR, z = V.z + Math.sin(a) * WR; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < .2) continue; if (Math.hypot(x - MX, z - MZ) < MR * 1.12) continue;
+      const len = 2 * Math.PI * WR / nseg + .3, w = mesh(worldUV(boxG(len, 4, 1.2), .5), wallM, x, groundY(x, z) + 1.6, z); w.rotation.y = -a + Math.PI / 2; mesh(boxG(len * .45, .7, 1.3), wallM, x, groundY(x, z) + 3.9, z).rotation.y = -a + Math.PI / 2;
+      addCol(x, z, 1.4 + Math.abs(Math.sin(a)) * len, 1.4 + Math.abs(Math.cos(a)) * len, 99);
+      if (i % 6 === 3) { mesh(worldUV(new THREE.CylinderGeometry(1.8, 2, 8, 10), .5), wallM, x, groundY(x, z) + 4, z); mesh(new THREE.ConeGeometry(2.3, 2.6, 10), std({ color: 0x5a3a2a }), x, groundY(x, z) + 9.3, z); addCol(x, z, 3.8, 3.8, 99); } }
+    for (const s2 of [-1, 1]) { const a = s2 * .24, x = V.x + Math.cos(a) * WR, z = V.z + Math.sin(a) * WR; mesh(worldUV(new THREE.CylinderGeometry(2, 2.2, 10, 10), .5), wallM, x, groundY(x, z) + 5, z); mesh(new THREE.ConeGeometry(2.6, 3, 10), std({ color: 0x5a3a2a }), x, groundY(x, z) + 11.5, z); addCol(x, z, 4.2, 4.2, 99);
+      const br = mesh(new THREE.PlaneGeometry(1.4, 3), std({ color: 0x8a1e1a, side: THREE.DoubleSide }), x + 2.3, groundY(x, z) + 6.5, z); br.rotation.y = Math.PI / 2; } }
+  { const sx = V.x + 6, sz = V.z, sm = std({ map: repTex(TEX.stone, 1, 1), color: 0x9a948a }); const st = new THREE.Group(); st.position.set(sx, groundY(sx, sz), sz); st.rotation.y = Math.PI / 2; scene.add(st);
+    mesh(worldUV(boxG(2.6, 1.4, 2.6), .5), sm, 0, .7, 0, st); mesh(new THREE.CylinderGeometry(.85, 1.05, 2.6, 12), sm, 0, 2.7, 0, st); mesh(new THREE.SphereGeometry(.5, 14, 10), sm, 0, 4.4, 0, st); const bd = mesh(new THREE.ConeGeometry(.5, 1.5, 10), sm, 0, 3.6, .3, st); bd.rotation.x = Math.PI;
+    mesh(new THREE.CylinderGeometry(1, 1, .25, 14), sm, 0, 4.15, 0, st); mesh(new THREE.CylinderGeometry(.1, .1, 3, 8), sm, .9, 3, .5, st); mesh(boxG(1, .55, .55), sm, .9, 4.5, .5, st); addCol(sx, sz, 2.8, 2.8, 99);
+    hint(new THREE.Vector3(sx + 2, 0, sz), 1.6, () => 'Read the statue\'s plaque', () => toast('"Durgrim the First, who lit the forge that has never gone out. Every dwarf of the hold is his grandchild."')); }
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + .3, x = V.x + Math.cos(a) * 18.5, z = V.z + Math.sin(a) * 18.5; if (Math.hypot(x - (GX + 3), z - MZ) < 6) continue; mesh(new THREE.CylinderGeometry(.08, .12, 3.2, 8), MAT.iron, x, groundY(x, z) + 1.6, z); mesh(boxG(.4, .5, .4), std({ color: 0x2a2a2a, emissive: 0xffa040, emissiveIntensity: .9 }), x, groundY(x, z) + 3.35, z, scene, false); addCol(x, z, .3, .3, 4); }
+  for (const [dx, dz, col, ware] of [[14, -12, 0x6a3a8a, 'gems'], [15, 12, 0x3a5a8a, 'ore'], [-2, 20, 0x8a5a2a, 'ale']]) { const x = V.x + dx, z = V.z + dz, g2 = new THREE.Group(); g2.position.set(x, groundY(x, z), z); g2.rotation.y = Math.atan2(V.x - x, V.z - z); scene.add(g2);
+    mesh(rbox(2.6, .9, 1.1, .03), MAT.darkwood, 0, .45, 0, g2); for (const s2 of [-1, 1]) mesh(new THREE.CylinderGeometry(.05, .05, 2.2, 6), MAT.darkwood, s2 * 1.2, 1.1, -.45, g2); const aw = mesh(new THREE.PlaneGeometry(2.8, 1.4), std({ color: col, side: THREE.DoubleSide }), 0, 2.1, 0, g2); aw.rotation.x = -1.1;
+    for (let k = 0; k < 6; k++) mesh(ware === 'ale' ? new THREE.CylinderGeometry(.14, .14, .3, 10) : new THREE.IcosahedronGeometry(.12, 0), ware === 'gems' ? std({ color: [0xe04060, 0x40a0e0, 0x60e080][k % 3], metalness: .3, roughness: .1 }) : ware === 'ore' ? ORE_MAT[['copper', 'iron', 'copper'][k % 3]] : MAT.wood, -1 + k * .4, 1.02, 0, g2);
+    addCol(x, z, 2.8, 2.8, 1.2); }
+  { const ma = .62, mx = MX + Math.cos(ma) * (MR * mk(-MH / 2, ma) - .6), mz = MZ + Math.sin(ma) * (MR * mk(-MH / 2, ma) - .6), mg = new THREE.Group(); mg.position.set(mx, groundY(mx, mz), mz); mg.rotation.y = Math.PI / 2 - ma; scene.add(mg);
+    mesh(boxG(4.4, 4.6, .4), new THREE.MeshBasicMaterial({ color: 0x0a0806 }), 0, 2.3, -.4, mg, false); for (const s2 of [-1, 1]) mesh(boxG(.4, 4.6, .4), MAT.darkwood, s2 * 2.2, 2.3, 0, mg); mesh(boxG(5, .45, .5), MAT.darkwood, 0, 4.7, 0, mg);
+    for (let k = 0; k < 10; k++) { mesh(boxG(1.6, .1, .25), MAT.darkwood, 0, .05, 1 + k * .9, mg); } for (const s2 of [-1, 1]) mesh(boxG(.06, .08, 9.5), MAT.iron, s2 * .55, .14, 5.2, mg);
+    const cart = new THREE.Group(); cart.position.set(0, 0, 6); mg.add(cart); mesh(rbox(1.3, .7, 1.6, .05), MAT.iron, 0, .65, 0, cart); for (const [a2, b2] of [[-.6, -.5], [.6, -.5], [-.6, .5], [.6, .5]]) { const wh = mesh(new THREE.CylinderGeometry(.2, .2, .1, 10), MAT.darkwood, a2, .2, b2, cart); wh.rotation.z = Math.PI / 2; } for (let k = 0; k < 5; k++) mesh(new THREE.IcosahedronGeometry(.2, 0), ORE_MAT.copper, (k - 2) * .22, 1.05, (k % 2) * .3 - .15, cart);
+    const cw = new THREE.Vector3(0, 0, 6).applyAxisAngle(new THREE.Vector3(0, 1, 0), mg.rotation.y).add(mg.position); addCol(cw.x, cw.z, 1.8, 1.8, 1.2);
+    const mi = new THREE.Vector3(0, 0, 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), mg.rotation.y).add(mg.position); hint(mi, 2, () => 'The mouth of the deep mines', () => toast(L.race === 3 && L.age >= 15 ? 'The mine foreman waves you back: "Not today, the lower shafts are flooded."' : 'A miner blocks the way: "Only miners of the hold go below. The deeps eat strangers."')); }
   // the great forge in the square: anvil, glowing hearth, bellows
   const fx = V.x - 4, fz = V.z; mesh(worldUV(boxG(3, 1.2, 2.2), .6), VMAT.stoneDark, fx, groundY(fx, fz) + .6, fz); mesh(boxG(2.2, .2, 1.4), new THREE.MeshBasicMaterial({ color: 0xff7a20 }), fx, groundY(fx, fz) + 1.22, fz, scene, false);
   mesh(rbox(.8, .35, .35, .05), MAT.iron, fx + 2.6, groundY(fx, fz) + .9, fz); mesh(new THREE.CylinderGeometry(.25, .3, .55, 10), MAT.bark, fx + 2.6, groundY(fx, fz) + .3, fz); addCol(fx, fz, 3, 2.2, 1.3); addCol(fx + 2.6, fz, .8, .5, 1);
@@ -2364,7 +2401,7 @@ const CROWD = {
     pts: [[0, -6], [14, 0], [8, 14], [-8, 14], [-16, 3], [-6, -6], [6, -12], [-10, -12]] },
   lanternleaf: { n: 9, race: 1, names: ['Elowen', 'Thalion', 'Miravel', 'Caelis', 'Ithril', 'Lirien', 'Sorawen', 'Aldaren', 'Fenwyn'], h: [1.78, 1.95], jobs: ['lantern-maker', 'archer', 'singer', 'herbalist', 'bark-carver', 'scribe'] },
   ashmane: { n: 9, race: 2, names: ['Rokka', 'Vesh', 'Grell', 'Myra', 'Thane', 'Ulla', 'Krav', 'Sasha', 'Dorn'], h: [1.85, 2.05], jobs: ['warrior', 'tanner', 'hunter', 'herder', 'drummer', 'scout'] },
-  deepforge: { n: 8, race: 3, names: ['Dagna', 'Brom', 'Hilda', 'Torvin', 'Kara', 'Ulfgar', 'Sigrun', 'Durin'], h: [1.3, 1.42], jobs: ['smith', 'miner', 'brewer', 'stonecutter', 'jeweller', 'engineer'] },
+  deepforge: { n: 15, race: 3, names: ['Dagna', 'Brom', 'Hilda', 'Torvin', 'Kara', 'Ulfgar', 'Sigrun', 'Durin'], h: [1.3, 1.42], jobs: ['smith', 'miner', 'brewer', 'stonecutter', 'jeweller', 'engineer'] },
   redbarrow: { n: 9, race: 0, lazy: true, names: ['Ada', 'Bertram', 'Cilla', 'Dunstan', 'Edda', 'Fulk', 'Gilda', 'Hob', 'Isolde'], h: [1.6, 1.86], jobs: ['woodcutter', 'innkeeper', 'farmer', 'tanner', 'carter', 'sawyer'] },
   thornfield: { n: 6, race: 0, lazy: true, names: ['Wat', 'Maud', 'Perkin', 'Avice', 'Simkin', 'Joan'], h: [1.6, 1.84], jobs: ['hedger', 'horse-catcher', 'farmer', 'beekeeper'] },
   ferncross: { n: 6, race: 0, lazy: true, names: ['Hugh', 'Elsa', 'Roger', 'Mabel', 'Geoff', 'Alys'], h: [1.6, 1.84], jobs: ['miller', 'farmer', 'baker', 'weaver'] },
@@ -3248,16 +3285,16 @@ const CLIMB = { path: null, i: 0, start(p) { if (riding) dismount(); this.path =
   tick(dt) { if (!this.path) return; const tg = this.path[this.i]; const d = tg.clone().sub(pos); const step = dt * 2.6;
     if (d.length() <= step) { pos.copy(tg); if (++this.i >= this.path.length) { this.path = null; } } else { pos.addScaledVector(d.normalize(), step); yaw = Math.atan2(d.x, d.z); } vel.set(0, 0, 0); } };
 // ---- elf forests: great canopy trees whose crowns close over the sky, ferns, bushes, flowers and vines ----
-{ const CROWN = [0x3e6a2e, 0x4a7a34, 0x5a8a3a, 0x2f5a2a]; const CROWN_M = CROWN.map(c => std({ color: c, roughness: .95, flatShading: true })); CROWN_M.forEach(m => SWAY_MATS.push({ mat: m, amp: .006, stiff: 14, fl: .5 }));
+{ const CROWN = [0x2a4a22, 0x30522a, 0x3a5a2c, 0x233f1e]; const CROWN_M = CROWN.map(c => std({ color: c, roughness: .95, flatShading: true })); CROWN_M.forEach(m => SWAY_MATS.push({ mat: m, amp: .006, stiff: 14, fl: .5 }));
   function canopyTree(x, z, k) { const g = new THREE.Group(); g.position.set(x, groundY(x, z) - .1, z); scene.add(g); CANOPY.push({ x, z, k });
     mesh(new THREE.CylinderGeometry(.7 * k, 1.3 * k, 20 * k, 10), MAT.bark, 0, 10 * k, 0, g);
     for (let i = 0; i < 4; i++) { const a = i * 1.57 + .4; const br = mesh(new THREE.CylinderGeometry(.2 * k, .4 * k, 7 * k, 6), MAT.bark, Math.cos(a) * 2.6 * k, 16 * k, Math.sin(a) * 2.6 * k, g); br.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); }
     for (let i = 0; i < 7; i++) { const a = i * 2.39996, r = (i ? 4.5 : 0) * k, c = new THREE.IcosahedronGeometry((5.5 - (i % 2)) * k, 1); const cp = c.attributes.position; for (let j = 0; j < cp.count; j++) cp.setY(j, cp.getY(j) * .38); c.computeVertexNormals();
-      mesh(c, CROWN_M[i % 4], Math.cos(a) * r, (19 + (i % 3)) * k, Math.sin(a) * r, g); }
+      mesh(c, CROWN_M[i % 4], Math.cos(a) * r, (19 + (i % 3)) * k, Math.sin(a) * r, g); CROWN_CARDS.push([x + Math.cos(a) * r, groundY(x, z) - .1 + (19 + (i % 3)) * k, z + Math.sin(a) * r, (5.5 - (i % 2)) * k * 1.08, i]); }
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + .3, vx = Math.cos(a) * 3.5 * k, vz = Math.sin(a) * 3.5 * k; mesh(new THREE.CylinderGeometry(.03, .03, 9 * k, 4), std({ color: 0x3a6a2a }), vx, 13.5 * k, vz, g, false); }
     addCol(x, z, 1.8 * k, 1.8 * k, 99); treeCam.push({ x, z, r: 6 * k, y0: groundY(x, z) + 14 * k }); }
-  const fernG = new THREE.ConeGeometry(.6, .7, 6, 1, true), bushG = new THREE.IcosahedronGeometry(.7, 0), flowerG = new THREE.SphereGeometry(.09, 6, 5);
-  const fernM = std({ color: 0x4a8a3a, side: THREE.DoubleSide, flatShading: true }), bushM = std({ color: 0x3e7a34, flatShading: true }), flowerM = std({ color: 0xffffff }); SWAY_MATS.push({ mat: fernM, amp: .12, stiff: -.4, fl: 1 }, { mat: bushM, amp: .05, stiff: -.3, fl: 1 });
+  const fernG = leafCluster(16, .5, .7, .35, .7, 17, .55), bushG = leafCluster(isTouch ? 26 : 40, .55, .8, .6, .8, 31), flowerG = new THREE.SphereGeometry(.09, 6, 5);
+  const fernM = std({ map: LEAF_MAT.map, alphaTest: .45, side: THREE.DoubleSide, roughness: .85, color: 0xffffff }), bushM = std({ map: LEAF_MAT.map, alphaTest: .45, side: THREE.DoubleSide, roughness: .8, color: 0xffffff }), flowerM = std({ color: 0xffffff }); SWAY_MATS.push({ mat: fernM, amp: .12, stiff: -.4, fl: 1 }, { mat: bushM, amp: .05, stiff: -.3, fl: 1 });
   const free = (x, z) => !blocked(x, z, .8, 0) && !DOORS.some(D => Math.hypot(D.x - x, D.z - z) < 3);
   for (const V of VILLAGES.filter(v => v.race === 1)) { let sd = Math.floor(V.x * 7 + V.z * 3); const R = () => { sd = (sd * 16807 + 11) % 2147483647; return (sd & 0xffff) / 65536; };
     // big trees: a ring of canopy giants around the village and more scattered through the woods beyond
@@ -3316,6 +3353,17 @@ float sfl = sin(uWT * 7.3 + swp.x * 1.9 + swp.y * 2.7 + swp.z * 1.3) * ${(.12 * 
 transformed.x += (sgust * .9 + sin(uWT * 1.7 + swp.z * .2) * .12 + sfl) * swh * ${amp.toFixed(4)};
 transformed.z += (sgust * .6 + sfl * .7) * swh * ${amp.toFixed(4)};`); };
   mat.customProgramCacheKey = () => 'sway' + amp + '_' + stiff; mat.needsUpdate = true; }
+{
+  // real foliage over each crown: leaf sprays on a flattened shell, so the crown reads as leaves with depth and light
+  // coming through, not a solid blob (the dark blob inside stands for the shaded inner crown)
+  if (CROWN_CARDS.length) { let sd2 = 77; const rr = () => (sd2 = (sd2 * 16807) % 2147483647) / 2147483647; const cards = [];
+    for (let i = 0; i < (isTouch ? 90 : 130); i++) { const th = rr() * Math.PI * 2, ph = Math.acos(1 - rr() * 1.15), rad = .8 + rr() * .3, g2 = new THREE.PlaneGeometry(.42, .42); g2.translate(0, .21, 0);
+      g2.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(rr() * 6.3, rr() * 6.3, rr() * 6.3))); g2.translate(Math.sin(ph) * Math.cos(th) * rad, Math.cos(ph) * rad * .42 - .05, Math.sin(ph) * Math.sin(th) * rad); cards.push(g2); }
+    const shell = mergeGeometries(cards), cm = std({ map: LEAF_MAT.map, alphaTest: .45, side: THREE.DoubleSide, roughness: .8, color: 0xffffff }); SWAY_MATS.push({ mat: cm, amp: .02, stiff: -1, fl: 1.5 });
+    const im = new THREE.InstancedMesh(shell, cm, CROWN_CARDS.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+    CROWN_CARDS.forEach(([x, y, z, sc, i], n) => { m4.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), n * 2.1), new THREE.Vector3(sc, sc, sc)); im.setMatrixAt(n, m4); im.setColorAt(n, col.setHex([0x6a9a40, 0x7aaa48, 0x8ab050, 0x5a8a3a][i % 4])); });
+    im.castShadow = true; scene.add(im); }
+}
 for (const m of SWAY_MATS) addSway(m.mat, m.amp, m.stiff, m.fl);
 
 const NATURE = { fruitTrees: [], vines: 0 };
@@ -3330,14 +3378,15 @@ const NATURE = { fruitTrees: [], vines: 0 };
 
   // ---- 1. meadow grass that follows you everywhere: tall blades, seed heads, wildflowers; thicker in patches ----
   // grass blades: narrow, tapering, curving over; dark at the root and light at the tip; normals face the sky so a tuft is lit evenly like a real lawn
-  const blade = new THREE.PlaneGeometry(.045, .55, 1, 3); blade.translate(0, .275, 0); { const bp = blade.attributes.position, cl = []; for (let i = 0; i < bp.count; i++) { const y = bp.getY(i); bp.setX(i, bp.getX(i) * (1 - y / .58)); bp.setZ(i, y * y * .45); const k = .35 + .65 * (y / .55); cl.push(k, k, k); } blade.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); }
+  const blade = new THREE.PlaneGeometry(.045, .55, 1, 3); blade.translate(0, .275, 0); { const bp = blade.attributes.position, cl = []; for (let i = 0; i < bp.count; i++) { const y = bp.getY(i); bp.setX(i, bp.getX(i) * (1 - y / .58)); bp.setZ(i, y * y * .45); const k = .3 + .55 * (y / .55); cl.push(k * .95, k, k * .9); } blade.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); }
   const seed = new THREE.PlaneGeometry(.04, .12); seed.translate(0, .62, .14); seed.setAttribute('color', new THREE.Float32BufferAttribute(Array(12).fill(1.1), 3));
-  const tuftG = mergeGeometries([...[0, 1, 2, 3, 4, 5, 6].map(k => blade.clone().scale(1, .6 + (k % 3) * .25, 1).rotateY(k * .9).translate(Math.cos(k * 2) * .06, 0, Math.sin(k * 2) * .06)), seed.clone().rotateY(.4)]);
+  const tuftG = mergeGeometries([...[0, 1, 2, 3, 4, 5, 6].map(k => blade.clone().scale(1, .6 + (k % 3) * .25, 1).rotateY(k * .9).translate(Math.cos(k * 2) * .06, 0, Math.sin(k * 2) * .06))]);
   { const nn = tuftG.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, 0, 1, 0); }
   const grassM = std({ color: 0xffffff, roughness: .95, side: THREE.DoubleSide, vertexColors: true });
-  addSway(grassM, .22, 0, 1.4);
+  const nearCut = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (length(vViewPosition) < 2.7) discard;'); }; }; nearCut(grassM); addSway(grassM, .22, 0, 1.4);
+  
   const flowerG = (() => { const st = new THREE.CylinderGeometry(.008, .012, .5, 4); st.translate(0, .25, 0); st.setAttribute('color', new THREE.Float32BufferAttribute(Array(st.attributes.position.count * 3).fill(0).map((_, i) => [.25, .42, .18][i % 3] / .9), 3)); const hd = new THREE.IcosahedronGeometry(.055, 0); hd.scale(1, .5, 1); hd.translate(0, .52, 0); hd.setAttribute('color', new THREE.Float32BufferAttribute(Array(hd.attributes.position.count * 3).fill(1.15), 3)); const p = []; for (let k = 0; k < 5; k++) { const pe = new THREE.CircleGeometry(.045, 5); pe.rotateX(-Math.PI / 2 + .35); pe.translate(0, .51, .05); pe.rotateY(k * 1.2566); pe.setAttribute('color', new THREE.Float32BufferAttribute(Array(pe.attributes.position.count * 3).fill(1), 3)); p.push(pe); } return mergeGeometries([st.toNonIndexed(), hd.toNonIndexed(), ...p.map(g => g.toNonIndexed())]); })();
-  const flowerM = std({ color: 0xffffff, roughness: .7, side: THREE.DoubleSide, vertexColors: true }); addSway(flowerM, .35, 0, 1.2);
+  const flowerM = std({ color: 0xffffff, roughness: .7, side: THREE.DoubleSide, vertexColors: true }); nearCut(flowerM); addSway(flowerM, .35, 0, 1.2);
   const GN = isTouch ? 6500 : 11000, FN = isTouch ? 700 : 1200, CELL = .8, RAD = isTouch ? 30 : 40;
   const gIM = new THREE.InstancedMesh(tuftG, grassM, GN), fIM = new THREE.InstancedMesh(flowerG, flowerM, FN); gIM.receiveShadow = true; gIM.frustumCulled = fIM.frustumCulled = false; scene.add(gIM, fIM);
   const FLOWER_COLS = [0xf4e05a, 0xffffff, 0xe06080, 0x9a7ae8, 0x5aa8f0, 0xf09a3a, 0xf4b0d0];
@@ -3347,8 +3396,8 @@ const NATURE = { fruitTrees: [], vines: 0 };
       const h = hash(cx, cz), x = (cx + hash(cz, cx) ) * CELL, z = (cz + h) * CELL; const dens = noise(x * .06, z * .06), meadow = noise(x * .02 + 9, z * .02);
       if (h > .45 + dens * .55 || inTown(x, z) || wet(x, z) || nearAnyRoad(x, z) < 2.2) continue;
       const y = groundY(x, z), k = (.55 + meadow * .9) * (.8 + h * .5); m4.compose(v.set(x, y - .02, z), q.setFromEuler(e.set(0, h * 40, 0)), s.set(k, k * (.8 + dens * .7), k)); gIM.setMatrixAt(n, m4);
-      gIM.setColorAt(n, col.setHSL(.2 + meadow * .09 + h * .03, .45 + dens * .2, .3 + h * .1 + (1 - meadow) * .05)); n++;
-      if (nf < FN && hash(cz * 3.1, cx * 1.7) < .09 + meadow * .12) { const fx = x + .4, fz = z - .3; m4.compose(v.set(fx, groundY(fx, fz) - .02, fz), q.setFromEuler(e.set(0, h * 9, 0)), s.setScalar(.8 + h * .7)); fIM.setMatrixAt(nf, m4);
+      gIM.setColorAt(n, col.setHSL(.21 + meadow * .08 + h * .03, .5 + dens * .2, .26 + h * .08 + (1 - meadow) * .04)); n++;
+      if (nf < FN && hash(cz * 3.1, cx * 1.7) < .09 + meadow * .12) { const fx = x + .4, fz = z - .3; m4.compose(v.set(fx, groundY(fx, fz) - .02, fz), q.setFromEuler(e.set(0, h * 9, 0)), s.setScalar(.45 + h * .35)); fIM.setMatrixAt(nf, m4);
         fIM.setColorAt(nf, col.setHex(FLOWER_COLS[Math.floor(hash(cx * 7.7, cz * 5.3) * FLOWER_COLS.length)])); nf++; } }
     gIM.count = n; fIM.count = nf; gIM.instanceMatrix.needsUpdate = fIM.instanceMatrix.needsUpdate = true; if (gIM.instanceColor) gIM.instanceColor.needsUpdate = true; if (fIM.instanceColor) fIM.instanceColor.needsUpdate = true; };
 
