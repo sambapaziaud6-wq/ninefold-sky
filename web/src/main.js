@@ -1,6 +1,7 @@
 // Ascension of the Ninefold Sky — Chapter One browser preview.
 // Bundled with esbuild into web/game.js (see web/build.mjs).
 import { makeDragon, updateDragon, breathe } from './dragon.js';
+import { raceLook, ageLook, tickTails, RACE_CLOTH, BEAST_KEYS, BEAST_LINES } from './races.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -872,7 +873,7 @@ class Rig {
     root.updateMatrixWorld(true);
     const rootInv = new THREE.Quaternion(); root.getWorldQuaternion(rootInv).invert();
     for (const [hb, name] of Object.entries(boneNames)) {
-      const o = root.getObjectByName(name); if (!o) continue;
+      let o = null; root.traverse(c => { if (!o && c.name === name && c.isBone) o = c; }); if (!o) o = root.getObjectByName(name); if (!o) continue; // a mesh can share a bone's name (look 0 has a mesh called head_1)
       this.b[hb] = o; this.rest[hb] = o.quaternion.clone();
       const pq = new THREE.Quaternion(); o.parent.getWorldQuaternion(pq); this.pw[hb] = rootInv.clone().multiply(pq);
     }
@@ -902,19 +903,22 @@ function humanBoneNames(vrm) {
 const HEADS = [[0, 4], [1, 4.3], [3, 5], [6, 5.7], [10, 6.3], [15, 7], [18, 7.5]];
 function headsTall(age) { for (let i = 1; i < HEADS.length; i++) if (age < HEADS[i][0]) { const [a0, h0] = HEADS[i - 1], [a1, h1] = HEADS[i]; return h0 + (h1 - h0) * (age - a0) / (a1 - a0); } return 7.5; }
 function animate(rig, st, t) {
-  const w = st.walk || 0, run = st.run ? 1 : 0, ph = st.phase || 0;
+  const w = st.walk || 0, run = st.runK !== undefined ? st.runK : st.run ? 1 : 0, ph = st.phase || 0;
   const sw = Math.sin(ph), sw2 = Math.sin(ph * 2);
-  const breathe = Math.sin(t * 1.6) * .02;
-  const amp = (run ? .75 : .5) * w;
+  const breathe = Math.sin(t * 1.6) * .02 * (1 + run * 1.5);
+  const amp = (.5 + .25 * run) * w, idle = 1 - Math.min(1, w * 2);
   // gait from human biomechanics: the pelvis turns with the swinging leg and drops on the unsupported side,
   // the shoulders counter-rotate, the trunk leans forward more when running
-  rig.set('hips', 0, sw * (run ? .12 : .08) * w, Math.cos(ph) * .035 * w);
-  rig.set('spine', (run ? .14 : .03) * w + breathe + (st.stoop || 0), -sw * .06 * w, -Math.cos(ph) * .02 * w);
-  rig.set('chest', breathe, -sw * (run ? .14 : .09) * w, 0);
+  // standing still, the weight drifts slowly from one leg to the other (idle sway), as in any good idle loop
+  if (st.idlePh === undefined) st.idlePh = Math.random() * 6; const shift = Math.sin(t * .45 + st.idlePh) * idle;
+  rig.set('hips', 0, sw * (.08 + .04 * run) * w, Math.cos(ph) * .035 * w + shift * .03);
+  rig.set('spine', (.03 + .11 * run) * w + breathe + (st.stoop || 0), -sw * .06 * w, -Math.cos(ph) * .02 * w - shift * .02);
+  rig.set('chest', breathe, -sw * (.09 + .05 * run) * w, 0);
   rig.set('neck', -(st.stoop || 0) * .6, 0, 0);
-  rig.set('head', st.lookDown || 0, st.headYaw || 0, Math.sin(t * .7) * .02);
-  let lul = -sw * amp, rul = sw * amp, lll = Math.max(0, -Math.cos(ph)) * amp * (run ? 2.2 : 1.8) + .02 + .1 * w, rll = Math.max(0, Math.cos(ph)) * amp * (run ? 2.2 : 1.8) + .02 + .1 * w;
-  let la = -1.2, ra = 1.2, lax = sw * amp * .8, rax = -sw * amp * .8, lle = -.15 - w * .2 - run * .9, rle = .15 + w * .2 + run * .9;
+  // head stabilisation: the eyes stay level while the body leans and bobs
+  rig.set('head', (st.lookDown || 0) - (st.leanF || 0) * .8 - (.03 + .11 * run) * w * .7, st.headYaw || 0, Math.sin(t * .7) * .02 - (st.leanS || 0) * .6);
+  let lul = -sw * amp, rul = sw * amp, lll = Math.max(0, -Math.cos(ph)) * amp * (1.8 + .4 * run) + .02 + .1 * w, rll = Math.max(0, Math.cos(ph)) * amp * (1.8 + .4 * run) + .02 + .1 * w;
+  let la = -1.2, ra = 1.2, lax = sw * amp * .8, rax = -sw * amp * .8, lle = -.15 - w * .2 - run * w * .9, rle = .15 + w * .2 + run * w * .9;
   if (st.pose === 'sit') { lul = rul = -1.45; lll = rll = 1.45; lax = rax = -.35; lle = -.5; rle = .5; }
   if (st.pose === 'meditate') { lul = rul = -1.4; lll = rll = 2.3; la = -1.15; ra = 1.15; lax = rax = -.5; lle = -1; rle = 1; }
   if (st.pose === 'ride') { lul = rul = -1.2; lll = rll = 1.4; lax = rax = -.5; lle = -.6; rle = .6; }
@@ -972,9 +976,6 @@ function tintMaterials(root, rules) {
 }
 function attachExtras(rig, R, C, elemColor) {
   const head = rig.b.head, hand = rig.b.rightHand, extras = [];
-  if (R.ears === 'elf') for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(.018, .11, 8), std({ color: 0xf6dcc8, roughness: .6 })); e.position.set(s * .075, .07, -.005); e.rotation.z = -s * 1.25; head.add(e); extras.push(e); }
-  if (R.ears === 'beast') for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(.04, .1, 4), std({ color: 0x6a4a3a, roughness: .9 })); e.position.set(s * .055, .2, -.01); e.rotation.z = -s * .25; head.add(e); extras.push(e);
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(.025, .07, 4), std({ color: 0xf0b0a0 })); inner.position.set(0, -.005, .012); e.add(inner); }
   if (R.halo) { const h = new THREE.Mesh(new THREE.TorusGeometry(.12, .006, 8, 40), new THREE.MeshBasicMaterial({ color: elemColor })); h.position.set(0, .25, -.02); h.rotation.x = Math.PI / 2 - .2; head.add(h); extras.push(h); h.userData.halo = true; }
   const weapon = mountWeapon(rig, elemColor); if (weapon) extras.push(weapon);
   return { extras, weapon };
@@ -1042,11 +1043,13 @@ async function buildPlayerBody() {
   const holder = new THREE.Group(); holder.add(vrm.scene); player.add(holder);
   const rig = new Rig(vrm.scene, humanBoneNames(vrm));
   const ex = attachExtras(rig, R, C, elemColor);
+  if (L.race === 2 && !BEAST_LINES[L.beast]) L.beast = BEAST_KEYS[Math.floor(Math.random() * BEAST_KEYS.length)];
+  const RL = raceLook({ root: vrm.scene, rig, race: L.race, seed: fhash(L.name || 'me'), beast: L.beast, elem: elemColor, female: look === 1, beard: look !== 1, robe: 0x6f9a78, cape: 0x2e4a3a, hair: 0x8a4a22 });
   const aura = new THREE.Mesh(new THREE.SphereGeometry(.7, 24, 16), new THREE.MeshBasicMaterial({ color: C.magic ? 0x9a8aff : 0xffc860, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   aura.position.y = .85; aura.scale.y = 1.4; holder.add(aura);
   if (rig.b.leftHand) rig.b.leftHand.add(torchFlame);
   torchFlame.position.set(.06, .02, .02);
-  pv = { vrm, rig, holder, modelHeight: base.height, aura, ...ex, st: { phase: 0 }, blinkT: 2 };
+  pv = { vrm, rig, holder, modelHeight: base.height, aura, ...ex, st: { phase: 0 }, blinkT: 2, raceParts: RL };
   pv.body = measureBody(); applyOutfit();
 }
 
@@ -1603,7 +1606,7 @@ function applyOutfit() {
   pv.vrm.scene.traverse(m => { if (!m.isMesh) return; for (const mat of (Array.isArray(m.material) ? m.material : [m.material])) { if (!re.test(mat.name)) continue; const u = mat.userData;
     if (!u.orig) u.orig = { c: mat.color ? mat.color.clone() : null, s: mat.shadeColorFactor ? mat.shadeColorFactor.clone() : null };
     if (u.orig.c) mat.color.copy(u.orig.c).multiply(tint); if (u.orig.s) mat.shadeColorFactor.copy(u.orig.s).multiply(tint); } });
-  if (pv.acc) for (const a of pv.acc) a.parent.remove(a); pv.acc = []; pv.cape = null; if (!o.acc) return;
+  if (pv.acc) for (const a of pv.acc) a.parent.remove(a); pv.acc = []; pv.cape = null; if (pv.raceParts) for (const c of pv.raceParts.cloth) c.visible = !o.acc; if (!o.acc) return;
   const B = pv.body, sw = Math.abs(B.leftUpperArm.x - B.rightUpperArm.x) / 2, hipW = Math.max(sw * .85, Math.abs(B.leftUpperLeg.x) * 1.9), mat = std({ color: o.accCol, roughness: .85, side: THREE.DoubleSide });
   const add = m => { pv.holder.add(m); pv.acc.push(m); return m; };
   const robe = (len) => { const top = B.hips.y + .09, bot = B.leftLowerLeg.y - len, pts = []; for (let i = 0; i <= 8; i++) { const k = i / 8; pts.push(new THREE.Vector2(hipW * (1.02 + (1 - k) * (1 - k) * .85), bot + (top - bot) * k)); }
@@ -1789,7 +1792,7 @@ function updateNPCs(dt, t) {
       const D = near && doorNear(g.position.x, g.position.z, 1.2); if (D && wantIn) swingDoor(D); }
     else if (talking || g.position.distanceTo(pos) < 4) { const want = Math.atan2(pos.x - g.position.x, pos.z - g.position.z); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, 3 * dt); }
     g.position.y = groundY(g.position.x, g.position.z) + (n.flash > 0 ? .06 : 0); if (n.flash > 0) n.flash -= dt;
-    n.st.walk = mv ? 1 : 0; n.st.run = mv && sp > 3; if (mv) n.st.phase += dt * (sp > 3 ? 10 : 7); n.st.stoop = n.old ? .25 : 0;
+    n.st.walk = (n.st.walk || 0) + ((mv ? 1 : 0) - (n.st.walk || 0)) * Math.min(1, dt * 6); n.st.run = mv && sp > 3; n.st.runK = Math.max(0, Math.min(1, (sp - 2.2) / 1.5)); if (mv) n.st.phase += sp * dt / (.62 + .4 * n.st.runK) * Math.PI; n.st.stoop = n.old ? .25 : 0;
     const far = g.position.distanceTo(pos) > 75;
     if (!far) animate(n.rig, n.st, t + n.st.phase * .1);
     g.visible = !asleep(n) && !far && !n.tiny;
@@ -2066,10 +2069,28 @@ const VLIGHTS = [];
   vsign(V, V.x - 3, V.z + V.r - 2, 0, 'Village of the Silverleaf elves');
 }
 // ---- Ashmane Camp: a beastkin war-clan behind a palisade ----
-function tent(x, z, r, h, mat, parent) { const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); parent.add(g);
+// A hide tent. Its doorway faces (cx, cz) (the camp's fire), and its wall is a ring of short pieces with a real gap at the door,
+// so you can walk in and out. Inside: fur bedding on the floor at the back to lie down on.
+function tent(x, z, r, h, mat, parent, cx, cz) { const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); parent.add(g);
+  const ry = cx === undefined ? 0 : Math.atan2(cx - x, cz - z) - .15; g.rotation.y = ry;
   const c = new THREE.ConeGeometry(r, h, 9, 2, true, .5, Math.PI * 2 - .7); const cp = c.attributes.position; for (let i = 0; i < cp.count; i++) { const y = cp.getY(i); if (y > -h / 2 + .01 && y < h / 2 - .01) { cp.setX(i, cp.getX(i) * .93); cp.setZ(i, cp.getZ(i) * .93); } } c.computeVertexNormals();
   mesh(c, mat, 0, h / 2, 0, g); for (let i = 0; i < 4; i++) { const a = i * 1.57 + .3; const p = mesh(new THREE.CylinderGeometry(.04, .05, h * .5, 5), MAT.darkwood, Math.cos(a) * .2, h + .1, Math.sin(a) * .2, g); p.rotation.set(Math.sin(a) * .4, 0, -Math.cos(a) * .4); }
-  const fl = mesh(new THREE.PlaneGeometry(.9, .5), std({ color: 0x9a2a1a, side: THREE.DoubleSide }), .45, h + .35, 0, g); addCol(g.position.x, g.position.z, r * 1.6, r * 1.6, 9); return g; }
+  const fl = mesh(new THREE.PlaneGeometry(.9, .5), std({ color: 0x9a2a1a, side: THREE.DoubleSide }), .45, h + .35, 0, g);
+  addRing(x, z, r * .86, -1, 9, ry + .15, 1.15, 16);
+  // floor: trampled earth, a woven mat, and a bed of furs with a rolled hide pillow at the back (away from the door)
+  const bx = -Math.sin(.15) * r * .45, bz = -Math.cos(.15) * r * .45;
+  const mat0 = mesh(new THREE.CircleGeometry(r * .8, 20), std({ color: 0x6a5238, roughness: 1 }), 0, .04, 0, g, false); mat0.rotation.x = -Math.PI / 2;
+  const fur = mesh(new THREE.CylinderGeometry(.62, .66, .12, 14), std({ color: 0x8a6a48, roughness: 1 }), bx, .08, bz, g); fur.scale.set(1, 1, 1.55); fur.rotation.y = .15;
+  const fur2 = mesh(new THREE.CylinderGeometry(.5, .55, .06, 12), std({ color: 0xcfc0a0, roughness: 1 }), bx + .08, .17, bz + .1, g); fur2.scale.set(1, 1, 1.35); fur2.rotation.y = .4;
+  const pil = mesh(new THREE.CapsuleGeometry(.13, .5, 4, 8), std({ color: 0x5a3e28, roughness: 1 }), bx - Math.sin(.15) * .7, .24, bz - Math.cos(.15) * .7, g); pil.rotation.set(0, .15 + Math.PI / 2, Math.PI / 2);
+  for (let i = 0; i < 3; i++) mesh(rockGeo(.12, 900 + i), VMAT.stoneDark || MAT.bark, Math.sin(.15) * r * .2 + (i - 1) * .18, .06, Math.cos(.15) * r * .2 - .1, g);
+  const wb = new THREE.Vector3(), wd = new THREE.Vector3(); g.updateMatrixWorld(true); wb.set(bx, 0, bz).applyMatrix4(g.matrixWorld); wd.set(Math.sin(.15) * r * .55, 0, Math.cos(.15) * r * .55).applyMatrix4(g.matrixWorld);
+  const out = new THREE.Vector3(Math.sin(.15) * (r + 1.4), 0, Math.cos(.15) * (r + 1.4)).applyMatrix4(g.matrixWorld);
+  TENTS.push({ x, z, r, bed: wb.clone(), door: wd.clone(), out });
+  hint(wb, 1.4, () => (L && L.fate && L.fate.village === 'Ashmane Camp' && BIRTH_TENT && Math.hypot(BIRTH_TENT.x - x, BIRTH_TENT.z - z) < .5) ? 'Sleep on your family\'s furs' : 'Lie down on the furs', () => { if (L.race === 2 && L.fate && L.fate.village === 'Ashmane Camp') sleep(); else { toast('You rest a while on the furs. This is not your tent, so you do not stay the night.'); if (typeof rest === 'function') rest(); } });
+  hint(wd, 1.3, () => Math.hypot(pos.x - x, pos.z - z) < r * .8 ? 'Step out of the tent' : '', () => { pos.x = out.x; pos.z = out.z; toast('You push the hide flap aside and step out into the camp.'); });
+  return g; }
+const TENTS = []; let BIRTH_TENT = null;
 {
   const V = VILLAGES[1], g = new THREE.Group(); scene.add(g);
   const ground = new THREE.CircleGeometry(V.r - 3, 48); ground.rotateX(-Math.PI / 2); mesh(ground, std({ map: repTex(TEX.dirt, 10, 10), color: 0xb09a7a }), V.x, groundY(V.x, V.z) + .03, V.z, scene, false);
@@ -2078,8 +2099,9 @@ function tent(x, z, r, h, mat, parent) { const g = new THREE.Group(); g.position
     const r = V.r - 1.5, x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r, h = 3.2 + (i % 3) * .3; const y = groundY(x, z); mesh(new THREE.CylinderGeometry(.16, .2, h, 7), MAT.bark, x, y + h / 2, z); mesh(new THREE.ConeGeometry(.16, .5, 7), MAT.darkwood, x, y + h + .25, z); addCol(x, z, .5, .5, 9); }
   for (const s of [-1, 1]) { const a = Math.atan2(1, -1) + s * .14, x = V.x + Math.cos(a) * (V.r - 1.5), z = V.z + Math.sin(a) * (V.r - 1.5); const tw = mesh(new THREE.CylinderGeometry(.3, .35, 5.5, 8), MAT.bark, x, groundY(x, z) + 2.75, z);
     const sk = mesh(new THREE.SphereGeometry(.28, 10, 8), std({ color: 0xe8e0c8 }), x, groundY(x, z) + 5.8, z); }
-  tent(V.x, V.z, 4.2, 6, VMAT.hideDark, g); // the chieftain's great tent
-  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + .3, r = 12 + (i % 2) * 5; tent(V.x + Math.cos(a) * r, V.z + Math.sin(a) * r, 2 + (i % 3) * .3, 3.4, i % 2 ? VMAT.hide : VMAT.hideDark, g); }
+  tent(V.x, V.z, 4.2, 6, VMAT.hideDark, g, V.x + 7, V.z + 3); // the chieftain's great tent, its door toward the fire
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + .3, r = 12 + (i % 2) * 5; tent(V.x + Math.cos(a) * r, V.z + Math.sin(a) * r, 2 + (i % 3) * .3, 3.4, i % 2 ? VMAT.hide : VMAT.hideDark, g, V.x, V.z); }
+  BIRTH_TENT = TENTS[1];
   // fire pit, training posts and hide racks
   const fx = V.x + 7, fz = V.z + 3; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28; mesh(rockGeo(.3, 300 + i), VMAT.stoneDark, fx + Math.cos(a) * 1.1, groundY(fx, fz) + .1, fz + Math.sin(a) * 1.1); }
   for (let i = 0; i < 3; i++) { const f = mesh(new THREE.ConeGeometry(.5 - i * .12, 1.2 - i * .2, 8), new THREE.MeshBasicMaterial({ color: [0xff6a20, 0xffa030, 0xffe080][i], transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false }), fx, groundY(fx, fz) + .6, fz, scene, false); }
@@ -2326,7 +2348,8 @@ rulesBoard(VILLAGES[3], VILLAGES[3].x - 3, VILLAGES[3].z + VILLAGES[3].r - 2, 0)
 for (const [id, dx, dz, ry] of [['redbarrow', 14, 22, Math.PI * .75], ['thornfield', -19.5, -3, -Math.PI / 2], ['ferncross', -3, 19, 0], ['stonebridge', -4, 25, 0], ['varenhold', -11, 76, 0], ['silverbough', 44, 49, Math.PI * .25], ['cloudstep', 4, -23, Math.PI]]) { const V = vById(id); rulesBoard(V, V.x + dx, V.z + dz, ry); }
 // family homes for those born outside Willowmere: sleep there, and that is where a new life begins
 const BIRTH = { lanternleaf: [-12, 3.4, 'your bed in your family\'s lodge'], ashmane: [12, 2, 'your family\'s tent'], deepforge: [4, -12, 'your family\'s stone house'], brookhollow: [-8, 7.5, 'your family\'s farmhouse'], ...NEW_BIRTH };
-for (const V of VILLAGES) { const b = BIRTH[V.id]; if (/house$/.test(b[2]) && NEW_BIRTH[V.id]) continue; hint(new THREE.Vector3(V.x + b[0], 0, V.z + b[1]), 1.8, () => L && L.fate && L.fate.village === V.name ? `E: Sleep in ${b[2]}` : '', () => { if (L.fate && L.fate.village === V.name) sleep(); }); }
+{ const V = VILLAGES.find(v => v.id === 'ashmane'); if (V && BIRTH_TENT) BIRTH.ashmane = [BIRTH_TENT.x - V.x, BIRTH_TENT.z - V.z - 1, 'your family\'s tent']; } // born in the middle of the family tent
+for (const V of VILLAGES) { const b = BIRTH[V.id]; if (/house$/.test(b[2]) && NEW_BIRTH[V.id]) continue; if (V.id === 'ashmane') continue; hint(new THREE.Vector3(V.x + b[0], 0, V.z + b[1]), 1.8, () => L && L.fate && L.fate.village === V.name ? `E: Sleep in ${b[2]}` : '', () => { if (L.fate && L.fate.village === V.name) sleep(); }); }
 // your family home: a bed inside the elf lodge, and a glowing "Home" mark over the door of the house you were born in
 { const V = VILLAGES[0], bx = V.x - 12.9, bz = V.z + 3.3, by = groundY(V.x - 12, V.z + 4) + .35;
   mesh(rbox(.95, .3, 1.9, .05), MAT.darkwood, bx, by + .2, bz); mesh(rbox(.85, .16, 1.75, .06), MAT.cloth(0xe8e0d0), bx, by + .42, bz); mesh(rbox(.6, .12, .32, .05), MAT.cloth(0xf4f0e8), bx, by + .55, bz - .65); mesh(rbox(.87, .06, 1.1, .03), MAT.cloth(0x4a7a5a), bx, by + .52, bz + .3);
@@ -2421,8 +2444,8 @@ function updateLazyCrowds() { for (const [vid, C] of Object.entries(CROWD)) { if
 function spawnCrowd(vid, C) {
   { const V = vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === vid);
     const ring = C.pts || Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * Math.PI * 2) * V.r * .22, Math.sin(i / 8 * Math.PI * 2) * V.r * .22]);
-    for (let i = 0; i < C.n; i++) { const look = i % 2, child = i % 5 === 4, hh = child ? 1.1 + rnd() * .25 : C.h[0] + rnd() * (C.h[1] - C.h[0]), cloth = CROWD_COL[Math.floor(rnd() * CROWD_COL.length)], hair = HAIR[Math.floor(rnd() * HAIR.length)];
-      const rules = look ? M1(hair, cloth, CROWD_COL[(i + 3) % CROWD_COL.length]) : M0(hair, cloth); const { holder, rig } = makeNPC(BASE[look], rules, hh);
+    const PAL = RACE_CLOTH[C.race] || CROWD_COL; for (let i = 0; i < C.n; i++) { const look = i % 2, child = i % 5 === 4, hh = child ? 1.1 + rnd() * .25 : C.h[0] + rnd() * (C.h[1] - C.h[0]), cloth = PAL[Math.floor(rnd() * PAL.length)], hair = HAIR[Math.floor(rnd() * HAIR.length)];
+      const rules = look ? M1(hair, cloth, PAL[(i + 3) % PAL.length]) : M0(hair, cloth); const { holder, rig } = makeNPC(BASE[look], rules, hh);
       const start = Math.floor(rnd() * ring.length), dir = rnd() < .5 ? 1 : -1, route = Array.from({ length: 4 }, (_, k) => { const [x, z] = ring[(start + k * dir + ring.length * 4) % ring.length]; return new THREE.Vector3(V.x + x, 0, V.z + z); });
       const job = child ? 'child' : C.jobs[i % C.jobs.length], name = i < C.names.length ? C.names[i] : C.names[i % C.names.length] + ' ' + SURN[Math.floor(i / C.names.length) % SURN.length];
       holder.position.copy(route[0]); const n = { name, role: job, g: holder, rig, route, ri: 0, wait: rnd() * 5, work: route[0].clone(), home: route[0].clone(), st: { phase: rnd() * 6 }, vid: V.id, old: !child && rnd() < .15, crowd: true, vidx: i };
@@ -2441,20 +2464,27 @@ let folkIdx = 0;
 function folkInit(n) { if (n.key) return; n.key = n.vidx !== undefined ? `${n.vid}:${n.name}:c${n.vidx}` : `${n.vid}:${n.name}:${folkIdx++}`; const r = fhash(n.key), r2 = fhash(n.key + '#'), race = vRace(n.vid), [a, b] = LIFESPAN[race];
   const kid = /child/.test(n.role), scaleAge = race === 1 ? 4.5 : race === 3 ? 2.6 : race === 4 ? 1.6 : 1;
   n.age0 = kid ? 6 + r * 6 : n.old ? a * (.8 + r * .12) : (18 + r * 30) * scaleAge; n.dieAt = Math.max(a + r2 * (b - a), n.age0 + (n.crowd ? 10 : 40)); n.s0 = n.g.scale.x; n.race = race;
-  if (blocked(n.g.position.x, n.g.position.z, .3, 0)) { const f = goalFix(n.g.position.clone()); if (f) n.g.position.set(f.p.x, n.g.position.y, f.p.z); } }
+  if (blocked(n.g.position.x, n.g.position.z, .3, 0)) { const f = goalFix(n.g.position.clone()); if (f) n.g.position.set(f.p.x, n.g.position.y, f.p.z); } dressFolk(n); }
+// each villager gets the look of their people: ears, tails, beards, body width and the clothes their folk wear
+const ELF_ROBES = [[0x6f9a78, 0x2e4a3a], [0xc8ccd0, 0x4a5a6a], [0x8aa070, 0x5a3a2a], [0xd8d0b0, 0x3a5a4a], [0x5c7c8c, 0x2a3a4a]], DW_CAPS = [0x7a2a1e, 0x3a4a2a, 0x2a3a5a, 0x6a5a3a];
+function dressFolk(n) { if (n.dressed || !n.rig || !n.rig.root) return; n.dressed = true; const race = n.race !== undefined ? n.race : vRace(n.vid), sd = fhash((n.key || n.name) + '#look');
+  let hair = null, female = false; n.rig.root.traverse(m => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) { if (/hair/i.test(mt.name) && mt.color && hair === null) hair = mt.color.getHex(); if (/Tops/i.test(mt.name)) female = true; } });
+  const er = ELF_ROBES[Math.floor(sd * 97) % ELF_ROBES.length];
+  try { n.look = raceLook({ root: n.rig.root, rig: n.rig, race, seed: sd, beast: n.info && n.info.beast, guard: n.guard, female, hair: hair !== null ? hair : 0x6a3a1a, robe: er[0], cape: er[1], cap: DW_CAPS[Math.floor(sd * 31) % DW_CAPS.length], beard: !female }); } catch (e) { console.warn('raceLook', e); }
+  if (n.old) { ageLook(n.rig.root, true); n.greyed = true; } }
 function folkAge(n) { return n.bornYr !== undefined ? worldYears() - n.bornYr : n.age0 + worldYears(); }
 function folkBody(n) { if (n.child || !n.key) return; const age = n.curAge = folkAge(n);
   n.g.scale.setScalar(n.s0 * kidGrowth(age) / kidGrowth(n.bornYr !== undefined ? 18 : n.age0)); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(Math.max(1, age)));
-  n.old = age > LIFESPAN[n.race][0] * .8; n.tiny = age < 2; }
+  n.old = age > LIFESPAN[n.race][0] * .8; n.tiny = age < 2; if (!!n.old !== !!n.greyed && n.rig && n.rig.root) { ageLook(n.rig.root, n.old); n.greyed = n.old; } }
 let livesT = 0, lastYr = null; const babyNPCs = [];
 function spawnBaby(b) { const C = CROWD[b.vid], V = b.vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === b.vid); if (!C || !V) return;
-  const look = b.girl ? 1 : 0, adultH = C.h[0] + fhash(b.name + b.yr) * (C.h[1] - C.h[0]), hair = HAIR[Math.floor(fhash(b.name) * HAIR.length)], cloth = CROWD_COL[Math.floor(fhash(b.name + 'c') * CROWD_COL.length)];
-  const { holder, rig } = makeNPC(BASE[look], look ? M1(hair, cloth, CROWD_COL[(b.n + 3) % CROWD_COL.length]) : M0(hair, cloth), adultH);
+  const look = b.girl ? 1 : 0, adultH = C.h[0] + fhash(b.name + b.yr) * (C.h[1] - C.h[0]), hair = HAIR[Math.floor(fhash(b.name) * HAIR.length)], PAL = RACE_CLOTH[C.race] || CROWD_COL, cloth = PAL[Math.floor(fhash(b.name + 'c') * PAL.length)];
+  const { holder, rig } = makeNPC(BASE[look], look ? M1(hair, cloth, PAL[(b.n + 3) % PAL.length]) : M0(hair, cloth), adultH);
   const ring = C.pts || Array.from({ length: 8 }, (_, i) => [Math.cos(i / 8 * Math.PI * 2) * V.r * .22, Math.sin(i / 8 * Math.PI * 2) * V.r * .22]); const st = b.n % ring.length;
   const route = Array.from({ length: 3 }, (_, k) => { const [x, z] = ring[(st + k) % ring.length]; return new THREE.Vector3(V.x + x * .8, 0, V.z + z * .8); });
   holder.position.copy(route[0]); const n = { name: b.name, role: 'child', g: holder, rig, route, ri: 0, wait: 2, work: route[0].clone(), home: route[0].clone(), st: { phase: 1 }, vid: b.vid, crowd: true, bornYr: b.yr, baby: true };
   n.talk = () => [{ line: n.curAge < 14 ? `I'm ${Math.floor(n.curAge)}! My parents are ${b.parents}.` : crowdLines(V, n.role)[Math.floor(rnd() * 4)], opts: [['Goodbye.']] }];
-  registerNPC(n, { lv: 1 }); n.key = `${b.vid}:${b.name}:b${b.n}`; n.age0 = 0; n.dieAt = LIFESPAN[vRace(b.vid)][0] + fhash(n.key) * (LIFESPAN[vRace(b.vid)][1] - LIFESPAN[vRace(b.vid)][0]); n.s0 = holder.scale.x; n.race = vRace(b.vid); n.adultJob = C.jobs[b.n % C.jobs.length]; babyNPCs.push(n); }
+  registerNPC(n, { lv: 1 }); n.key = `${b.vid}:${b.name}:b${b.n}`; n.age0 = 0; n.dieAt = LIFESPAN[vRace(b.vid)][0] + fhash(n.key) * (LIFESPAN[vRace(b.vid)][1] - LIFESPAN[vRace(b.vid)][0]); n.s0 = holder.scale.x; n.race = vRace(b.vid); n.adultJob = C.jobs[b.n % C.jobs.length]; dressFolk(n); babyNPCs.push(n); }
 function syncFolk() { // a new or loaded life: rebuild the babies born so far in this world
   L.passed ||= []; L.babies ||= [];
   for (const n of babyNPCs) { scene.remove(n.g); const i = npcs.indexOf(n); if (i >= 0) npcs.splice(i, 1); const j = interactables.findIndex(it => it.pos === n.g.position); if (j >= 0) interactables.splice(j, 1); }
@@ -2588,7 +2618,7 @@ function updateRiding(dt, t) {
 
 // ================= PLAYER PHYSICS & POSE =================
 const pos = new THREE.Vector3(), vel = new THREE.Vector3();
-let yaw = Math.PI, pitch = .2, dist = 4.2, jumps = 0, pose = 'stand';
+let yaw = Math.PI, pitch = .2, dist = 4.2, jumps = 0, pose = 'stand'; const mvel = new THREE.Vector3(), macc = new THREE.Vector3(); let mspeed = 0;
 function setPose(p, at) { pose = p; if (at) pos.copy(at); if (p !== 'sit') meditating = false; }
 // people are solid too: you can't walk through a villager, you have to go around them
 function bumpsPerson(x, z) { if (riding) return false; for (const n of npcs) { if (n.dead > 0 || !n.g.visible) continue; const p = n.g.position, d = Math.hypot(x - p.x, z - p.z); if (d < .4 && d < Math.hypot(pos.x - p.x, pos.z - p.z)) return true; } return false; }
@@ -2900,16 +2930,24 @@ function update(dt, t) {
   if (mlen > .1 && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   const running = (keys.shift || touchRun || pad.run) && L.energy > 1;
   const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (riding ? rideSpeed() : 1) * (running ? 1.9 : 1) * (.7 + .3 * growth(L.age)) * (pos.x > -350 && pos.x < 350 && groundY(pos.x, pos.z) < -.3 ? .5 : 1); // wading through the river is slow
+  // Locomotion the way action games do it: the stick sets a target velocity, the body accelerates toward it
+  // and brakes to a stop (momentum, no instant starts), the facing turns at a limited rate, and the legs are
+  // driven by the distance actually covered so the feet don't skate.
   let moving = false;
-  if (mlen > .1) {
-    const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const k = Math.min(1, mlen) / mlen, dx = (fx * mz + rx * mx) * k * speed * dt, dz = (fz * mz + rz * mx) * k * speed * dt;
-    const r = .22;
-    if (!blocked(pos.x + dx, pos.z, r, pos.y) && !bumpsPerson(pos.x + dx, pos.z)) pos.x += dx; if (!blocked(pos.x, pos.z + dz, r, pos.y) && !bumpsPerson(pos.x, pos.z + dz)) pos.z += dz;
-    const face = Math.atan2(dx, dz); let df = face - player.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
-    if (!fp) player.rotation.y += df * Math.min(1, 10 * dt);
-    if (running) L.energy = Math.max(0, L.energy - dt * 1.5); moving = true;
-  }
+  { let tx = 0, tz = 0;
+    if (mlen > .1) { const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), k = Math.min(1, mlen) / mlen; tx = (fx * mz + rx * mx) * k * speed; tz = (fz * mz + rz * mx) * k * speed; }
+    const accel = mlen > .1 ? (riding ? 3 : 9) : (riding ? 2.5 : 12), kk = Math.min(1, accel * dt), ox = mvel.x, oz = mvel.z;
+    mvel.x += (tx - mvel.x) * kk; mvel.z += (tz - mvel.z) * kk; if (Math.hypot(mvel.x, mvel.z) < .05 && mlen <= .1) mvel.set(0, 0, 0);
+    const dx = mvel.x * dt, dz = mvel.z * dt, r = .22;
+    if (dx && !blocked(pos.x + dx, pos.z, r, pos.y) && !bumpsPerson(pos.x + dx, pos.z)) pos.x += dx; else mvel.x = 0;
+    if (dz && !blocked(pos.x, pos.z + dz, r, pos.y) && !bumpsPerson(pos.x, pos.z + dz)) pos.z += dz; else mvel.z = 0;
+    const v = Math.hypot(mvel.x, mvel.z); mspeed = v;
+    // acceleration felt by the body (for leaning into starts, stops and turns), smoothed
+    const ax = (mvel.x - ox) / Math.max(dt, 1e-3), az = (mvel.z - oz) / Math.max(dt, 1e-3); macc.x += (ax - macc.x) * Math.min(1, dt * 6); macc.z += (az - macc.z) * Math.min(1, dt * 6);
+    if (v > .15) { const face = Math.atan2(mvel.x, mvel.z); let df = face - player.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
+      if (!fp) player.rotation.y += Math.sign(df) * Math.min(Math.abs(df), (running ? 7 : 9) * dt, Math.abs(df) * Math.min(1, 12 * dt));
+      moving = true; }
+    if (running && mlen > .1) L.energy = Math.max(0, L.energy - dt * 1.5); }
   // resting brings your breath back: standing still recovers energy, sitting or lying faster; walking recovers a little, running spends it
   if (!moving) L.energy = Math.min(100, L.energy + dt * (pose === 'stand' ? 1.2 : 3)); else if (!running) L.energy = Math.min(100, L.energy + dt * .25);
   if (fp) player.rotation.y = yaw;
@@ -2921,12 +2959,20 @@ function update(dt, t) {
   // body: size from age only; children get slightly larger heads
   if (pv) {
     const s = H / pv.modelHeight; pv.holder.scale.setScalar(s); if (Math.abs(s - (pv.lastScale || 0)) > .02) { pv.lastScale = s; pv.needReset = true; }
-    const st = pv.st; st.walk = moving && pose === 'stand' ? 1 : Math.max(0, (st.walk || 0) - dt * 5); st.run = running && moving;
-    st.phase += dt * (running ? 11 : 7.5) * (moving ? 1 : 0) / Math.max(.6, s);
+    const st = pv.st, walkV = speed / (running ? 1.9 : 1); // speed of a plain walk
+    st.walk = riding ? (moving ? 1 : Math.max(0, (st.walk || 0) - dt * 5)) : pose === 'stand' ? Math.min(1, mspeed / (walkV * .45)) : Math.max(0, (st.walk || 0) - dt * 5);
+    st.runK = Math.max(0, Math.min(1, (mspeed - walkV * 1.05) / (walkV * .7))); st.run = st.runK > .5;
+    // stride-locked legs: one step (half a cycle) per step length; steps get longer as you speed up (about 0.4 of body height walking, 0.65 running)
+    const stepLen = H * (.4 + .25 * st.runK); st.phase += mspeed * dt / stepLen * Math.PI;
+    // lean into acceleration like a balancing body: forward when speeding up, back when braking, into the curve when turning
+    { const c = Math.cos(player.rotation.y), sn = Math.sin(player.rotation.y), aF = macc.x * sn + macc.z * c, aS = macc.x * c - macc.z * sn;
+      const lf = Math.max(-.1, Math.min(.14, Math.atan2(aF, 9.81) * .22 + st.runK * .07)), ls = Math.max(-.16, Math.min(.16, Math.atan2(aS, 9.81) * .45));
+      st.leanF = (st.leanF || 0) + (lf - (st.leanF || 0)) * Math.min(1, dt * 8); st.leanS = (st.leanS || 0) + (ls - (st.leanS || 0)) * Math.min(1, dt * 8); }
     st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = stoop(L.age) * Math.PI / 180; st.fist = !L.weapon || WEAPONS[L.weapon].kind === 'fist'; st.punchSide = punchSide; st.pose = riding ? 'ride' : st.pose;
     animate(pv.rig, st, t);
+    { const oldP = L.age > RACES[L.race].life * .75; if (!!pv.greyed !== oldP) { ageLook(pv.vrm.scene, oldP); pv.greyed = oldP; } }
     const headK = 7.5 / headsTall(L.age); if (pv.rig.b.head) pv.rig.b.head.scale.setScalar(headK);
-    pv.holder.position.set(0, st.walk > .1 ? (Math.abs(Math.cos(st.phase)) - .5) * (st.run ? .07 : .04) * st.walk : 0, 0); pv.holder.rotation.set(0, 0, 0);
+    pv.holder.position.set(0, st.walk > .1 ? (Math.abs(Math.cos(st.phase)) - .5) * (.04 + .03 * st.runK) * st.walk : 0, 0); pv.holder.rotation.set(pose === 'stand' && !riding ? st.leanF || 0 : 0, 0, pose === 'stand' && !riding ? -(st.leanS || 0) : 0);
     if (pose === 'lie') { pv.holder.rotation.x = -Math.PI / 2; pv.holder.position.set(0, .05, -H / 2 + .1); player.rotation.y = Math.PI; }
     if (pose === 'sit') pv.holder.position.y = meditating ? -.02 : -H * .26;
     if (riding) pv.holder.position.y = horseSeat() - H * .44;
@@ -2955,7 +3001,7 @@ function update(dt, t) {
   updateNPCs(dt, t);
   if (dialog && dialog.n.g.position.distanceTo(pos) > 5) closeDialog();
   if (panel && panel.at.distanceTo(pos) > 6) closePanel();
-  updateSkyMarks(); NATURE.tick(dt, t); FAUNA.tick(dt, t); SFX.tick(dt); CLIMB.tick(dt); BEASTS.tick(dt, t); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
+  updateSkyMarks(); tickTails(t, dt); NATURE.tick(dt, t); FAUNA.tick(dt, t); SFX.tick(dt); CLIMB.tick(dt); BEASTS.tick(dt, t); updateGoblins(dt, t); updateLaw(dt, t); updateRiding(dt, t); updateVillageRules(dt); if (L) { updateHerd(dt); updateLives(dt); updateLazyCrowds(); }
   for (const v of VGROUPS) v.g.visible = Math.abs(pos.x) < 350 && Math.hypot(pos.x - v.x, pos.z - v.z) < v.r + 260;
   for (const o of SAILS) { if (o.userData.float !== undefined) o.position.y += Math.sin(t * 1.3 + o.userData.float) * .004; else o.rotation.z -= dt * .6; } updateWildlife(dt, t);
   if (pv && pv.cape) pv.cape.rotation.x = .08 + pv.st.walk * (pv.st.run ? .55 : .28) + Math.sin(t * 2) * .02;
@@ -3142,7 +3188,7 @@ function enterHome(H, guest) { if (riding) dismount(); H.guest = guest; curHome 
 function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name === life.fate.village); if (!V || !NEW_BIRTH[V.id]) return null; const b = BIRTH[V.id], x = V.x + b[0], z = V.z + b[1];
   let best = null, bd = 6; for (const H of GHOMES) { const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
-window.__game = { get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
