@@ -959,8 +959,11 @@ function playerVis() { const life = lifespan(L), eq = humanEq(L.race, L.age, lif
   return L.visA; }
 const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
 // everything the body does differently at a visible age v
-function ageForm(v, female) {
-  const elder = ramp(v, 55, 72), anc = ramp(v, 70, 86), mid = ramp(v, 38, 56), teen = ramp(v, 10, 13) * (1 - ramp(v, 16, 19)), tod = 1 - ramp(v, 4, 6.5), kid = 1 - ramp(v, 9, 15), young = 1 - ramp(v, 2, 12);
+// frail: how worn the body is, as a human age (85 x the share of the lifespan used). Samba's rule: stooping, slowing and weakness
+// follow each person's own lifespan, which grows with their level, so a strong 90-year-old with years ahead still walks upright.
+const frailAge = (age, life) => 85 * age / Math.max(1, life);
+function ageForm(v, female, frail = v) {
+  const elder = ramp(frail, 55, 72), anc = ramp(frail, 70, 86), mid = ramp(v, 38, 56), teen = ramp(v, 10, 13) * (1 - ramp(v, 16, 19)), tod = 1 - ramp(v, 4, 6.5), kid = 1 - ramp(v, 9, 15), young = 1 - ramp(v, 2, 12);
   return { v, stage: ageStage(v), elder, anc, tod,
     leg: 1 - .15 * young, arm: 1 - .1 * young, // a small child's legs and arms are short for its body
     sh: (1 - .13 * kid) * (female ? 1 : 1 + .06 * ramp(v, 13, 19)) * (1 - .05 * elder), // narrow child shoulders, a young man's broaden, an elder's narrow
@@ -968,7 +971,7 @@ function ageForm(v, female) {
     ext: 1 + .1 * teen, // hands and feet grow first in the growth spurt
     stoop: .1 * teen + .05 * mid + .16 * elder + .24 * anc, knee: .12 * elder + .2 * anc,
     stride: 1 - .38 * elder - .3 * anc + .1 * kid * (1 - tod), spd: 1 - .25 * elder - .3 * anc,
-    armsOut: tod, waddle: tod, tremor: anc, cane: false, shawl: v >= 72,
+    armsOut: tod, waddle: tod, tremor: anc, cane: false, shawl: frail >= 72,
     shrink: 1 - .03 * elder - .035 * anc, // the spine settles: a few centimetres of height go
     grey: Math.min(1, ramp(v, 30, 62) * .85 + ramp(v, 62, 76) * .15), skin: ramp(v, 40, 78),
     face: ramp(v, 45, 85), kidFace: 1 - ramp(v, 6, 14) };
@@ -2914,7 +2917,7 @@ function updateNPCForms(dt, t) {
 function folkAge(n) { return n.bornYr !== undefined ? worldYears() - n.bornYr : n.age0 + worldYears(); }
 function folkBody(n) { if (n.child || !n.key) return; const age = n.curAge = folkAge(n);
   // the age the body shows: their people's curve, slowed by cultivation after the age they reached their first realm
-  n.vis = visAge(humanEq(n.race, age, n.dieAt), realmIdx(n.lv || 1), 20 + fhash(n.key + '#anchor') * 24); const F = n.af = ageForm(n.vis, n.female); F.cane = caneDue(n.race, (n.dieAt || 1e9) - age);
+  n.vis = visAge(humanEq(n.race, age, n.dieAt), realmIdx(n.lv || 1), 20 + fhash(n.key + '#anchor') * 24); const F = n.af = ageForm(n.vis, n.female, n.vis >= 20 ? frailAge(age, n.dieAt || LIFESPAN[n.race][1]) : n.vis); F.cane = caneDue(n.race, (n.dieAt || 1e9) - age);
   n.g.scale.setScalar(n.s0 * kidGrowth(age) / kidGrowth(n.bornYr !== undefined ? 18 : n.age0) * ageComp(F)); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(Math.max(1, n.vis)));
   n.old = n.vis >= 58; n.tiny = age < 2; if (n.rig && n.rig.root) ageApply(n, n.rig.root, n.rig, F, n.female, fhash(n.key + '#shawl')); }
 let livesT = 0, lastYr = null; const babyNPCs = [];
@@ -4677,7 +4680,7 @@ function update(dt, t) {
   }
   // body: size from age only; children get slightly larger heads
   if (pv) {
-    const AF = PAF = ageForm(playerVis(), L.look === 1); AF.cane = caneDue(L.race, lifespan(L) - L.age); // the age your body shows (cultivation slows it)
+    const AF = PAF = ageForm(playerVis(), L.look === 1, L.age >= 20 ? frailAge(L.age, lifespan(L)) : L.age); AF.cane = caneDue(L.race, lifespan(L) - L.age); // the age your body shows (cultivation slows it)
     const s = H / pv.modelHeight * ageComp(AF); pv.holder.scale.setScalar(s); if (Math.abs(s - (pv.lastScale || 0)) > .02) { pv.lastScale = s; pv.needReset = true; }
     const st = pv.st, walkV = speed / (running ? 1.9 : 1); // speed of a plain walk
     st.walk = riding ? (moving ? 1 : Math.max(0, (st.walk || 0) - dt * 5)) : pose === 'stand' ? Math.min(1, mspeed / (walkV * .45)) : Math.max(0, (st.walk || 0) - dt * 5);
@@ -5153,7 +5156,7 @@ function folkRec(n) { FOLK ||= folkLoad(); const k = folkKey(n); let r = FOLK.p[
 const folkPrice = (r, J) => Math.max(1, Math.round(ITEMS[J[2]].price * (.75 + r.sk / 250)));
 const skillWord = sk => sk < 20 ? 'still learning' : sk < 40 ? 'decent' : sk < 60 ? 'skilled' : sk < 80 ? 'one of the best around' : 'a master';
 function folkDay(n, r, J, day) { const V = VILLAGES.find(v => v.id === n.vid) || WILLOW;
-  const out = Math.max(0, Math.round(J[3] * (.6 + r.sk / 60) * (.7 + Math.random() * .6) * (n.old ? .7 : 1))); r.stock += out;
+  const out = Math.max(0, Math.round(J[3] * (.6 + r.sk / 60) * (.7 + Math.random() * .6) * (n.af ? 1 - .3 * n.af.elder - .15 * n.af.anc : n.old ? .7 : 1))); r.stock += out;
   const before = r.sk; r.sk = Math.min(100, r.sk + (.12 + Math.random() * .2) * (1 - r.sk / 110));
   const market = day % 3 === 0, sell = Math.min(r.stock, Math.round(r.stock * (market ? .8 : .2))), pr = folkPrice(r, J);
   r.stock = Math.min(40, r.stock - sell); r.coins += sell * pr; r.sold += sell; r.coins = Math.max(0, r.coins - 2);
