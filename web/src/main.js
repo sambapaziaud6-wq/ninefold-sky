@@ -968,11 +968,13 @@ function ageForm(v, female) {
     ext: 1 + .1 * teen, // hands and feet grow first in the growth spurt
     stoop: .1 * teen + .05 * mid + .16 * elder + .24 * anc, knee: .12 * elder + .2 * anc,
     stride: 1 - .38 * elder - .3 * anc + .1 * kid * (1 - tod), spd: 1 - .25 * elder - .3 * anc,
-    armsOut: tod, waddle: tod, tremor: anc, cane: v >= 66, shawl: v >= 72,
+    armsOut: tod, waddle: tod, tremor: anc, cane: false, shawl: v >= 72,
     shrink: 1 - .03 * elder - .035 * anc, // the spine settles: a few centimetres of height go
     grey: Math.min(1, ramp(v, 30, 62) * .85 + ramp(v, 62, 76) * .15), skin: ramp(v, 40, 78),
     face: ramp(v, 45, 85), kidFace: 1 - ramp(v, 6, 14) };
 }
+// Samba's rule: a cane only in the last years of life, whatever the face shows: 10 years left, 5 for beastkin (they stay strong longer)
+const caneDue = (race, left) => left <= (race === 2 ? 5 : 10);
 const ageComp = F => 1 / (1 - .5 * (1 - F.leg)); // keep the body at its height when the legs are short (the trunk and head make up the rest)
 const _aq = new THREE.Quaternion(), _av = new THREE.Vector3();
 function axisIn(rig, hb, x, y, z) { return _av.set(x, y, z).applyQuaternion(_aq.copy(rig.pw[hb]).invert()).normalize().clone(); }
@@ -2912,7 +2914,7 @@ function updateNPCForms(dt, t) {
 function folkAge(n) { return n.bornYr !== undefined ? worldYears() - n.bornYr : n.age0 + worldYears(); }
 function folkBody(n) { if (n.child || !n.key) return; const age = n.curAge = folkAge(n);
   // the age the body shows: their people's curve, slowed by cultivation after the age they reached their first realm
-  n.vis = visAge(humanEq(n.race, age, n.dieAt), realmIdx(n.lv || 1), 20 + fhash(n.key + '#anchor') * 24); const F = n.af = ageForm(n.vis, n.female);
+  n.vis = visAge(humanEq(n.race, age, n.dieAt), realmIdx(n.lv || 1), 20 + fhash(n.key + '#anchor') * 24); const F = n.af = ageForm(n.vis, n.female); F.cane = caneDue(n.race, (n.dieAt || 1e9) - age);
   n.g.scale.setScalar(n.s0 * kidGrowth(age) / kidGrowth(n.bornYr !== undefined ? 18 : n.age0) * ageComp(F)); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(Math.max(1, n.vis)));
   n.old = n.vis >= 58; n.tiny = age < 2; if (n.rig && n.rig.root) ageApply(n, n.rig.root, n.rig, F, n.female, fhash(n.key + '#shawl')); }
 let livesT = 0, lastYr = null; const babyNPCs = [];
@@ -4675,7 +4677,7 @@ function update(dt, t) {
   }
   // body: size from age only; children get slightly larger heads
   if (pv) {
-    const AF = PAF = ageForm(playerVis(), L.look === 1); // the age your body shows (cultivation slows it)
+    const AF = PAF = ageForm(playerVis(), L.look === 1); AF.cane = caneDue(L.race, lifespan(L) - L.age); // the age your body shows (cultivation slows it)
     const s = H / pv.modelHeight * ageComp(AF); pv.holder.scale.setScalar(s); if (Math.abs(s - (pv.lastScale || 0)) > .02) { pv.lastScale = s; pv.needReset = true; }
     const st = pv.st, walkV = speed / (running ? 1.9 : 1); // speed of a plain walk
     st.walk = riding ? (moving ? 1 : Math.max(0, (st.walk || 0) - dt * 5)) : pose === 'stand' ? Math.min(1, mspeed / (walkV * .45)) : Math.max(0, (st.walk || 0) - dt * 5);
