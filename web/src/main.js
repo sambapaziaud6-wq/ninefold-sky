@@ -1,7 +1,7 @@
 // Ascension of the Ninefold Sky — Chapter One browser preview.
 // Bundled with esbuild into web/game.js (see web/build.mjs).
 import { makeDragon, updateDragon, breathe } from './dragon.js';
-import { raceLook, ageLook, tickTails, RACE_CLOTH, BEAST_KEYS, BEAST_LINES, BLOODLINES, rollBloodline } from './races.js';
+import { raceLook, ageLook, ageShawl, tickTails, RACE_CLOTH, BEAST_KEYS, BEAST_LINES, BLOODLINES, rollBloodline } from './races.js';
 import { makeMonster, MONSTER_KINDS } from './monsters.js';
 import { makeQuad, makeSerpent, makeWyvernForm, makeEagleForm, transformFX, DRAGON_KINDS } from './beastforms.js';
 import * as THREE from 'three';
@@ -935,21 +935,90 @@ function humanBoneNames(vrm) {
 // Procedural animation: idle breathing, walk/run cycle, sit, lie, attack swing, meditation.
 const HEADS = [[0, 4], [1, 4.3], [3, 5], [6, 5.7], [10, 6.3], [15, 7], [18, 7.5]];
 function headsTall(age) { for (let i = 1; i < HEADS.length; i++) if (age < HEADS[i][0]) { const [a0, h0] = HEADS[i - 1], [a1, h1] = HEADS[i]; return h0 + (h1 - h0) * (age - a0) / (a1 - a0); } return 7.5; }
+// ---- ageing that changes the body's shape, not just its size (Samba's ageing spec) ----
+// Studied from how people really age (proportion charts used by artists and anatomy texts): a toddler's head is a fifth of its
+// height and its legs are short; a teenager's hands and feet grow first; the middle-aged waist thickens and the back starts to lean;
+// elders lose height, stoop, bend at the knee and take short steps; the very old shuffle with a cane. Our own system, built on bones.
+const AGE_ST = [[2, 'Infant'], [5, 'Toddler'], [10, 'Child'], [16, 'Adolescent'], [25, 'Young adult'], [40, 'In their prime'], [55, 'Middle-aged'], [70, 'Elder'], [1e9, 'Ancient']];
+const ageStage = v => AGE_ST.findIndex(s => v < s[0]);
+// how much a realm slows the years the body shows (index = realm: Mortal Shell, Awakened Vein, Flowing Core, Radiant Soul, Sky Sovereign, then higher skies)
+const REALM_AGE = [1, .5, .33, .2, .1, .05, .02, .005, 0];
+// each people ages on its own curve: the human age its body looks like at a real age
+function humanEq(race, a, life) { if (a <= 18) return a;
+  if (race === 1) { const end = Math.max(120, (life || 340) - 100), e0 = 18 + (end - 18) * .1; return a < end ? 18 + (a - 18) * .1 : e0 + (a - end) * (80 - e0) / 100; } // elves: a tenth of the human pace, then they age gracefully in their last century
+  if (race === 2) return 18 + (a - 18) * 1.25; // beastkin live fast
+  if (race === 3) return a < 70 ? 18 + (a - 18) * .7 : 54 + (a - 70) * 32 / Math.max(30, (life || 200) - 70); // dwarves: weathered from 50, grey beards by 70, strong to the end
+  if (race === 4) return 18 + (a - 18) * .6; // spiritborn
+  return a; }
+// a cultivator keeps the face they had when they reached a slowing realm (the appearance anchor); after it, the body ages at the realm's pace
+function visAge(eq, ri, anchor) { if (!ri || eq <= 20) return eq; const a = Math.max(20, Math.min(eq, anchor)); return a + (eq - a) * REALM_AGE[Math.min(ri, 8)]; }
+function playerVis() { const life = lifespan(L), eq = humanEq(L.race, L.age, life), ri = realmIdx(L.level);
+  if (L.visA === undefined || L.visAt === undefined) { L.visA = eq; L.visAt = L.age; }
+  const d = eq - humanEq(L.race, L.visAt, life); if (d > 0) L.visA += d * (L.visA < 20 ? 1 : REALM_AGE[ri]); else if (d < 0) L.visA = eq; L.visAt = L.age;
+  if (ri >= 1 && L.anchor === undefined && L.visA >= 18) L.anchor = Math.round(L.visA);
+  return L.visA; }
+const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
+// everything the body does differently at a visible age v
+function ageForm(v, female) {
+  const elder = ramp(v, 55, 72), anc = ramp(v, 70, 86), mid = ramp(v, 38, 56), teen = ramp(v, 10, 13) * (1 - ramp(v, 16, 19)), tod = 1 - ramp(v, 4, 6.5), kid = 1 - ramp(v, 9, 15), young = 1 - ramp(v, 2, 12);
+  return { v, stage: ageStage(v), elder, anc, tod,
+    leg: 1 - .15 * young, arm: 1 - .1 * young, // a small child's legs and arms are short for its body
+    sh: (1 - .13 * kid) * (female ? 1 : 1 + .06 * ramp(v, 13, 19)) * (1 - .05 * elder), // narrow child shoulders, a young man's broaden, an elder's narrow
+    belly: 1 + .12 * tod + .07 * mid * (female ? .6 : 1) - .04 * anc, // a toddler's round belly, the middle-aged waist, the thin very old
+    ext: 1 + .1 * teen, // hands and feet grow first in the growth spurt
+    stoop: .1 * teen + .05 * mid + .16 * elder + .24 * anc, knee: .12 * elder + .2 * anc,
+    stride: 1 - .38 * elder - .3 * anc + .1 * kid * (1 - tod), spd: 1 - .25 * elder - .3 * anc,
+    armsOut: tod, waddle: tod, tremor: anc, cane: v >= 66, shawl: v >= 72,
+    shrink: 1 - .03 * elder - .035 * anc, // the spine settles: a few centimetres of height go
+    grey: Math.min(1, ramp(v, 30, 62) * .85 + ramp(v, 62, 76) * .15), skin: ramp(v, 40, 78),
+    face: ramp(v, 45, 85), kidFace: 1 - ramp(v, 6, 14) };
+}
+const ageComp = F => 1 / (1 - .5 * (1 - F.leg)); // keep the body at its height when the legs are short (the trunk and head make up the rest)
+const _aq = new THREE.Quaternion(), _av = new THREE.Vector3();
+function axisIn(rig, hb, x, y, z) { return _av.set(x, y, z).applyQuaternion(_aq.copy(rig.pw[hb]).invert()).normalize().clone(); }
+function ageShape(rig, F) { const key = [F.leg, F.arm, F.sh, F.belly, F.ext, F.shrink].map(x => x.toFixed(3)).join(); if (rig._ageKey === key) return; rig._ageKey = key;
+  const b = rig.b; rig.p0 ||= {}; const P = hb => b[hb] ? (rig.p0[hb] ||= b[hb].position.clone()) : null;
+  for (const s of ['left', 'right']) { if (b[s + 'UpperLeg']) b[s + 'UpperLeg'].scale.setScalar(F.leg); if (b[s + 'Foot']) b[s + 'Foot'].scale.setScalar(F.ext);
+    if (b[s + 'UpperArm']) { b[s + 'UpperArm'].scale.setScalar(F.arm); const p = P(s + 'UpperArm'), ax = axisIn(rig, s + 'UpperArm', 1, 0, 0); b[s + 'UpperArm'].position.copy(p).addScaledVector(ax, p.dot(ax) * (F.sh - 1)); }
+    if (b[s + 'Hand']) b[s + 'Hand'].scale.setScalar(F.ext); }
+  if (b.spine && b.chest) { b.spine.scale.setScalar(F.belly); b.chest.scale.setScalar(1 / F.belly); }
+  if (b.hips) { const p = P('hips'), up = axisIn(rig, 'hips', 0, 1, 0); b.hips.position.copy(p).addScaledVector(up, -p.dot(up) * (1 - F.leg) * .96); }
+  rig.root.scale.y = F.shrink; }
+// the face: elders' lids and brows droop and the mouth corners fall; small children have big dark eyes
+const FACE_OLD = { face_relax: .45, eye_small: .2, eye_brow_down: .3, Fcl_EYE_Sorrow: .3, Fcl_BRW_Sorrow: .35, Fcl_MTH_Down: .22 }, FACE_KID = { eye_black_big: .5 };
+function ageFace(root, F, keep) { let M = root.userData.ageMorphs;
+  if (!M) { M = root.userData.ageMorphs = []; root.traverse(m => { if (!m.isMesh || !m.morphTargetDictionary || !m.morphTargetInfluences) return; const ids = [];
+    for (const [k, i] of Object.entries(m.morphTargetDictionary)) { const nm = k.split('.').pop(); if (FACE_OLD[nm]) ids.push([i, FACE_OLD[nm], 0]); if (FACE_KID[nm]) ids.push([i, FACE_KID[nm], 1]); } if (ids.length) M.push([m, ids]); }); }
+  const o = Math.pow(F.face, 1.3), kd = F.kidFace; for (const [m, ids] of M) for (const [i, w, kid] of ids) { const x = w * (kid ? kd : o); m.morphTargetInfluences[i] = keep ? Math.max(m.morphTargetInfluences[i], x) : x; } }
+// the whole look in one call: bones, face, hair and skin, and the shawl of the very old
+function ageApply(o, root, rig, F, female, seed) { ageShape(rig, F); ageFace(root, F, o === pv);
+  if (o.greyK === undefined || Math.abs(o.greyK - F.grey) > .03 || Math.abs((o.skinK || 0) - F.skin) > .05) { ageLook(root, F.grey, F.skin); o.greyK = F.grey; o.skinK = F.skin; }
+  if (F.shawl && !o.shawl) { o.shawl = ageShawl(root, rig, [0x8a7a68, 0x6a5a6a, 0x5a6a5a, 0x9a8a6a, 0x7a5a4a][Math.floor((seed || .5) * 5) % 5]) || true; } }
+// an elder's walking stick: from the right hand to the ground a little ahead, swinging forward with each step
+const CANE_MAT = new THREE.MeshStandardMaterial({ color: 0x6a4a2e, roughness: .75 }), _c1 = new THREE.Vector3(), _c2 = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0);
+function caneTick(o, holder, rig, yaw, st, on) {
+  if (!on || !rig.b.rightHand) { if (o.cane) o.cane.visible = false; return; }
+  if (!o.cane) { const g = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(.011, .014, 1, 7), CANE_MAT); c.position.y = .5; c.castShadow = true; g.add(c);
+    const k = new THREE.Mesh(new THREE.TorusGeometry(.03, .011, 6, 10, Math.PI), CANE_MAT); k.position.y = 1; g.add(k); g.userData.knob = k; scene.add(g); o.cane = g; }
+  const g = o.cane; g.visible = true; rig.b.rightHand.getWorldPosition(_c1); holder.getWorldPosition(_c2);
+  const f = .14 + Math.sin(st.phase || 0) * .1 * (st.walk || 0), fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const bx = _c1.x + fx * f - fz * .03, bz = _c1.z + fz * f + fx * .03, by = _c2.y;
+  g.position.set(bx, by, bz); _c1.sub(g.position); const len = Math.max(.3, _c1.length()); g.quaternion.setFromUnitVectors(_UP, _c1.divideScalar(len)); g.scale.set(1, len + .02, 1); g.userData.knob.scale.set(1, 1 / (len + .02), 1); g.userData.knob.rotation.y = yaw; }
 function animate(rig, st, t) {
   const w = st.walk || 0, run = st.runK !== undefined ? st.runK : st.run ? 1 : 0, ph = st.phase || 0;
   const sw = Math.sin(ph), sw2 = Math.sin(ph * 2);
   const breathe = Math.sin(t * 1.6) * .02 * (1 + run * 1.5);
-  const amp = (.5 + .25 * run) * w, idle = 1 - Math.min(1, w * 2);
+  const amp = (.5 + .25 * run) * w * (st.stride || 1), idle = 1 - Math.min(1, w * 2);
   // gait from human biomechanics: the pelvis turns with the swinging leg and drops on the unsupported side,
   // the shoulders counter-rotate, the trunk leans forward more when running
   // standing still, the weight drifts slowly from one leg to the other (idle sway), as in any good idle loop
   if (st.idlePh === undefined) st.idlePh = Math.random() * 6; const shift = Math.sin(t * .45 + st.idlePh) * idle;
-  rig.set('hips', 0, sw * (.08 + .04 * run) * w, Math.cos(ph) * .035 * w + shift * .03);
+  const wd = st.waddle || 0; rig.set('hips', 0, sw * (.08 + .04 * run + .06 * wd) * w, Math.cos(ph) * (.035 + .09 * wd) * w + shift * .03);
   rig.set('spine', (.03 + .11 * run) * w + breathe + (st.stoop || 0), -sw * .06 * w, -Math.cos(ph) * .02 * w - shift * .02);
   rig.set('chest', breathe, -sw * (.09 + .05 * run) * w, 0);
   rig.set('neck', -(st.stoop || 0) * .6, 0, 0);
   // head stabilisation: the eyes stay level while the body leans and bobs
-  rig.set('head', (st.lookDown || 0) - (st.leanF || 0) * .8 - (.03 + .11 * run) * w * .7, st.headYaw || 0, Math.sin(t * .7) * .02 - (st.leanS || 0) * .6);
+  rig.set('head', (st.lookDown || 0) - (st.leanF || 0) * .8 - (.03 + .11 * run) * w * .7 + (st.tremor ? Math.sin(t * 11.3) * .012 * st.tremor : 0), st.headYaw || 0, Math.sin(t * .7) * .02 - (st.leanS || 0) * .6);
   let lul = -sw * amp, rul = sw * amp, lll = Math.max(0, -Math.cos(ph)) * amp * (1.8 + .4 * run) + .02 + .1 * w, rll = Math.max(0, Math.cos(ph)) * amp * (1.8 + .4 * run) + .02 + .1 * w;
   let la = -1.2, ra = 1.2, lax = sw * amp * .8, rax = -sw * amp * .8, lle = -.15 - w * .2 - run * w * .9, rle = .15 + w * .2 + run * w * .9;
   if (st.pose === 'sit') { lul = rul = -1.45; lll = rll = 1.45; lax = rax = -.35; lle = -.5; rle = .5; }
@@ -961,9 +1030,13 @@ function animate(rig, st, t) {
   if (st.pose === 'prone') { lul = rul = .05 + sw * amp * .3; lll = rll = .15 + Math.max(0, Math.cos(ph)) * amp * .5; la = -.4; ra = .4; lax = -2.4 + sw * amp * .5; rax = -2.4 - sw * amp * .5; lle = -.9; rle = .9; }
   if (st.pose === 'roll') { lul = rul = -1.7; lll = rll = 2.3; lax = rax = -1.1; la = -.6; ra = .6; lle = -1.6; rle = 1.6; }
   if (st.pose === 'climb') { const c = Math.sin(st.tt || 0) * (st.climbMove || 0); lul = -.9 + c * .5; rul = -.9 - c * .5; lll = 1.2 - c * .4; rll = 1.2 + c * .4; lax = -2.5 - c * .4; rax = -2.5 + c * .4; la = -.35; ra = .35; lle = -.5; rle = .5; }
+  if (!st.pose || st.pose === 'stand') { // the body's age: an elder's bent knees and stick, a toddler's arms held out for balance
+    const kn = st.knee || 0; lul -= kn * .45; rul -= kn * .45; lll += kn; rll += kn;
+    if (st.armsOut) { la += .5 * st.armsOut; ra -= .5 * st.armsOut; lax -= .25 * st.armsOut; rax -= .25 * st.armsOut; }
+    if (st.cane) { rax = -.42 - sw * amp * .2; ra = 1.12; rle = .75; } }
   if (st.bend) { lul -= 1.0 * st.bend; rul -= 1.0 * st.bend; lll += 1.45 * st.bend; rll += 1.45 * st.bend; }
   if (st.ikL || st.ikR) { const kL = st.ikL || 0, kR = st.ikR || 0; lul -= kL * .5; lll += kL; rul -= kR * .5; rll += kR; } // inverse kinematics: bend the knee so the foot meets the ground
-  rig.set('leftUpperLeg', lul, 0, st.pose === 'meditate' ? .5 : st.pose === 'ride' ? .55 : 0); rig.set('rightUpperLeg', rul, 0, st.pose === 'meditate' ? -.5 : st.pose === 'ride' ? -.55 : 0);
+  rig.set('leftUpperLeg', lul, 0, st.pose === 'meditate' ? .5 : st.pose === 'ride' ? .55 : .1 * wd); rig.set('rightUpperLeg', rul, 0, st.pose === 'meditate' ? -.5 : st.pose === 'ride' ? -.55 : -.1 * wd);
   rig.set('leftLowerLeg', lll, 0, 0); rig.set('rightLowerLeg', rll, 0, 0);
   rig.set('leftFoot', -lll * .3 - lul * .3 * w, 0, 0); rig.set('rightFoot', -rll * .3 - rul * .3 * w, 0, 0); // heel strike, then toe-off
   const atk = st.swing > 0 ? Math.sin((1 - st.swing / .3) * Math.PI) : 0;
@@ -993,6 +1066,7 @@ function animate(rig, st, t) {
 // Player
 const player = new THREE.Group(); scene.add(player);
 let pv = null;   // {vrm, rig, holder, modelHeight, extras}
+let PAF = null;  // the player's age form (ageForm) this frame
 const torch = new THREE.PointLight(0xffa860, 0, 16, 1.5); torch.castShadow = false; scene.add(torch);
 let torchFlame;
 { torchFlame = new THREE.Group(); const stick = new THREE.Mesh(new THREE.CylinderGeometry(.025, .03, .55, 8), MAT.darkwood); stick.position.y = -.2; torchFlame.add(stick);
@@ -1960,6 +2034,7 @@ function updateNPCs(dt, t) {
     // a goal inside a building means: walk to its front door, open it and go in (like you do)
     const chasing = goal === pos || n.fear > 0; let fix = chasing ? null : goalFix(goal); const wantIn = fix && fix.door;
     if (fix) goal = fix.p;
+    if (n.af) sp *= n.af.spd * (1 - .35 * n.af.tod); // elders and toddlers walk slower
     const to = goal.clone().sub(g.position); to.y = 0; const dist = to.length();
     if (n.inside) { if (wantIn && dist < 1) { g.visible = false; n.st.walk = 0; continue; } n.inside = null; swingDoor(doorNear(g.position.x, g.position.z, 2)); }
     if (dist > 60 && !talking) g.position.set(goal.x, g.position.y, goal.z);
@@ -1971,14 +2046,16 @@ function updateNPCs(dt, t) {
     else if (n.chat && !talking) { const want = Math.atan2(n.pal.g.position.x - g.position.x, n.pal.g.position.z - g.position.z); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, 3 * dt); n.st.headYaw = Math.sin(t * 1.3 + n.st.phase) * .18; }
     else if (talking || g.position.distanceTo(pos) < 4) { const want = Math.atan2(pos.x - g.position.x, pos.z - g.position.z); let d = want - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, 3 * dt); }
     g.position.y = groundY(g.position.x, g.position.z) + (n.flash > 0 ? .06 : 0); if (n.flash > 0) n.flash -= dt;
-    n.st.walk = (n.st.walk || 0) + ((mv ? 1 : 0) - (n.st.walk || 0)) * Math.min(1, dt * 6); n.st.run = mv && sp > 3; n.st.runK = Math.max(0, Math.min(1, (sp - 2.2) / 1.5)); if (mv) n.st.phase += sp * dt / (.62 + .4 * n.st.runK) * Math.PI; n.st.stoop = n.old ? .25 : 0;
+    n.st.walk = (n.st.walk || 0) + ((mv ? 1 : 0) - (n.st.walk || 0)) * Math.min(1, dt * 6); n.st.run = mv && sp > 3; n.st.runK = Math.max(0, Math.min(1, (sp - 2.2) / 1.5)); if (mv) n.st.phase += sp * dt / ((.62 + .4 * n.st.runK) * (n.st.stride || 1)) * Math.PI;
+    { const F = n.af; n.st.stoop = F ? F.stoop : n.old ? .25 : 0; if (F) { n.st.knee = F.knee; n.st.stride = F.stride; n.st.armsOut = F.armsOut; n.st.waddle = F.waddle; n.st.tremor = F.tremor; n.st.cane = F.cane && !n.st.run && !n.guard; } }
     const dpl = g.position.distanceTo(pos), far = dpl > SIGHT.full && !(n.vidx !== undefined && (npcFrame + n.vidx) % 3 === 0 && dpl < SIGHT.people); // past full detail, people move only every third frame
     { const off = dpl > SIGHT.people; if (off !== !!n.lodOff) { n.lodOff = off; if (!n.form) n.rig.root.visible = !off; } }
     if (!n.chat) { const dP = g.position.distanceTo(pos); let want = 0; if (dP < 6 && phase === 'play') { let rel = Math.atan2(pos.x - g.position.x, pos.z - g.position.z) - g.rotation.y; rel = Math.atan2(Math.sin(rel), Math.cos(rel)); if (Math.abs(rel) < 1.8) want = Math.max(-1, Math.min(1, rel)); } n.st.headYaw = (n.st.headYaw || 0) + (want - (n.st.headYaw || 0)) * Math.min(1, dt * 3); } // people glance at you as you pass
     if (n.tremble > 0 && TRIB) { n.st.headYaw = (Math.random() - .5) * .15; n.st.stoop = .35; }
     if (!far) animate(n.rig, n.st, t + n.st.phase * .1); if (n.st.art) g.position.y += n.st.artLift || 0;
     g.visible = !asleep(n) && !far && !n.tiny;
-    if (n.child) { const k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(L.age + 1)); }
+    if (n.st.cane || n.cane) caneTick(n, g, n.rig, g.rotation.y, n.st, n.st.cane && g.visible && !far && !n.lodOff && !n.inside && !n.form && !n.st.pose);
+    if (n.child) { const F = n.af = ageForm(L.age + 1, n.female), k = Math.min(1.6, .95 + (L.age - START_AGE) * .04); g.scale.setScalar(k / BASE[0].height * ageComp(F)); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(L.age + 1)); ageShape(n.rig, F); ageFace(n.rig.root, F); }
   }
 }
 
@@ -2800,7 +2877,6 @@ function dressFolk(n) { if (n.dressed || !n.rig || !n.rig.root) return; n.dresse
   let hair = null, female = false; n.rig.root.traverse(m => { if (!m.isMesh) return; for (const mt of [].concat(m.material)) { if (/hair/i.test(mt.name) && mt.color && hair === null) hair = mt.color.getHex(); if (/Tops/i.test(mt.name)) female = true; } }); n.female = female;
   const er = ELF_ROBES[Math.floor(sd * 97) % ELF_ROBES.length];
   try { n.look = raceLook({ root: n.rig.root, rig: n.rig, race, seed: sd, beast: n.info && n.info.beast, guard: n.guard, female, hair: hair !== null ? hair : 0x6a3a1a, robe: er[0], cape: er[1], cap: DW_CAPS[Math.floor(sd * 31) % DW_CAPS.length], beard: !female }); } catch (e) { console.warn('raceLook', e); }
-  if (n.old) { ageLook(n.rig.root, true); n.greyed = true; }
   if (race === 2 && n.look) { n.blood = n.look.beast; n.dragonKind = (n.info && n.info.dragonKind) || ['storm', 'fire', 'frost'][Math.floor(sd * 300) % 3];
     if (n.crowd && !n.child && !/child/.test(n.role)) n.lv = 1 + Math.floor(fhash(n.key + '#lv') * 34);
     const B = BLOODLINES[n.blood]; if (B && !/child/.test(n.role) && n.lv < B.formLv && fhash(n.key + '#born') < .25 && !n.info?.chief) n.beastPerm = true; } }
@@ -2835,8 +2911,10 @@ function updateNPCForms(dt, t) {
 }
 function folkAge(n) { return n.bornYr !== undefined ? worldYears() - n.bornYr : n.age0 + worldYears(); }
 function folkBody(n) { if (n.child || !n.key) return; const age = n.curAge = folkAge(n);
-  n.g.scale.setScalar(n.s0 * kidGrowth(age) / kidGrowth(n.bornYr !== undefined ? 18 : n.age0)); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(Math.max(1, age)));
-  n.old = age > LIFESPAN[n.race][0] * .8; n.tiny = age < 2; if (!!n.old !== !!n.greyed && n.rig && n.rig.root) { ageLook(n.rig.root, n.old); n.greyed = n.old; } }
+  // the age the body shows: their people's curve, slowed by cultivation after the age they reached their first realm
+  n.vis = visAge(humanEq(n.race, age, n.dieAt), realmIdx(n.lv || 1), 20 + fhash(n.key + '#anchor') * 24); const F = n.af = ageForm(n.vis, n.female);
+  n.g.scale.setScalar(n.s0 * kidGrowth(age) / kidGrowth(n.bornYr !== undefined ? 18 : n.age0) * ageComp(F)); if (n.rig.b.head) n.rig.b.head.scale.setScalar(7.5 / headsTall(Math.max(1, n.vis)));
+  n.old = n.vis >= 58; n.tiny = age < 2; if (n.rig && n.rig.root) ageApply(n, n.rig.root, n.rig, F, n.female, fhash(n.key + '#shawl')); }
 let livesT = 0, lastYr = null; const babyNPCs = [];
 function spawnBaby(b) { const C = CROWD[b.vid], V = b.vid === 'willowmere' ? WILLOW : VILLAGES.find(v => v.id === b.vid); if (!C || !V) return;
   const look = b.girl ? 1 : 0, adultH = C.h[0] + fhash(b.name + b.yr) * (C.h[1] - C.h[0]), hair = HAIR[Math.floor(fhash(b.name) * HAIR.length)], PAL = RACE_CLOTH[C.race] || CROWD_COL, cloth = PAL[Math.floor(fhash(b.name + 'c') * PAL.length)];
@@ -4567,7 +4645,7 @@ function update(dt, t) {
   if (mlen > .1 && pose !== 'stand') setPose('stand', pose === 'lie' ? new THREE.Vector3(HOME.x + 1.6, .31, HOME.z - 2.2) : null);
   const climbed = moveActions(dt, mx, mz); if (stance === 'kneel' && mlen > .1) { stance = 'stand'; updateMoveBtns(); }
   const running = (keys.shift || touchRun || pad.run) && L.energy > 1 && stance === 'stand';
-  const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (riding ? rideSpeed() : 1) * (running ? 1.9 : 1) * (FORM ? FORM.beast.spd : 1) * (.7 + .3 * growth(L.age)) * (pos.x > -350 && pos.x < 350 && groundY(pos.x, pos.z) < -.3 ? .5 : 1) * (STANCE_SPEED[stance] ?? 1); // wading through the river is slow
+  const speed = (2.6 + L.level * .04 + (ri >= 1 ? 1.2 : 0)) * R.spd * (OUTFITS[L.outfit].speed || 1) * (riding ? rideSpeed() : 1) * (running ? 1.9 : 1) * (FORM ? FORM.beast.spd : 1) * (.7 + .3 * growth(L.age)) * (PAF ? PAF.spd : 1) * (pos.x > -350 && pos.x < 350 && groundY(pos.x, pos.z) < -.3 ? .5 : 1) * (STANCE_SPEED[stance] ?? 1); // wading through the river is slow
   // Locomotion the way action games do it: the stick sets a target velocity, the body accelerates toward it
   // and brakes to a stop (momentum, no instant starts), the facing turns at a limited rate, and the legs are
   // driven by the distance actually covered so the feet don't skate.
@@ -4597,21 +4675,22 @@ function update(dt, t) {
   }
   // body: size from age only; children get slightly larger heads
   if (pv) {
-    const s = H / pv.modelHeight; pv.holder.scale.setScalar(s); if (Math.abs(s - (pv.lastScale || 0)) > .02) { pv.lastScale = s; pv.needReset = true; }
+    const AF = PAF = ageForm(playerVis(), L.look === 1); // the age your body shows (cultivation slows it)
+    const s = H / pv.modelHeight * ageComp(AF); pv.holder.scale.setScalar(s); if (Math.abs(s - (pv.lastScale || 0)) > .02) { pv.lastScale = s; pv.needReset = true; }
     const st = pv.st, walkV = speed / (running ? 1.9 : 1); // speed of a plain walk
     st.walk = riding ? (moving ? 1 : Math.max(0, (st.walk || 0) - dt * 5)) : pose === 'stand' ? Math.min(1, mspeed / (walkV * .45)) : Math.max(0, (st.walk || 0) - dt * 5);
     st.runK = Math.max(0, Math.min(1, (mspeed - walkV * 1.05) / (walkV * .7))); st.run = st.runK > .5;
     // stride-locked legs: one step (half a cycle) per step length; steps get longer as you speed up (about 0.4 of body height walking, 0.65 running)
-    const stepLen = H * (.4 + .25 * st.runK); st.phase += mspeed * dt / stepLen * Math.PI;
+    const stepLen = H * (.4 + .25 * st.runK) * (st.runK > .5 ? 1 : AF.stride); st.phase += mspeed * dt / stepLen * Math.PI;
     // lean into acceleration like a balancing body: forward when speeding up, back when braking, into the curve when turning
     { const c = Math.cos(player.rotation.y), sn = Math.sin(player.rotation.y), aF = macc.x * sn + macc.z * c, aS = macc.x * c - macc.z * sn;
       const lf = Math.max(-.1, Math.min(.14, Math.atan2(aF, 9.81) * .22 + st.runK * .07)), ls = Math.max(-.16, Math.min(.16, Math.atan2(aS, 9.81) * .45));
       st.leanF = (st.leanF || 0) + (lf - (st.leanF || 0)) * Math.min(1, dt * 8); st.leanS = (st.leanS || 0) + (ls - (st.leanS || 0)) * Math.min(1, dt * 8); }
-    st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = stoop(L.age) * Math.PI / 180; st.fist = !L.weapon || WEAPONS[L.weapon].kind === 'fist'; st.punchSide = punchSide; st.pose = riding ? 'ride' : st.pose; if (!riding && pose === 'stand') { if (CLIMBING || MANTLE) st.pose = 'climb'; else if (rollT > 0) st.pose = 'roll'; else if (stance !== 'stand') st.pose = stance; } st.rollK = 1 - rollT / .6; st.climbMove = CLIMBING && CLIMBING.moving ? 1 : 0; st.tt = (st.tt || 0) + (CLIMBING && CLIMBING.moving ? dt * 6 : 0);
+    st.pose = pose === 'sit' ? (meditating ? 'meditate' : 'sit') : pose; st.swing = swing; st.stoop = AF.stoop; st.knee = AF.knee; st.stride = AF.stride; st.armsOut = AF.armsOut; st.waddle = AF.waddle; st.tremor = AF.tremor; st.cane = AF.cane && !L.weapon && !riding && pose === 'stand' && !st.runK; st.fist = !L.weapon || WEAPONS[L.weapon].kind === 'fist'; st.punchSide = punchSide; st.pose = riding ? 'ride' : st.pose; if (!riding && pose === 'stand') { if (CLIMBING || MANTLE) st.pose = 'climb'; else if (rollT > 0) st.pose = 'roll'; else if (stance !== 'stand') st.pose = stance; } st.rollK = 1 - rollT / .6; st.climbMove = CLIMBING && CLIMBING.moving ? 1 : 0; st.tt = (st.tt || 0) + (CLIMBING && CLIMBING.moving ? dt * 6 : 0);
     animate(pv.rig, st, t);
     updateForm(dt, t, st);
-    { const oldP = L.age > RACES[L.race].life * .75; if (!!pv.greyed !== oldP) { ageLook(pv.vrm.scene, oldP); pv.greyed = oldP; } }
-    const headK = 7.5 / headsTall(L.age); if (pv.rig.b.head) pv.rig.b.head.scale.setScalar(headK);
+    ageApply(pv, pv.vrm.scene, pv.rig, AF, L.look === 1, fhash(L.name || 'me'));
+    const headK = 7.5 / headsTall(AF.v); if (pv.rig.b.head) pv.rig.b.head.scale.setScalar(headK);
     pv.holder.position.set(0, st.walk > .1 ? (Math.abs(Math.cos(st.phase)) - .5) * (.04 + .03 * st.runK) * st.walk : 0, 0); pv.holder.rotation.set(pose === 'stand' && !riding ? st.leanF || 0 : 0, 0, pose === 'stand' && !riding ? -(st.leanS || 0) : 0);
     if (pose === 'lie') { pv.holder.rotation.x = -Math.PI / 2; pv.holder.position.set(0, .05, -H / 2 + .1); player.rotation.y = Math.PI; }
     if (pose === 'sit') pv.holder.position.y = meditating ? -.02 : -H * .26;
@@ -4642,8 +4721,8 @@ function update(dt, t) {
       em.setValue('happy', pulse > 0 ? Math.min(1, pulse) : 0); em.setValue('angry', swing > 0 ? .4 : 0); em.setValue('sad', hurt > 0 ? .6 : 0); }
     if (pv.needReset) { pv.vrm.scene.updateMatrixWorld(true); pv.vrm.springBoneManager?.reset(); pv.needReset = false; }
     // expressions only: spring-bone hair physics is unstable at low frame rates, so hair keeps its modelled shape
-    pv.vrm.expressionManager?.update(); pv.vrm.nodeConstraintManager?.update();
-    pv.holder.visible = !fp && !FORM;
+    pv.vrm.expressionManager?.update(); pv.vrm.nodeConstraintManager?.update(); ageFace(pv.vrm.scene, AF, true);
+    pv.holder.visible = !fp && !FORM; caneTick(pv, pv.holder, pv.rig, player.rotation.y, st, st.cane && !fp && !FORM && st.pose === 'stand');
     for (const e of pv.extras) { if (e.userData.halo) e.rotation.z += dt; if (e.userData.float) e.position.y = .02 + Math.sin(t * 3) * .02; }
     pv.aura.material.opacity = (ri >= 3 ? .1 + .04 * Math.sin(t * 3) : 0) + (pulse > 0 ? pulse * .2 : 0) + (meditating ? .08 + .05 * Math.sin(t * 4) : 0);
   }
@@ -4856,7 +4935,7 @@ function familyHome(life) { const V = VILLAGES.find(v => life.fate && v.name ===
   if (!best) { bd = 1e9; for (const H of GHOMES) { if (H.V !== V) continue; const d = Math.hypot(H.door[0] - x, H.door[1] - z); if (d < bd) { bd = d; best = H; } } } return best; }
 function restoreHome() { if (!L) return; if (!L.home) { const F = familyHome(L); if (F) L.home = F.id; } const H = L.inside && GHOMES.find(h => h.id === L.inside); curHome = H || null; if (!H && pos.x < -350 && pos.z > 300) { const F = familyHome(L); if (F) curHome = F; } }
 spawnMonsters();
-window.__game = { get VOICE() { return VOICE; }, get FOLK() { return FOLK; }, folkRec, jobOf, learnFact, recall, knowDay, get NEWS() { return NEWS; }, get BNT() { return BNT; }, genBoard, openBounties, bountyAccept, bountyKill, bountyEnd, sendLetter, royalLetter, letterArrive, openTavern, hearStory, courierPanel, takeLetter, chiefOf, tellerAt, get npcsAll() { return npcs; }, snapAt(px, py, pz, tx, ty, tz) { const c = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, .1, 2000); c.position.set(px, py, pz); c.lookAt(tx, ty, tz); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .88); }, get STAGE() { return STAGE; }, get WILLOW() { return WILLOW; }, get dist() { return dist; }, WILDB, WILD_LAIRS, hitWild, makeVariant, absorbCore, get ECO() { return ECO; }, ecoPanel, habitatAt, ecoTick, ecoEvents, wolfRaid, ecoFed: (h, id) => fed(ECO, h, id), eatFood, openCook, restaurant, openDining, banquet, foodEffect, get BUFFS() { return L.buffs; }, FOODSPOTS, lifespan, REALM, get SECT() { return SECT; }, sectTier, openScripture, changerPanel, openAuction, openHall, openUnder, startExam, srank, addSS, ss, get EXAM() { return EXAM; }, get AUCTION() { return AUCTION; }, giveRobe, ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
+window.__game = { ageForm, humanEq, visAge, playerVis, folkBody, ageApply, ageShape, get PAF() { return PAF; }, get VOICE() { return VOICE; }, get FOLK() { return FOLK; }, folkRec, jobOf, learnFact, recall, knowDay, get NEWS() { return NEWS; }, get BNT() { return BNT; }, genBoard, openBounties, bountyAccept, bountyKill, bountyEnd, sendLetter, royalLetter, letterArrive, openTavern, hearStory, courierPanel, takeLetter, chiefOf, tellerAt, get npcsAll() { return npcs; }, snapAt(px, py, pz, tx, ty, tz) { const c = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, .1, 2000); c.position.set(px, py, pz); c.lookAt(tx, ty, tz); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .88); }, get STAGE() { return STAGE; }, get WILLOW() { return WILLOW; }, get dist() { return dist; }, WILDB, WILD_LAIRS, hitWild, makeVariant, absorbCore, get ECO() { return ECO; }, ecoPanel, habitatAt, ecoTick, ecoEvents, wolfRaid, ecoFed: (h, id) => fed(ECO, h, id), eatFood, openCook, restaurant, openDining, banquet, foodEffect, get BUFFS() { return L.buffs; }, FOODSPOTS, lifespan, REALM, get SECT() { return SECT; }, sectTier, openScripture, changerPanel, openAuction, openHall, openUnder, startExam, srank, addSS, ss, get EXAM() { return EXAM; }, get AUCTION() { return AUCTION; }, giveRobe, ARTS, demoArt, studyArt, learnArt, useArt, artCombo, openArts, startTraining, enterRealm, leaveRealm, teacherArt, artSessions, get TRAIN() { return TRAIN; }, get DEMO() { return DEMO; }, get RUINS() { return RUINS; }, get TABLETS() { return TABLETS; }, get WARDEN() { return WARDEN; }, get ARTCARD() { return ARTCARD; }, reachFor, groundY, learnRate, skillCap, weaponPower, focusMul, castSpell, art, get CLIM() { return CLIM; }, setStance, dodgeRoll, climbBtn, get CLIMBING() { return CLIMBING; }, get stance() { return stance; }, get rollT() { return rollT; }, get CARAVANS() { return CARAVANS; }, offerTrial, trialFoe, teachSkill, askStudent, lesson, openDialog, advanceAge, tribPrompt, tribLuck, offlineCatchUp, maxHp, startTribulation, updateTribulation, get TRIB() { return TRIB; }, MED_SPOTS, breakthrough, trialDone, usePill, deed, repAt, LIFE, senseLv, senseRange, askHelp, dailyLife, lifeInit, priceMul, get HELPER() { return HELPER; }, get MONSTERS() { return MONSTERS; }, SIGHT, kingNow: () => { kingT = 0; }, get NFORMS() { return NFORMS; }, toggleForm, setForm, get FORM() { return FORM; }, get FX() { return FX; }, camSet: (y, p, d) => { yaw = y; pitch = p; dist = d; }, player, get TENTS() { return TENTS; }, get NATURE() { return NATURE; }, get FAUNA() { return FAUNA; }, get CLIMB() { return CLIMB; }, get interactables() { return interactables; }, get VILLAGES() { return VILLAGES; }, get colliders() { return colliders; }, get BEASTS() { return BEASTS; }, GHOMES, enterHome, familyHome, get curHome() { return curHome; }, updateTracker, hud, get pv() { return pv; }, SWORD_ROT, remountWeapon, drawWeapon, sheathe, get drawn() { return drawn; }, floorAt, DOORS, babyNPCs, blocked, worldYears, updateLives, folkAge,  pick: (x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x, y), camera); const h = rc.intersectObjects(scene.children, true)[0]; if (!h) return "none"; let o = h.object, path = []; while (o && path.length < 4) { path.push((o.type) + ":" + (o.geometry ? o.geometry.type + JSON.stringify(o.geometry.parameters || {}).slice(0, 80) : "") + ":" + o.children.length + ":" + JSON.stringify(o.position)); o = o.parent; } return JSON.stringify({ d: h.distance.toFixed(2), p: h.point, path }); }, fingerDbg: () => { const out = {}; for (const s of ["left", "right"]) { const a = new THREE.Vector3(), b = new THREE.Vector3(), h = new THREE.Vector3(); pv.rig.b[s + "Hand"].getWorldPosition(h); pv.rig.b[s + "MiddleProximal"].getWorldPosition(a); (pv.rig.b[s + "MiddleDistal"] || pv.rig.b[s + "MiddleIntermediate"]).getWorldPosition(b); const inv = player.matrixWorld.clone().invert(); h.applyMatrix4(inv); a.applyMatrix4(inv); b.applyMatrix4(inv); out[s] = { handX: +h.x.toFixed(3), proxX: +a.x.toFixed(3), tipX: +b.x.toFixed(3), handZ: +h.z.toFixed(3), tipZ: +b.z.toFixed(3) }; } return out; }, handShot: (side) => { const hb = pv && pv.rig.b[side + "Hand"]; if (!hb) return "nohand"; const p = new THREE.Vector3(); hb.getWorldPosition(p); const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), sd = new THREE.Vector3(f.z, 0, -f.x).multiplyScalar(side === "left" ? 1 : -1); c.position.copy(p).addScaledVector(sd, .45).addScaledVector(f, .25); c.position.y += .05; c.lookAt(p); renderer.render(scene, c); return renderer.domElement.toDataURL("image/jpeg", .85); }, get dbg() { return { atkCd, aim: aimVillager && aimVillager.t, now: performance.now(), phase }; }, guildBoard, reception, HOUSES, enterRoom, leaveRoom, mount, dismount, meditateBtn, npcs, hunters, crime, hitVillager, mageShop, equipWeapon, addRel, practice, get riding() { return riding; }, get horse() { return horse; }, give: (k, n) => give(k, n, true), openBoard, openBag, openCloset, tailorShop, smithShop, herbShop, enterWarren, leaveWarren, closePanel, applyOutfit, get panel() { return panel; }, goblins, attack, setPos: (x, y, z) => pos.set(x, y, z), get L() { return L; }, set speed(s) { timeSpeed = s; }, pos, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; }, toggleCam, die, gainXp, get phase() { return phase; }, setPose };
 
 // phones: never zoom the page, whatever you tap or how fast (iOS ignores the viewport tag for double-tap and pinch)
 { let lastEnd = 0; const stop = e => e.preventDefault();
@@ -5015,8 +5094,13 @@ const VOICE = (() => { const S = window.speechSynthesis, ok = !!S && typeof Spee
   const pick = n => { if (!voices.length) return null; const fem = voices.filter(v => FEM.test(v.name)), mal = voices.filter(v => !FEM.test(v.name)), pool = (n.female ? fem : mal).length ? (n.female ? fem : mal) : voices; return pool[Math.floor(fhash(n.name + '#v') * pool.length) % pool.length]; };
   const race = n => n.mixRace !== undefined ? n.mixRace : n.race !== undefined ? n.race : vRace(n.vid || 'willowmere');
   function utter(n, text, vol, rate) { const u = new SpeechSynthesisUtterance(text.replace(/[*_]/g, '')); const v = pick(n); if (v) u.voice = v; u.lang = v ? v.lang : 'en-GB';
-    const r = race(n), kid = n.child || (n.curAge !== undefined && n.curAge < 13); let p = (n.female ? 1.15 : .85) + (fhash(n.name + '#p') - .5) * .2 + [0, .12, -.08, -.25, .05][r] + (kid ? .45 : 0) - (n.old ? .1 : 0);
-    u.pitch = Math.max(.1, Math.min(2, p)); u.rate = (rate || 1) * (.92 + fhash(n.name + '#r') * .16) * (r === 3 ? .92 : 1); u.volume = Math.max(0, Math.min(1, vol * (SFX.vol.fx ?? 1))); return u; }
+    const r = race(n), kid = n.child || (n.curAge !== undefined && n.curAge < 13); let p = (n.female ? 1.15 : .85) + (fhash(n.name + '#p') - .5) * .2 + [0, .12, -.08, -.25, .05][r] + (kid ? .45 : 0);
+    // the voice ages too: a boy's voice breaks (it drops, and now and then cracks high), the middle-aged speak lower and slower,
+    // old men's voices go thinner and higher, old women's a little lower, and the very old speak slowly and softly
+    const va = n.vis ?? n.curAge ?? (n.old ? 70 : 30), man = !n.female;
+    p += (man && va >= 12 && va < 16.5 ? (Math.random() < .2 ? .4 : -.15) : 0) - (va >= 40 && va < 60 ? .05 : 0) + (va >= 60 ? (man ? .1 : -.06) : 0);
+    const ar = va >= 75 ? .8 : va >= 60 ? .9 : va >= 40 ? .96 : 1, av = va >= 75 ? .75 : 1;
+    u.pitch = Math.max(.1, Math.min(2, p)); u.rate = (rate || 1) * ar * (.92 + fhash(n.name + '#r') * .16) * (r === 3 ? .92 : 1); u.volume = Math.max(0, Math.min(1, vol * av * (SFX.vol.fx ?? 1))); return u; }
   const hearK = () => L ? (HEAR[L.race] || 1) * (L.race === 2 && /wolf|fox|rabbit/.test(L.beast || '') ? 1.15 : 1) : 1;
   const listenR = () => 2.6 * hearK() * (LISTEN.on && L.energy > 1 ? 1.4 + skill('listening') / 33 : 1);
   return { ok, hearK, listenR,
@@ -5679,6 +5763,7 @@ function showAge20() {
   <div id="a20s" style="overflow:auto;margin:12px 0;padding-right:6px;line-height:1.5;flex:1">
   <p>Until now your years passed only while you played: a minute for each year of early childhood, then ten minutes for each year of youth.</p>
   <p><b>From today, you live inside the world's own time.</b> The Azure Cradle keeps turning when you are away. 24 minutes of real life is one full day and night here, and your character grows one day older with every one of them, whether you are playing or not.</p>
+  <p><b>Cultivators age slower to the eye.</b> Your years still count, but once you reach a realm your body keeps the face it had then and shows the years more slowly: half as fast in the Awakened Vein, a third in the Flowing Core, a fifth in the Radiant Soul, a tenth as a Sky Sovereign. The old masters who look thirty may be two hundred.</p>
   <p>A year has 365 days, with the twelve months you know, January to December. Spring begins on 20 March, summer on 21 June, autumn on 22 September and winter on 21 December. Days grow long in summer and short in winter, and the moon waxes and wanes every 29 and a half days.</p>
   <p>The weather follows the seasons: spring showers, summer thunderstorms, autumn fog and falling leaves, winter snow that settles and melts. Deep cold and fierce heat sap your strength when you stay outside.</p>
   <p>When you return after time away, the world will tell you how long has passed. Villagers will have trained, travelled and grown older too.</p>

@@ -78,7 +78,7 @@ function ear(B, side) {
     const o = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(B.fur)); o.scale.set(1, h / r * 1.3, .42); o.position.y = 0; g.add(o);
     const i = new THREE.Mesh(new THREE.SphereGeometry(r * .62, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(B.inner)); i.scale.set(1, h / r * 1.15, .3); i.position.set(0, 0, r * .14); g.add(i);
   }
-  g.rotation.z = -side * (shape === 'round' ? .55 : .32); g.rotation.x = -.12; return g;
+  g.rotation.z = -side * (shape === 'round' ? .55 : .32); g.rotation.x = -.12; g.traverse(m => { if (m.isMesh) m.userData.fur = true; }); return g;
 }
 
 function tail(B, seed) {
@@ -94,6 +94,7 @@ function tail(B, seed) {
   }
   if (T.tuft) { const t = new THREE.Mesh(new THREE.SphereGeometry(T.r * 2.2, 10, 8), mat(T.tuft)); t.scale.z = 1.6; t.position.z = -T.len * 1.05; parent.add(t); }
   segs[0].rotation.x = T.base; for (let k = 1; k < segs.length; k++) segs[k].rotation.x = T.curl;
+  root.traverse(m => { if (m.isMesh) m.userData.fur = true; });
   TAILS.push({ root, segs, base: segs.map(s => s.rotation.x), ph: seed * 40, amp: T.n > 2 ? .22 : .1, sp: 1.4 + seed });
   return root;
 }
@@ -210,6 +211,7 @@ export function raceLook(o) {
     for (const s of [-1, 1]) { const ch2 = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 8), hair); ch2.position.set(s * .058, .0, -.03); ch2.scale.set(.8, 1.2, .7); beard.add(ch2);
       const mus = new THREE.Mesh(new THREE.CapsuleGeometry(.014, .07, 4, 8), hair); mus.rotation.z = s * 1.1; mus.position.set(s * .03, .05, .022); beard.add(mus); }
     for (const y of [-.2, -.25]) { const r = new THREE.Mesh(new THREE.TorusGeometry(.02, .006, 6, 14), brass); r.rotation.x = Math.PI / 2; r.position.set(0, y, .005); beard.add(r); }
+    beard.traverse(m => { if (m.isMesh && m.material === hair) m.userData.fur = true; });
     if (o.beard !== false) add(head, beard, new THREE.Vector3(hp.x, hp.y - .045, hp.z + .068));
     // headwear: an iron helm with a nasal for guards, a knitted cap for the rest
     const hat = new THREE.Group();
@@ -233,11 +235,34 @@ export function raceLook(o) {
 }
 
 // elders go grey, and stoop and shrink a little
-export function ageLook(root, old) {
-  const grey = new THREE.Color(0xdcdcd6), greyS = new THREE.Color(0xa8a8a4);
+// ageing look. k: 0 (young) to 1 (white haired). Hair greys and whitens, fur and beards too; skin weathers a little.
+// old = true is kept for older callers (k .85).
+export function ageLook(root, old, skinK = 0) {
+  const k = old === true ? .85 : old === false ? 0 : Math.max(0, Math.min(1, old || 0));
+  const grey = new THREE.Color(k > .75 ? 0xe8e6e0 : 0xc4c4be), greyS = new THREE.Color(0xa8a8a4), weather = new THREE.Color(0xa88e7a);
   root.traverse(m => { if (!m.isMesh) return; const arr = Array.isArray(m.material) ? m.material : [m.material]; let changed = false;
-    const out = arr.map(mt => { if (!/hair/i.test(mt.name || '')) return mt; let c = mt; if (!c.userData.ownHair) { if (!old) return mt; c = mt.clone(); c.userData = { ownHair: true, hair0: mt.color ? mt.color.clone() : null, hairS: mt.shadeColorFactor ? mt.shadeColorFactor.clone() : null }; changed = true; }
-      const u = c.userData; if (u.hair0) c.color.copy(u.hair0).lerp(grey, old ? .85 : 0); if (u.hairS) c.shadeColorFactor.copy(u.hairS).lerp(greyS, old ? .85 : 0); return c; });
+    const out = arr.map(mt => { const isHair = /hair/i.test(mt.name || '') || m.userData.fur, isSkin = /skin/i.test(mt.name || '');
+      if (!isHair && !isSkin) return mt; let c = mt;
+      if (!c.userData.ownAge) { if (k <= 0 && skinK <= 0) return mt; c = mt.clone(); c.userData = { ownAge: true, c0: mt.color ? mt.color.clone() : null, s0: mt.shadeColorFactor ? mt.shadeColorFactor.clone() : null }; changed = true; }
+      const u = c.userData, f = isHair ? k * (m.userData.fur ? .8 : 1) : skinK * .16;
+      // a hair texture is already coloured (dark strands), and a tint can only darken it, so greying hair loses its dye texture
+      // and takes a flat grey that whitens with age (the shading still gives it volume)
+      if (isHair && u.map0 === undefined) { u.map0 = c.map || null; u.sm0 = c.shadeMultiplyTexture || null; }
+      if (isHair && u.map0) { const flat = f > .22; if (!!c.map === flat) { c.map = flat ? null : u.map0; if ('shadeMultiplyTexture' in c) c.shadeMultiplyTexture = flat ? null : u.sm0; c.needsUpdate = true; } }
+      const base = isHair && u.map0 && !c.map ? new THREE.Color(0x4a3a30) : null;
+      if (u.c0) c.color.copy(base || u.c0).lerp(isHair ? grey : weather, f); if (u.s0) c.shadeColorFactor.copy(base ? base.clone().multiplyScalar(.6) : u.s0).lerp(isHair ? greyS : weather, f * .8); return c; });
     if (changed) m.material = Array.isArray(m.material) ? out : out[0]; });
-  root.scale.y = old ? .96 : 1;
+}
+
+// an elder's wool shawl over the shoulders: a soft roll around the neck, a point hanging down the back and two ends in front
+export function ageShawl(root, rig, color = 0x8a7a68) {
+  const ch = rig.b.upperChest || rig.b.chest, nk = rig.b.neck; if (!ch || !nk) return null;
+  const ref = new THREE.Group(); ref.rotation.y = -root.rotation.y; root.add(ref);
+  const neck = bonePos(nk, ref), la = rig.b.leftUpperArm ? bonePos(rig.b.leftUpperArm, ref) : neck, ra = rig.b.rightUpperArm ? bonePos(rig.b.rightUpperArm, ref) : neck;
+  const sw = Math.max(.1, Math.abs(la.x - ra.x) / 2), m = mat(color, 1, DS), m2 = mat(new THREE.Color(color).multiplyScalar(.8).getHex(), 1, DS), g = new THREE.Group();
+  const roll = new THREE.Mesh(new THREE.TorusGeometry(sw * .7, .04, 8, 26), m); roll.rotation.x = Math.PI / 2; roll.scale.set(1.2, .85, 1); roll.castShadow = true; g.add(roll);
+  const back = new THREE.Mesh(new THREE.ConeGeometry(sw * 1.05, sw * 1.7, 3, 4), m); back.rotation.set(Math.PI, Math.PI / 6, 0); back.scale.z = .14; back.position.set(0, -sw * .85, -sw * .5); back.castShadow = true; g.add(back);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.CapsuleGeometry(.028, sw * 1.2, 4, 8), m2); e.scale.z = .45; e.position.set(s * sw * .32, -sw * .6, sw * .42); e.rotation.z = s * .12; g.add(e);
+    const fr = new THREE.Mesh(new THREE.CylinderGeometry(.03, .022, .04, 8, 1, true), m2); fr.position.set(s * sw * .32, -sw * 1.25, sw * .42); g.add(fr); }
+  hang(ch, ref, g, new THREE.Vector3(neck.x, neck.y - .055, neck.z - .005)); root.remove(ref); return g;
 }
