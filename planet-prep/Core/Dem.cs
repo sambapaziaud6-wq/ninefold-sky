@@ -94,13 +94,20 @@ namespace Ninefold.PlanetCore
             return 0.5 * (a + b);
         }
 
-        // A smooth curve from y1 (t = 0) to y2 (t = 1) that never leaves the range between them: its slope at
-        // each end is the harmonic mean of the steps on either side, and level wherever the steps change sign.
+        // The slope of the surface at a cell, from the steps to its two neighbours: their mean, but never more
+        // than three times the smaller one, and level where they change sign (a crest or a floor).
+        private static double Lean(double a, double b)
+        {
+            if (a * b <= 0) return 0.0;
+            double m = 0.5 * (a + b), limit = 3.0 * Math.Min(Math.Abs(a), Math.Abs(b));
+            return m > limit ? limit : (m < -limit ? -limit : m);
+        }
+
+        // A smooth curve from y1 (t = 0) to y2 (t = 1) that never leaves the range between them.
         private static double Curve(double y0, double y1, double y2, double y3, double t, out double slope)
         {
             double s0 = y1 - y0, s1 = y2 - y1, s2 = y3 - y2;
-            double m1 = s0 * s1 > 0 ? 2.0 * s0 * s1 / (s0 + s1) : 0.0;
-            double m2 = s1 * s2 > 0 ? 2.0 * s1 * s2 / (s1 + s2) : 0.0;
+            double m1 = Lean(s0, s1), m2 = Lean(s1, s2);
             double t2 = t * t, t3 = t2 * t;
             slope = s1 * (6.0 * t - 6.0 * t2) + m1 * (3.0 * t2 - 4.0 * t + 1.0) + m2 * (3.0 * t2 - 2.0 * t);
             return y1 + s1 * (3.0 * t2 - 2.0 * t3) + m1 * (t3 - 2.0 * t2 + t) + m2 * (t3 - t2);

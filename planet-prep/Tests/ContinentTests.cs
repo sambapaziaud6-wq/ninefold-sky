@@ -343,6 +343,42 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void TheBendMovesPlacesButKeepsEveryHeightAndLeavesTheHomeValleyAlone()
+        {
+            Continent w = World();
+            // In the home valley the world is exactly the baked map.
+            w.ToBaked(600, 1870, out double hu, out double hv);
+            Assert.That(hu, Is.EqualTo(600).Within(1e-9)); Assert.That(hv, Is.EqualTo(1870).Within(1e-9));
+            double moved = 0;
+            for (int s = 0; s < 400; s++)
+            {
+                double x = -200000 + Noise.Random01(s, 1, 0, 31) * 430000, z = -220000 + Noise.Random01(s, 2, 0, 31) * 440000;
+                w.ToBaked(x, z, out double u, out double v);
+                double d = Math.Sqrt((u - x) * (u - x) + (v - z) * (v - z));
+                Assert.That(d, Is.LessThanOrEqualTo(Continent.BendReach * 1.42), "a place was moved farther than the bend allows");
+                moved += d;
+                // There and back again lands on the same spot, and the broad ground there is the baked ground.
+                w.ToWorld(u, v, out double bx, out double bz);
+                Assert.That(bx, Is.EqualTo(x).Within(0.02)); Assert.That(bz, Is.EqualTo(z).Within(0.02));
+                Assert.That(w.HeightBroad(x, z), Is.EqualTo(w.Dem.At(u, v)).Within(1e-9));
+            }
+            Assert.That(moved / 400, Is.InRange(25, 200), "the bend should move places by tens of metres on average");
+            // A river drawn in world positions lies in its own water.
+            int wet = 0, tried = 0;
+            for (int ri = 0; ri < w.Rivers.Reaches.Count && tried < 300; ri += 97)
+            {
+                Reach r = w.Rivers.Reaches[ri];
+                if (r.Dry || r.Count < 4 || r.Lake[1] != 0 || r.Lake[2] != 0) continue;
+                float[] mid = w.Channel(ri, 1);
+                int k = (mid.Length / 4) * 2;
+                GroundSample g = w.Sample(mid[k], mid[k + 1]);
+                tried++; if (g.Wet) wet++;
+            }
+            Assert.That(tried, Is.GreaterThan(100));
+            Assert.That(wet / (double)tried, Is.GreaterThan(0.97), "river lines drawn in world positions miss their water");
+        }
+
+        [Test]
         public void NoLandIsFlatAndWaterIsNeverFar()
         {
             Continent w = World();

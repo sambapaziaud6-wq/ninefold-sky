@@ -95,7 +95,10 @@ namespace Ninefold.PlanetBake
             using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.lakes"))) lakeMap.Save(f);
             log($"files written: heights {new FileInfo(Path.Combine(outDir, "hearthland.dem")).Length / 1024} KB, rivers {new FileInfo(Path.Combine(outDir, "hearthland.rivers")).Length / 1024} KB, lakes {new FileInfo(Path.Combine(outDir, "hearthland.lakes")).Length / 1024} KB");
 
-            // ---- where things ended up: a plain list for whoever places towns, sects and quests ----
+            // ---- read the files back exactly as the game will ----
+            Continent world = Continent.Load(outDir);
+
+            // ---- where things ended up, in world positions: a plain list for whoever places towns, sects and quests ----
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             using (var places = new StreamWriter(Path.Combine(outDir, "hearthland.places.tsv")))
             {
@@ -110,20 +113,29 @@ namespace Ninefold.PlanetBake
                             if (dx * dx + dz * dz < 81 && height[j * land.N + i] > best) { best = height[j * land.N + i]; bi = i; bj = j; }
                         }
                     if (p.Summit > 0) log($"{p.Name}: summit {best:F0} m at ({land.Xkm(bi):F1}, {land.Zkm(bj):F1}) km (wanted {p.Summit:F0})");
-                    places.WriteLine(string.Format(inv, "peak\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4}", p.Name, land.Xkm(bi) * 1000, land.Zkm(bj) * 1000, best, p.Summit > 0 ? "summit" : "table-land, highest point"));
+                    world.ToWorld(land.Xkm(bi) * 1000, land.Zkm(bj) * 1000, out double px, out double pz);
+                    places.WriteLine(string.Format(inv, "peak\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4}", p.Name, px, pz, best, p.Summit > 0 ? "summit" : "table-land, highest point"));
                 }
                 foreach (var pass in Hearthland.Passes)
-                    places.WriteLine(string.Format(inv, "pass\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t", pass.Name, pass.X * 1000, pass.Z * 1000, dem.At(pass.X * 1000, pass.Z * 1000)));
+                {
+                    world.ToWorld(pass.X * 1000, pass.Z * 1000, out double px, out double pz);
+                    places.WriteLine(string.Format(inv, "pass\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t", pass.Name, px, pz, dem.At(pass.X * 1000, pass.Z * 1000)));
+                }
                 foreach (LakeInfo l in infos)
-                    places.WriteLine(string.Format(inv, "lake\t{0}\t{1:F0}\t{2:F0}\t{3:F1}\t{4:F1} km2, {5:F0} m deep{6}{7}", l.Name ?? "(unnamed)", l.X, l.Z, l.Level, l.AreaKm2, l.MaxDepth, l.Lava ? ", lava" : "", l.Closed ? ", no outlet" : ""));
+                {
+                    world.ToWorld(l.X, l.Z, out double px, out double pz);
+                    places.WriteLine(string.Format(inv, "lake\t{0}\t{1:F0}\t{2:F0}\t{3:F1}\t{4:F1} km2, {5:F0} m deep{6}{7}", l.Name ?? "(unnamed)", px, pz, l.Level, l.AreaKm2, l.MaxDepth, l.Lava ? ", lava" : "", l.Closed ? ", no outlet" : ""));
+                }
                 foreach (Reach r in rivers.Net.Reaches)
                 {
                     if (r.Name == null) continue;
                     double km = 0;
                     for (int i = 0; i + 1 < r.Count; i++) km += Math.Sqrt((r.X[i + 1] - r.X[i]) * (double)(r.X[i + 1] - r.X[i]) + (r.Z[i + 1] - r.Z[i]) * (double)(r.Z[i + 1] - r.Z[i])) / 1000.0;
                     int e = r.Count - 1;
-                    places.WriteLine(string.Format(inv, "river-source\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4:F0} km long", r.Name, r.X[0], r.Z[0], r.Surface[0], km));
-                    places.WriteLine(string.Format(inv, "river-end\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4:F0} m wide, {5}", r.Name, r.X[e], r.Z[e], r.Surface[e], RiverNet.Width(r.AreaKm2[e]), r.Parent >= 0 ? "joins " + (rivers.Net.Reaches[r.Parent].Name ?? "a river") : "reaches the sea"));
+                    world.ToWorld(r.X[0], r.Z[0], out double sx, out double sz);
+                    world.ToWorld(r.X[e], r.Z[e], out double ex, out double ez);
+                    places.WriteLine(string.Format(inv, "river-source\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4:F0} km long", r.Name, sx, sz, r.Surface[0], km));
+                    places.WriteLine(string.Format(inv, "river-end\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4:F0} m wide, {5}", r.Name, ex, ez, r.Surface[e], RiverNet.Width(r.AreaKm2[e]), r.Parent >= 0 ? "joins " + (rivers.Net.Reaches[r.Parent].Name ?? "a river") : "reaches the sea"));
                 }
             }
             {
@@ -141,13 +153,12 @@ namespace Ninefold.PlanetBake
             Preview.Render(Path.Combine(outDir, "vale.png"), height, land.Acc, lakeDepth, land.N, land.Cell, nx, nz, near, 960, 1.0, 1.0);
             log("previews written");
 
-            // ---- read the files back exactly as the game will, check them, and draw the ground at walking scale ----
-            Continent world = Continent.Load(outDir);
+            // ---- check the world as the game will read it, and draw the ground at walking scale ----
             Check.Run(world, log);
             Preview.Ground(Path.Combine(outDir, "walk_willowmere.png"), world, 0, 0, 3000, 1000);
             Preview.Ground(Path.Combine(outDir, "walk_river.png"), world, -5000, -11000, 4000, 1000);
             Preview.Ground(Path.Combine(outDir, "walk_coast.png"), world, -39000, -50000, 6000, 1000);
-            Preview.Ground(Path.Combine(outDir, "walk_peak.png"), world, 21000, -30000, 12000, 1000);
+            Preview.Ground(Path.Combine(outDir, "walk_peak.png"), world, 24000, -32000, 12000, 1000);
             log("walking-scale pictures written");
             return 0;
         }

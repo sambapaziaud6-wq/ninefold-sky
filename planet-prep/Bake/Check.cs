@@ -104,14 +104,16 @@ namespace Ninefold.PlanetBake
                         rs = net.Sample(x, z);
                     }
                     if (rs.Distance > 0.6 * rs.HalfWidth) continue;
-                    GroundSample g = world.Sample(x, z);
+                    world.ToWorld(x, z, out double wx, out double wz);
+                    GroundSample g = world.Sample(wx, wz);
                     mid++; if (g.Wet && g.Kind != WaterKind.None) midWet++;
                     // Both banks, just beyond the bank top.
                     double off = rs.HalfWidth + 1.6 * Continent.Freeboard(rs.Depth) + 2.0;
                     double nx = -rs.FlowZ, nz = rs.FlowX;
                     for (int side = -1; side <= 1; side += 2)
                     {
-                        GroundSample e = world.Sample(x + nx * off * side, z + nz * off * side);
+                        world.ToWorld(x + nx * off * side, z + nz * off * side, out double ex, out double ez);
+                        GroundSample e = world.Sample(ex, ez);
                         bank++;
                         if (e.Wet || e.Ground >= rs.Surface - 0.05) bankOk++;
                     }
@@ -125,7 +127,8 @@ namespace Ninefold.PlanetBake
             {
                 if (world.Lakes.Id[k] == 0) continue;
                 lakeCells++;
-                GroundSample g = world.Sample(dem.X0 + (k % n + 0.5) * cell, dem.Z0 + (k / n + 0.5) * cell);
+                world.ToWorld(dem.X0 + (k % n + 0.5) * cell, dem.Z0 + (k / n + 0.5) * cell, out double lx, out double lz);
+                GroundSample g = world.Sample(lx, lz);
                 if (g.Wet) lakeWet++;
             }
             log($"check: {world.Lakes.Lakes.Count} lakes; {100.0 * lakeWet / Math.Max(1, lakeCells):F1}% of sampled lake cells are under water");

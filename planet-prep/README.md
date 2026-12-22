@@ -7,7 +7,7 @@ Everything here is plain C# 9 with no Unity types, so it runs in tests and in th
 | `Core/` | The code the game uses (namespace `Ninefold.PlanetCore`). Copy into the Unity project as is. |
 | `data/` | The baked world: `hearthland.dem` (heights), `hearthland.rivers`, `hearthland.lakes`. About 10 MB. |
 | `Bake/` | The program that makes `data/` (`dotnet run -c Release -- 2048 ../data`, about two minutes). Not needed in the game. |
-| `Tests/` | `dotnet test`: the rules the world must keep (summit heights, no river uphill, Willowmere's river, no flat land). |
+| `Tests/` | `dotnet test`: the rules the world must keep (summit heights, no river uphill, Willowmere's river and falls, the bend, no flat land). |
 | `Preview/` | Pictures of the baked world, for the eye. |
 
 ## Coordinates
@@ -30,7 +30,7 @@ GroundSample g  = world.Sample(x, z, grid);       // ground, water, current, bea
 double broad    = world.HeightBroad(x, z);        // no fine relief, no channels: far views and maps
 ```
 
-`Sample` is safe to call from several threads at once and takes about six millionths of a second.
+`Sample` is safe to call from several threads at once and takes about eight millionths of a second.
 
 * `g.Ground` is the solid ground. `g.Water` is the water surface (NaN when dry), `g.Depth` its depth.
 * `g.Kind` is `Sea`, `Lake`, `River`, `Lava` or `None`. Rivers give `FlowX`, `FlowZ` (unit direction) and `Speed` (m/s).
@@ -45,14 +45,35 @@ while loading, before any thread reads the ground. A river still cuts its channe
 
 ## Water meshes
 
+Rivers and lakes are stored on the baked map, and the world is that map seen through a gentle bend (see below).
+So always take river and lake shapes through `world`, which answers in world positions:
+
 * **Sea**: one sheet at altitude 0 (game Y -60), as before.
-* **Lakes**: `world.Lakes.Lakes[i]` has the name, `Level`, `Lava` and `Closed`. `world.Lakes.WaterCells(i + 1)` lists the
-  250 m cells (index `j * W + i`) a flat sheet at `Level` must cover; the ground hides the rest.
-* **Rivers**: `world.Rivers.Stretches(minX, minZ, maxX, maxZ, list)` gives every (reach, i) stretch touching a
-  tile. `world.Rivers.Channel(reach, i)` is that stretch's smooth middle line as x, z pairs. Along it the water
-  surface runs from `Surface[i]` to `Surface[i + 1]` and the width is `RiverNet.Width(area)` with the area
-  interpolated the same way. Draw the ribbon a metre and a half wider than the water: the banks hide the edge.
-  Skip stretches whose two ends have `Lake != 0` (the lake sheet covers them) and reaches with `Dry`.
+* **Rivers**: `world.Stretches(minX, minZ, maxX, maxZ, list)` gives every (reach, i) stretch touching a tile.
+  `world.Channel(reach, i)` is that stretch's smooth middle line as world x, z pairs. Along it the water surface
+  runs from `Surface[i]` to `Surface[i + 1]` of `world.Rivers.Reaches[reach]`, and the width is
+  `RiverNet.Width(area)` with `AreaKm2` interpolated the same way. Draw the ribbon a metre and a half wider than
+  the water: the banks hide the edge. Skip stretches whose two ends have `Lake != 0` (the lake sheet covers them)
+  and reaches with `Dry`. Do not use `world.Rivers.Stretches` or `world.Rivers.Channel` for drawing: those are in
+  baked positions.
+* **Lakes**: `world.Lakes.Lakes[i]` has the name, `Level`, `Lava` and `Closed`. `world.Lakes.WaterCells(i + 1)`
+  lists the 250 m cells (index `j * W + i`) the sheet at `Level` must cover. Take each cell's four corners on the
+  baked map (`Dem.X0 + i * Cell`, `Dem.Z0 + j * Cell` and one cell on) through `world.ToWorld(u, v, out x, out z)`
+  and build the sheet from those bent quads; the ground hides the rest. `LakeInfo.X` and `.Z` are baked positions
+  too: use `ToWorld` before placing anything by them.
+
+## The bend
+
+Water routed on a square grid runs along rows, columns and diagonals, and so would every ridge and valley. To
+hide that, `Continent.Load` turns on a smooth bend: the ground at a world place is the baked ground up to about
+150 m away (380 m at the very most), by a smooth field with wavelengths of 2.4 km, 800 m and 260 m. Rivers and
+lakes are bent by the same field, so every river still lies in its own valley, and no height changes.
+
+* `world.Sample`, `Height`, `HeightBroad` and `SiteAltitude` take world positions and do the bending themselves.
+* `world.ToBaked(x, z, out u, out v)` and `world.ToWorld(u, v, out x, out z)` convert single points.
+* The home valley (x -1300..1300, z -600..2100) is not bent at all, so Willowmere's river is exactly where the
+  old one was; the bend grows to full strength over the next 2 km.
+* `hearthland.places.tsv` is already in world positions.
 
 ## Willowmere
 
@@ -81,6 +102,8 @@ together (a waterfall) cannot make the channel loop.
 1. Draws the continent by hand at the large scale (coast, ranges, plateaus, giant peaks, the great river corridors).
 2. Lets rivers carve it: flow is routed over the land, and every valley is rebuilt from the sea upstream with the
    stream-power law (slope falls as the drained area grows), until the land matches the drawing on average.
+   On steep faces the routing is partly left to chance and gullies cut a little deeper than the bare rock
+   beside them, so faces gather into ribs and gullies; bands of harder rock hold steeper walls.
 3. Adds table-lands, volcano craters, dammed lakes, exact summit heights, and Willowmere's home valley.
 4. Traces every stream (0.75 km2 of land makes one) from spring to sea, smooths the lowland courses, opens flood
    plains along the big rivers, and sets each water surface just below its own valley floor.

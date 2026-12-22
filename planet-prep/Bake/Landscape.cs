@@ -22,6 +22,7 @@ namespace Ninefold.PlanetBake
         public readonly double[] Ks;                   // steepness
         public readonly double[] Rain;                 // relative rainfall, about 1 on average
         public readonly double[] Soft;                 // how easily the rock wears away
+        public readonly double[] Rock;                 // how steep a face this rock holds, about 1 on average
         public readonly double[] Coast;                // km from the coast, positive on land
         public readonly int[] Recv;                    // the cell each cell drains to (-1 for sea)
         public readonly int[] Order;                   // land cells from the coast upstream
@@ -36,7 +37,7 @@ namespace Ninefold.PlanetBake
             int len = n * n;
             Land = new bool[len]; H = new double[len]; Target = new double[len]; Ks = new double[len];
             Rain = new double[len]; Soft = new double[len]; Coast = new double[len]; Recv = new int[len]; Order = new int[len];
-            Acc = new double[len]; Fill = new double[len];
+            Acc = new double[len]; Fill = new double[len]; Rock = new double[len];
         }
 
         public double Xkm(int i) => (Hearthland.X0 + (i + 0.5) * Cell) / 1000.0;
@@ -81,9 +82,11 @@ namespace Ninefold.PlanetBake
                 for (int i = 0; i < n; i++)
                 {
                     int k = j * n + i;
-                    Soft[k] = 1;
+                    Soft[k] = 1; Rock[k] = 1;
                     if (!Land[k]) { H[k] = 0; Ks[k] = 4; continue; }
                     double x = Xkm(i), z = Zkm(j);
+                    // Bands of harder and weaker rock, a few kilometres across with finer seams inside them.
+                    Rock[k] = Field.Clamp(Math.Exp(0.55 * Hearthland.N2(x, z, 3.4, 4, 733)), 0.68, 1.45);
                     double rough = 7 * (Noise.Random01(i, j, n, 5) - 0.5) + 9 * Hearthland.N2(x, z, km * 7, 3, 41);
                     double groove = 28 * Hearthland.RiverHint(x, z, 2.5);
                     H[k] = Math.Max(0.2, 3 + 0.05 * lean[k] + 0.3 * Coast[k] + rough - groove);
@@ -241,7 +244,9 @@ namespace Ninefold.PlanetBake
                     int k = z * n + x;
                     double drop = here - Fill[k];
                     if (drop <= 0) continue;
-                    double s = drop / Field.Dd[q] * (0.85 + 0.3 * Noise.Random01(c, q, salt, 77));
+                    // Chance has a strong say: on an even face neighbouring trickles then run together into
+                    // gullies, as they do on a real mountainside, instead of each running straight down alone.
+                    double s = drop / Field.Dd[q] * (0.7 + 0.6 * Noise.Random01(c, q, salt, 77));
                     if (s > best) { best = s; bestK = k; }
                 }
                 if (keepCourse)
@@ -275,7 +280,14 @@ namespace Ninefold.PlanetBake
         }
 
         /// <summary>The steepest slope bare ground holds: scree and forest slopes low down, rock walls on the giant peaks.</summary>
-        public static double SlopeCap(double height) => 0.72 + 0.55 * Field.Smooth(4200, 7600, height);
+        public static double SlopeCap(double height) => 0.86 + 0.60 * Field.Smooth(4200, 7600, height);
+
+        /// <summary>
+        /// A gully carries more water than the bare face beside it, so it cuts a little lower: the steepest
+        /// slope eases as the drained area grows. This is what gathers a face into ribs and gullies.
+        /// </summary>
+        public const double FaceConcavity = 0.13;
+        public const double FaceArea = 62_500.0;       // m2: ground that drains less than this is a bare face
 
         /// <summary>Rebuilds every height from the coast upstream with the river law, then moves the land part of the way there.</summary>
         public void Integrate(double alpha)
@@ -286,8 +298,9 @@ namespace Ninefold.PlanetBake
                 int c = Order[o]; int r = Recv[c];
                 double below = (r >= 0 && Land[r]) ? Fill[r] : 0;     // Fill is reused here as the rebuilt height
                 int dq = r - c; double dist = (dq == 1 || dq == -1 || dq == n || dq == -n) ? Cell : Cell * 1.41421356237;
+                dist *= 0.92 + 0.16 * Noise.Random01(c, 3, 0, 311);                 // no two steps are quite alike
                 double slope = Ks[c] / Soft[c] * Math.Pow(Acc[c], -Concavity);
-                double cap = SlopeCap(below);
+                double cap = SlopeCap(below) * Rock[c] * Math.Pow(Math.Max(1.0, Acc[c] / FaceArea), -FaceConcavity);
                 if (slope > cap) slope = cap; else if (slope < MinSlope) slope = MinSlope;
                 Fill[c] = below + slope * dist;
             }

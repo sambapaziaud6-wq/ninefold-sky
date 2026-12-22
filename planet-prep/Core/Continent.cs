@@ -65,15 +65,99 @@ namespace Ninefold.PlanetCore
             using (FileStream d = File.OpenRead(Path.Combine(folder, "hearthland.dem")))
             using (FileStream r = File.OpenRead(Path.Combine(folder, "hearthland.rivers")))
             using (FileStream l = File.OpenRead(Path.Combine(folder, "hearthland.lakes")))
-                return new Continent(Dem.Load(d), RiverNet.Load(r), LakeMap.Load(l));
+                return Load(d, r, l);
         }
 
         public static Continent Load(Stream dem, Stream rivers, Stream lakes)
         {
-            return new Continent(Dem.Load(dem), RiverNet.Load(rivers), LakeMap.Load(lakes));
+            var world = new Continent(Dem.Load(dem), RiverNet.Load(rivers), LakeMap.Load(lakes));
+            // The Hearthland is bent everywhere except in the home valley, whose river was placed by hand.
+            world.SetBend(1.0, -1300, -600, 1300, 2100, 2000);
+            return world;
         }
 
         public bool Covers(double x, double z, double margin = 0) => Dem.Covers(x, z, margin);
+
+        // ---- the bend ----
+        // The baked map is a square grid, and water on a grid runs along rows, columns and diagonals: left as
+        // it is, ridges and valleys would follow the grid for kilometres. So the world is the baked map seen
+        // through a gentle, smooth bend: the ground at a place is the baked ground a little way off, and the
+        // rivers and lakes are bent with it, so everything still fits. Heights do not change at all.
+        private double _bend, _stillMinX, _stillMinZ, _stillMaxX, _stillMaxZ, _stillRamp = 1;
+        private const double Bend1 = 260.0, BendLength1 = 2400.0, Bend2 = 90.0, BendLength2 = 800.0, Bend3 = 28.0, BendLength3 = 260.0;
+
+        /// <summary>The farthest the bend can move anything, in metres.</summary>
+        public const double BendReach = Bend1 + Bend2 + Bend3;
+
+        /// <summary>
+        /// Turns the bend on (strength 1 is the full bend, 0 none). Inside the given rectangle the world is
+        /// left exactly as baked; the bend grows from nothing at its edge to full strength over
+        /// <paramref name="ramp"/> metres. Set once while loading.
+        /// </summary>
+        public void SetBend(double strength, double stillMinX, double stillMinZ, double stillMaxX, double stillMaxZ, double ramp)
+        {
+            _bend = Math.Max(0.0, strength);
+            _stillMinX = stillMinX; _stillMinZ = stillMinZ; _stillMaxX = stillMaxX; _stillMaxZ = stillMaxZ; _stillRamp = Math.Max(1.0, ramp);
+        }
+
+        /// <summary>The place on the baked map that lies under a place of the world.</summary>
+        public void ToBaked(double x, double z, out double u, out double v)
+        {
+            u = x; v = z;
+            if (_bend <= 0) return;
+            double ox = x < _stillMinX ? _stillMinX - x : (x > _stillMaxX ? x - _stillMaxX : 0);
+            double oz = z < _stillMinZ ? _stillMinZ - z : (z > _stillMaxZ ? z - _stillMaxZ : 0);
+            double k = _bend * Smooth(0, _stillRamp, Math.Sqrt(ox * ox + oz * oz));
+            if (k <= 0) return;
+            // Nothing is bent at the rim of the map (open ocean), so the map keeps its square edge.
+            double rim = Math.Min(Math.Min(x - Dem.X0, Dem.X0 + Dem.W * Dem.Cell - x), Math.Min(z - Dem.Z0, Dem.Z0 + Dem.H * Dem.Cell - z));
+            k *= Smooth(0, 3000, rim);
+            if (k <= 0) return;
+            u += k * (Bend1 * Noise.At(x / BendLength1, 11.3, z / BendLength1, Seed + 71)
+                    + Bend2 * Noise.At(x / BendLength2, 4.1, z / BendLength2, Seed + 73)
+                    + Bend3 * Noise.At(x / BendLength3, 8.7, z / BendLength3, Seed + 75));
+            v += k * (Bend1 * Noise.At(x / BendLength1, 27.9, z / BendLength1, Seed + 72)
+                    + Bend2 * Noise.At(x / BendLength2, 19.5, z / BendLength2, Seed + 74)
+                    + Bend3 * Noise.At(x / BendLength3, 23.1, z / BendLength3, Seed + 76));
+        }
+
+        /// <summary>The place of the world where a point of the baked map (a river point, a lake cell corner) lies.</summary>
+        public void ToWorld(double u, double v, out double x, out double z)
+        {
+            x = u; z = v;
+            if (_bend <= 0) return;
+            for (int it = 0; it < 24; it++)
+            {
+                ToBaked(x, z, out double bu, out double bv);
+                double ex = u - bu, ez = v - bv;
+                x += ex; z += ez;
+                if (ex * ex + ez * ez < 1e-6) break;
+            }
+        }
+
+        /// <summary>
+        /// Every stretch of river or stream that may touch a rectangle of the world, as (reach, i) pairs.
+        /// Use this and <see cref="Channel"/> to draw rivers: they answer in world positions.
+        /// </summary>
+        public void Stretches(double minX, double minZ, double maxX, double maxZ, List<KeyValuePair<int, int>> into)
+        {
+            double m = _bend > 0 ? BendReach * Math.Min(1.0, _bend) : 0;
+            Rivers.Stretches(minX - m, minZ - m, maxX + m, maxZ + m, into);
+        }
+
+        /// <summary>The smooth middle line of one stretch of river (point i to i+1 of a reach) as world x, z pairs.</summary>
+        public float[] Channel(int reach, int i)
+        {
+            float[] baked = Rivers.Channel(reach, i);
+            if (_bend <= 0) return baked;
+            var bent = new float[baked.Length];
+            for (int k = 0; k + 1 < baked.Length; k += 2)
+            {
+                ToWorld(baked[k], baked[k + 1], out double x, out double z);
+                bent[k] = (float)x; bent[k + 1] = (float)z;
+            }
+            return bent;
+        }
 
         // ---- building sites ----
         private const double PadBlock = 2000.0;
@@ -98,11 +182,11 @@ namespace Ninefold.PlanetCore
         /// <summary>The natural ground this site would stand on: the average of the broad land over its inner circle.</summary>
         public double SiteAltitude(double x, double z, double radius)
         {
-            double sum = Dem.At(x, z); int count = 1;
+            double sum = HeightBroad(x, z); int count = 1;
             for (int k = 0; k < 8; k++)
             {
                 double a = k * Math.PI / 4;
-                sum += Dem.At(x + Math.Cos(a) * radius * 0.7, z + Math.Sin(a) * radius * 0.7); count++;
+                sum += HeightBroad(x + Math.Cos(a) * radius * 0.7, z + Math.Sin(a) * radius * 0.7); count++;
             }
             return sum / count;
         }
@@ -128,7 +212,11 @@ namespace Ninefold.PlanetCore
         public double Height(double x, double z, double grid = 0) => Sample(x, z, grid).Ground;
 
         /// <summary>The broad shape only (no fine relief, no channels): for far views and maps.</summary>
-        public double HeightBroad(double x, double z) => Dem.At(x, z);
+        public double HeightBroad(double x, double z)
+        {
+            ToBaked(x, z, out double u, out double v);
+            return Dem.At(u, v);
+        }
 
         private static double Smooth(double a, double b, double v)
         {
@@ -167,17 +255,18 @@ namespace Ninefold.PlanetCore
         public GroundSample Sample(double x, double z, double grid = 0)
         {
             var g = new GroundSample { Water = double.NaN, Reach = -1 };
-            double h = Dem.At(x, z, out double gx, out double gz, out double low);
+            ToBaked(x, z, out double u0, out double v0);                                   // where this place lies on the baked map
+            double h = Dem.At(u0, v0, out double gx, out double gz, out double low);
             double slope = Math.Sqrt(gx * gx + gz * gz);
             g.BroadSlope = slope;
             var p = new Vec3d(x, 0, z);
             bool seaNear = low < 0;
 
-            RiverSample rs = Rivers.Sample(x, z);
+            RiverSample rs = Rivers.Sample(u0, v0);
             bool river = rs.Near && rs.Lake == 0;
 
             // ---- still water nearby: a lake, or the sea ----
-            LakeInfo lake = Lakes.Near(x, z, out double hold);
+            LakeInfo lake = Lakes.Near(u0, v0, out double hold);
             double level = lake != null ? lake.Level : 0.0;
             double rel = h - level;
             bool shoreZone = Math.Abs(rel) < 9.0 && (lake != null || seaNear);
@@ -262,6 +351,13 @@ namespace Ninefold.PlanetCore
                 {
                     g.Water = surf; g.Kind = WaterKind.River;
                     g.FlowX = rs.FlowX; g.FlowZ = rs.FlowZ; g.Speed = rs.Speed;
+                    if (_bend > 0)
+                    {
+                        // The current's direction in the world: one step along it on the baked map, brought back.
+                        ToWorld(u0 + rs.FlowX * 2.0, v0 + rs.FlowZ * 2.0, out double ax, out double az);
+                        double fx = ax - x, fz = az - z, fl = Math.Sqrt(fx * fx + fz * fz);
+                        if (fl > 1e-6) { g.FlowX = fx / fl; g.FlowZ = fz / fl; }
+                    }
                 }
             }
 
