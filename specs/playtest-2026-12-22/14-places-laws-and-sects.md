@@ -7,7 +7,7 @@ The names, moods and laws are proposals by Claude, except where an earlier file 
 ## 1. Rules
 
 - **No level limit on any place.** No gate, region, village or city checks the player's level. Remove any such check still in the build (the web prototype had level 10 for the beastkin camp and level 8 for the elf capital). The only travel limit is the ocean ship at level 50.
-- **The law decides entry.** Each land has a `Law` asset: who may enter, at what hours, on what condition, what is a crime, and the punishment. Guards read it. Standing with that people changes how the law is applied: friends pass without questions, the disliked may be refused, enemies are attacked.
+- **The law decides entry.** Each land has a `Law` asset: who may enter, at what hours, on what condition, what is a crime, and the punishment. Guards read it. Section 3 has the gate rules, including how your strength changes your welcome. Standing with that people changes how the law is applied: friends pass without questions, the disliked may be refused, enemies are attacked.
 - **Danger is a description, not a lock.** It sets how strong the local beasts and people usually are, how often crimes happen and how many guards there are. It is separate from size.
 - **Danger can change** with wars, a new lord, beast raids and the player's actions. Store it as a value that the world simulation moves.
 - **The player learns danger from people, signs and sights,** never from a number on the screen.
@@ -30,23 +30,56 @@ The names, moods and laws are proposals by Claude, except where an earlier file 
 | The Wild Reaches | Beasts, goblins, orcs, a few hermits | Far north, high peaks, southern jungle | No law at all |
 | Dragon Isle | About 16 dragons | A sealed island in the north-east | Almost nobody has ever seen it |
 
-## 3. Law of each land
+## 3. Gates and laws
 
-| Land | Who may enter | What its law punishes most |
-| --- | --- | --- |
-| Varendell | Anyone by day. City gates close at night | Theft, killing without reason, drawn blades in town |
-| Halvern | Anyone who stands one night of guard on the wall | Leaving someone to freeze, running from the wall |
-| Tidemark League | Anyone who pays the harbour fee | Unpaid debts. Money settles most other things |
-| Reedlands | Nobody stops you, and nobody protects you | Nothing |
-| Silverleaf | Outsiders by day, if an elf speaks for them | Hurting a living tree |
-| Ironhold | Anyone who pays the toll | Breaking a contract, using fire arts in the halls |
-| Accord | Everyone | Insulting another people, drawing a weapon |
-| Ashmane | Anyone who faces a gate guard in a short duel. Courage counts more than winning | Breaking the rules of a duel, theft |
-| Scarred March | Whoever holds the fort decides, and that changes | Spying |
-| Ember Wastes | Demons. Others need a demon friend, a pass or a good disguise | Entering without permission |
-| Dragon Isle | Only those the dragons invite | Coming without an invitation |
+Approved by Samba on 2026-12-22 (17:09 Paris). The fees and thresholds below are Claude's starting values, to tune in play.
 
-The Wild Reaches have no gates and no law. Each sect also has its own law about visitors, disciples and closed halls.
+### 3.1 How a place lets you in
+
+Each settlement has a `GatePolicy` asset, with the land's law as its default. The ruler can change it, and so can events such as a war, a raid or a new lord.
+
+| Policy | What happens at the gate |
+| --- | --- |
+| Open | You walk in. Small villages use this. People watch strangers. For 7 game days after an attack, a villager stops you and asks your business |
+| Identity check | You show a token: name, people, home, and sect or guild. Accepted: the token of your home village, a sect token, a guild card. Without one, you register at the gate (wait, answer questions, get a paper for a few days) or a resident vouches for you |
+| Payment | You pay a sum, about one night at a local inn. Traders also pay a share of the value of their goods |
+| Both | Token first, then payment |
+| Special | The land's own custom: a night on the wall, a duel, an elf who speaks for you, an invitation |
+
+### 3.2 Strength at the gate
+
+- Guards read your strength with the perception rules in `02-level-perception.md`. They react to what they sense, never to a level number.
+- **Very strong is relative to the place:** your realm is at least equal to that of the strongest protector living there. Someone who impresses a small town may be ordinary in a capital.
+- **Very strong and not hostile:** no payment and no waiting. The captain greets you. If you stay, the ruler may invite you, then offer a paid place as the city's protector (a wage, a house, and the duty to defend the city when it is attacked). While you are in the city, crime and raids go down slightly.
+- **Strength hidden:** you are treated like everyone else. If it is discovered later, the guards become wary but it is not a crime.
+- **Very strong and wanted, or an enemy of that people:** alarm bell, gates close, and the protectors are called. Weak guards do not attack someone far above them.
+- Special customs still apply to the very strong, unless the land's row below says otherwise.
+
+### 3.3 Other ways in
+
+A fake token (checked against the guard's skill), a bribe (depends on the guard's character), hiding in a caravan, climbing or flying over the wall, a tunnel. If caught: a fine for a first small offence, then jail or a wanted notice. This uses the existing crime and witness rules.
+
+### 3.4 Law of each land
+
+| Land | Villages | Cities and big towns | What its law punishes most |
+| --- | --- | --- | --- |
+| Varendell | Open | Identity check. Gates close at night | Theft, killing without reason, drawn blades in town |
+| Halvern | Open | One night of guard on the wall | Leaving someone to freeze, running from the wall |
+| Tidemark League | Open | Harbour fee. The very strong enter free | Unpaid debts. Money settles most other things |
+| Reedlands | Open | Nobody stops you, and nobody protects you | Nothing |
+| Silverleaf | Open by day | By day, if an elf speaks for you | Hurting a living tree |
+| Ironhold | Open | Toll. The very strong enter free | Breaking a contract, using fire arts in the halls |
+| Accord | Open | Open to everyone, no check, no fee | Insulting another people, drawing a weapon |
+| Ashmane | Open | A short duel with a gate guard. Courage counts more than winning | Breaking the rules of a duel, theft |
+| Scarred March | Open, if you dare | Whoever holds the fort decides, and that changes | Spying |
+| Ember Wastes | Demons only. Others need a demon friend, a pass or a good disguise | The same, with stricter guards | Entering without permission |
+| Dragon Isle | Invitation only | Invitation only | Coming without an invitation |
+
+The Wild Reaches have no gates and no law.
+
+### 3.5 Sects
+
+You need a disciple token, an invitation or a reason to visit (a trial, a trade, a message). A very strong visitor is received by an elder. Each sect decides which halls stay closed.
 
 ## 4. Cities, towns and villages
 
@@ -203,3 +236,7 @@ Quarrels that drive events:
 3. In three small villages and three cities, danger does not follow size.
 4. Start ten lives: at least eight different birthplaces, in more than one land.
 5. Help the Azure Pine Sect break the Three Coins Sect: Blackharrow and the villages around it become safer within a few game weeks.
+6. Enter a Varendell city with a token, without one, and with a fake one: three different scenes.
+7. At a Tidemark port, a weak traveller pays, a trader with goods pays more, and someone as strong as the port's best protector is greeted and pays nothing. The same strong person with hidden strength pays.
+8. A very strong wanted person at the same gate hears the alarm bell and sees the gate close.
+9. A small Varendell village lets a stranger walk in. After a raid, a villager asks questions first.
