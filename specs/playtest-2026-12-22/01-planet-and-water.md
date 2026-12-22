@@ -28,7 +28,7 @@ Depths are below mean sea level. The player reaches the first four with picks, c
 | Weathered rock | 4 to 15 m | cracked solid | broken stone, groundwater seeps | pick |
 | Bedrock (continental crust) | 15 m to about 20 km (up to 40 km under great mountains) | rigid solid | granite and limestone on land, dark basalt under the sea; ore veins, caves, underground rivers, the dungeon levels of `game-geography` | mines, caves, dungeons; deeper needs realms |
 | Oceanic crust | 5 km thick under the seabed | rigid solid | black basalt, vents | high realm |
-| Crust base | 20 km | boundary | rock glows dull red, heat shimmer, 400 °C and rising | Saint realm and above |
+| Crust base | 20 km | boundary | rock glows dull red, heat shimmer, 400 °C and rising | First Star realm and above |
 | Mantle | 20 to 780 km | hot solid that creeps | orange rock that slowly flows; magma pockets feed volcanoes; fire-attribute treasures | late-game realms with heat protection |
 | Outer core | 780 to 1,407 km | liquid metal | a white-hot sea of iron; the planet's magnetic field (the compass needle) comes from here | near the top of the ladder |
 | Inner core | 1,407 to 1,737 km (a ball 330 km in radius) | solid metal under pressure | a crystal iron heart; the world's source vein; a single end-game location | top of the ladder |
@@ -176,8 +176,8 @@ Everything in `game-mountains` stands. What this spec adds:
 | Ocean ship to another continent | **level 50+** (Samba's rule) | captains at ports refuse weaker passengers: "the deep sea kills the weak". Voyages take 2 to 6 game days. Stay on deck for events (storms, sea beasts, pirates) or sleep in the cabin to skip. |
 | Own ship | level 50+ and a shipwright | free route; needs crew or a formation core |
 | Sea beast mount, flying beast | by taming tier | |
-| Flight | True Element realm and above | this is how you "do the turn of the world": hours at first, minutes with a top speed art |
-| Leaving the planet | edge of space at Transcendent, open space at Saint | fly up past 100 km into space; the way to the moon and other bodies later |
+| Flight | Open Sky realm and above | this is how you "do the turn of the world": hours at first, minutes with a top speed art |
+| Leaving the planet | edge of space at High Heaven, open space at First Star | fly up past 100 km into space; the way to the moon and other bodies later |
 
 Travelling the full circle and returning to your start earns the title "Worldwalker". There is no wall at any point; what stops a weak character at sea is distance, hunger, storms and sea beasts.
 

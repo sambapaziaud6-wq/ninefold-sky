@@ -2,7 +2,7 @@
 
 These files turn Samba's playtest message of 2026-12-22 into designs the PC build can follow directly. They were written while Samba's PC was offline, so nothing in the Unity project has been changed yet.
 
-Each design names the well-known games it copies from, gives numbers, says how to build it in Unity, and ends with tests written the way Samba would check them. Realm names come from the agreed ladder; every other name is our own.
+Each design names the well-known games it copies from, gives numbers, says how to build it in Unity, and ends with tests written the way Samba would check them. Every name is our own, including the 15 realm names Samba chose on 2026-12-22 (listed in `13-power-system.md`).
 
 | File | Covers |
 |---|---|
@@ -18,7 +18,7 @@ Each design names the well-known games it copies from, gives numbers, says how t
 | [10-how-people-grow.md](10-how-people-grow.md) | What each realm unlocks, how people get stronger, why the strong leave for bigger worlds, the shape of a story chapter |
 | [11-fights-by-realm.md](11-fights-by-realm.md) | How fights look, the arts, their numbers and the damage to the world for the first six realms (draft for Samba to correct) |
 | [12-skills-to-level-60.md](12-skills-to-level-60.md) | How many skills exist at each level, how rare the great ones are, skill levels, cultivation methods and their limits, the first 30 to build |
-| [13-power-system.md](13-power-system.md) | **The reference for power**: Qi, realms, elements, grades, bodies and peoples, based on Martial Peak, each rule marked with its source |
+| [13-power-system.md](13-power-system.md) | **The reference for power**: Qi, realms, elements, grades, bodies and peoples, each rule marked with where it comes from |
 
 ## Suggested order for the PC build
 
@@ -46,5 +46,5 @@ This follows Samba's rule of 2026-12-20: basics and mechanics before looks.
 
 - Samba's four pictures (cut-away Earth models and an ocean depth model with five zones) shaped the layer and sea tables in `01`.
 - Samba's video could not be watched or heard here. Twelve still frames were taken from it: they show a TikTok clip of another game (a small furry character in forests, on a rope bridge, by a lake and diving underwater, with a compass strip at the top). Only those stills were seen.
-- Martial Peak details come from Samba's notes, general knowledge of the novel, and the summaries and realm lists cited in `10-how-people-grow.md`. The chapters themselves were not read.
+- The ideas about cultivation come from Samba's notes, general knowledge of the genre, and the sources marked in `10-how-people-grow.md` and `13-power-system.md`.
 - The Unity code in this repository is the first prototype, not the current PC build, so bug causes in `09-bugs.md` are the most likely ones and each has a "confirm" step.

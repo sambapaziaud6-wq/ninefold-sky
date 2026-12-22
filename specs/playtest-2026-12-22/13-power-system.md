@@ -1,6 +1,6 @@
-# 13 · The power system, based on Martial Peak
+# 13 · The power system
 
-Source: Samba, 2026-12-22, 15:01 Paris: "Let's make the magic power system fully based on martial peak", and 15:04: read every free chapter and summary, "so you don't create information that's not true".
+Source: Samba, 2026-12-22: base the power system on how a proven cultivation story does it, read what is openly available, and do not present invented things as facts.
 
 This file is the reference for power. Where an older spec disagrees, this one wins (section 11 lists the changes).
 
@@ -8,40 +8,46 @@ This file is the reference for power. Where an older spec disagrees, this one wi
 
 | Mark | Meaning |
 |---|---|
-| **[C]** | in the official chapters that were read: 64 to 116, on Qidian, with the chapter number |
+| **[C]** | seen in chapters of the reference novel that were read, with the chapter number |
 | **[S]** | in a summary or guide written by fans; may contain mistakes |
 | **[Samba]** | decided by Samba for our game |
-| **[O]** | our own rule, because no source read gives an answer |
+| **[O]** | our own rule |
 
-**Limits.** Chapters 64 to 116 were read as page summaries made by a tool from the Chinese text. Chapters 2 to 63 could not be opened, and chapters from 117 on need a paid account. Later realms therefore rest on [S] only.
+The list of sources is kept in the project's private notes.
 
-**What we take and what we don't.** We take how power works. The realm names are used because Samba approved them. The novel's characters, sects, named arts, named treasures and story are not used; ours have their own names.
+**What we take and what we don't.** We take general ideas about how power works. We never use the novel's title, characters, sects, named arts, named treasures, realm names, text, pictures or story, in the game or in anything that advertises it. Ours have their own names.
 
 ## 1. One kind of power: Qi
 
 - Everyone who fights with power is a cultivator and uses Qi. There are no mages, no mana and no spells apart from it. [S]
 - Qi starts as energy taken from the world, or from things that hold it: pills, fruits, flowers, special places. [C 64, 78, 84, 89]
 - It is stored low in the belly and moves through channels in the body. [C 64, 70]
-- It becomes purer at certain realms: Yuan Qi, then True Qi at True Element, then Saint Qi at Saint, and further forms above. [S; the change at True Element also in C 260, preview]
-- **In the game [O]:** two bars. *Energy* is the body's breath: sprint, climb, roll (`04`). *Qi* appears at Initial Element and pays for arts, shields, treasures and flight. Basic hits and blocks cost neither.
+- It becomes purer at certain realms: Yuan Qi, then True Qi at Open Sky, then Star Qi at First Star, and further forms above. [S; the change at Open Sky also in C 260, preview]
+- **In the game [O]:** two bars. *Energy* is the body's breath: sprint, climb, roll (`04`). *Qi* appears at First Breath and pays for arts, shields, treasures and flight. Basic hits and blocks cost neither.
 
 ## 2. Realms
 
+The names were chosen by Samba on 2026-12-22 and replace every earlier list. Keep them in one table in the game, so that a name can be changed in one place. The PC build still shows an older list: replace it by position, 1 to 15.
+
 | # | Realm | Stages | What it opens |
 |---|---|---|---|
-| 1 | Tempered Body | 9 | body hardened; Qi sensed from stage 4, absorbed from stage 7 [S] |
-| 2 | Initial Element | 9 | own Qi moves in a full cycle; used in arts, stays on the body or weapon [S]; the world looks sharper and you feel living beings up to about 165 m away [C 64] |
-| 3 | Qi Transformation | 9 | Qi leaves the body to attack and defend [S]; Qi is unstable and pulls at your temper [S] |
-| 4 | Separation and Reunion | 9 | more and stronger Qi; character is pulled to one side, and desire without control leads to the devil's path [S] |
-| 5 | True Element | 9 | True Qi, flight [S]; the body resists blows that would kill others [C 114] |
-| 6 | Immortal Ascension | 9 | Knowledge Sea and Divine Sense: sense all around, attack souls [S] |
-| 7 | Transcendent | 3 | life of several hundred years; Divine Sense can leave the body [S] |
-| 8 | Saint | 3 | Saint Qi; can withstand the starry sky [S] |
-| 9 | Saint King | 3 | travels between star regions [S] |
-| 10 to 12 | Origin Returning, Origin King, Dao Source | 3 each | a pressure that weighs on weaker people; it becomes a domain; then the laws of the world [S] |
-| 13 to 15 | Emperor, Open Heaven (9 ranks), World Creation | | later chapters [S] |
+| 1 | Forged Body | 9 | body hardened; Qi sensed from stage 4, absorbed from stage 7 [S] |
+| 2 | First Breath | 9 | own Qi moves in a full cycle; used in arts, stays on the body or weapon [S]; the world looks sharper and you feel living beings up to about 165 m away [C 64] |
+| 3 | Rising Wind | 9 | Qi leaves the body to attack and defend [S]; Qi is unstable and pulls at your temper [S] |
+| 4 | Twin Path | 9 | more and stronger Qi; character is pulled to one side, and desire without control leads to the devil's path [S] |
+| 5 | Open Sky | 9 | True Qi, flight [S]; the body resists blows that would kill others [C 114] |
+| 6 | Soul Sea | 9 | the sea of the soul opens, and with it Divine Sense: sense all around, attack souls [S] |
+| 7 | High Heaven | 3 | life of several hundred years; Divine Sense can leave the body [S] |
+| 8 | First Star | 3 | Star Qi; can withstand the starry sky [S] |
+| 9 | Star Sovereign | 3 | travels between star regions [S] |
+| 10 | Falling Night | 3 | a pressure that weighs on weaker people [S] |
+| 11 | Silent Heaven | 3 | the pressure becomes a domain [S] |
+| 12 | Dao Realm | 3 | the laws of the world [S] |
+| 13 | Heavenly Sovereign | | later chapter |
+| 14 | Boundless Heaven | 9 ranks | later chapter |
+| 15 | Eternal Creation | | later chapter |
 
-- One summary says simple arts are possible from Tempered Body stage 7; two say Initial Element. We use Initial Element.
+- One summary says simple arts are possible from Forged Body stage 7; two say First Breath. We use First Breath.
 - **Breaking through.** World energy pours into you, wind turns around you, the body swells and shrinks, and what you do not use strengthens your bones. [C 64] From the big realms on, the world baptises you. [S]
 - **Tribulation lightning** stays because Samba asked for it. No source read today mentions it for these realms.
 
@@ -58,7 +64,7 @@ This file is the reference for power. Where an older spec disagrees, this one wi
 ### Which elements exist
 - Seen in the chapters: yang (heat), yin (cold), ice, lightning, wind. [C 71, 72, 91, 97]
 - Seen in chapter titles: fire, ice, lightning, wind, poison, space, time, five elements. [titles]
-- The five elements (metal, wood, water, fire, earth) with yin and yang make seven powers needed together for Open Heaven. [S] Far above level 60.
+- The five elements (metal, wood, water, fire, earth) with yin and yang make seven powers needed together for Boundless Heaven. [S] Far above level 60.
 - Space and time are great rarities reached late. [titles; O for "rarities"]
 
 ### Opposites
@@ -76,8 +82,8 @@ This file is the reference for power. Where an older spec disagrees, this one wi
 
 ## 5. Arts
 
-- **Grades.** Arts and treasures share one ladder, each step split into low, middle and high. Ordinary, Earth and Heaven appear in the chapters. [C 66, 94, 109, 112] The rest is [S]: Mysterious, Spirit, Saint, Saint King, Origin, Origin King, Dao Source, Emperor, Open Heaven. One site gives a slightly different order for weapons.
-- **Match with `12` [O]:** levels 1 to 10 Ordinary, 11 to 20 Earth, 21 to 30 Heaven, 31 to 40 Mysterious, 41 to 50 Spirit and Saint, 51 to 60 Saint King.
+- **Grades.** Arts and treasures share one ladder, each step split into low, middle and high. Ordinary, Earth and Heaven appear in the chapters. [C 66, 94, 109, 112] Then Mysterious and Spirit [S], and above those the grades carry our own realm names: First Star, Star Sovereign, Falling Night, Silent Heaven, Dao, Heavenly Sovereign, Boundless Heaven. [O]
+- **Match with `12` [O]:** levels 1 to 10 Ordinary, 11 to 20 Earth, 21 to 30 Heaven, 31 to 40 Mysterious, 41 to 50 Spirit and First Star, 51 to 60 Star Sovereign.
 - **Kinds seen:** fist, palm, finger, claw, sword, footwork, boosting arts, sealing arts. [C 80, 94, 97, 100, 109, 112]
 - **Fighters do not announce moves**; the narrator names them. [C 70, 97, 100, 112] This fits the choice in `11` section 6.
 - An art's element comes from the Qi put into it. [O]
@@ -92,7 +98,7 @@ the opposite element, the right place, a better treasure, surprise, exhausting t
 
 ## 7. Soul
 
-- Opens at Immortal Ascension. [S] The rules in `02` stay.
+- Opens at Soul Sea. [S] The rules in `02` stay.
 - Soul strength is separate from Qi and helps refine pills. [S]
 
 ## 8. Bodies, bloodlines and peoples
@@ -100,12 +106,12 @@ the opposite element, the right place, a better treasure, surprise, exhausting t
 - **Special bodies** are extremely rare and give one strong gift. [C 83] Patterns found [S]: a body made for refining medicine, one that turns to water, one full of poison, one of great strength that harms its owner until trained, one of ice.
 - **Some bodies are earned.** The ice body is described as acquired, not inherited. [S] So a player can earn one by a hard life with an element. Ours have our own names. [O]
 - **Player rule.** A special body is a head start and never needed to reach the top. [Samba]
-- **Beasts** have orders. A peak fifth-order beast equals a peak True Element human. [C 89] So the order number is the realm number. [O above and below 5]
+- **Beasts** have orders. A peak fifth-order beast equals a peak Open Sky human. [C 89] So the order number is the realm number. [O above and below 5]
 - **Monster peoples** grow by bloodline and by a core inside them, fed by other cores. [S]
 - **Dragons and other divine beasts** grow by purifying their bloodline, live very long, and show their rank by size. [S]
 - **Demons** use their own Demon Qi. [S]
 - **Element in the blood.** Dragons, phoenixes and demons are born with an element; learning another is harder. [Samba] The sources show separate powers for these peoples, but do not state this rule.
-- **Elves, dwarves and spiritborn** are not in Martial Peak as far as was read. They cultivate like humans, keeping the small differences in learning speed we already have. [O]
+- **Elves, dwarves and spiritborn** cultivate like humans, keeping the small differences in learning speed we already have. [O]
 - **Limits.** NPCs never pass the limit they were born with. Players can. [Samba]
 
 ## 9. Treasures, pills and formations
@@ -118,10 +124,10 @@ the opposite element, the right place, a better treasure, surprise, exhausting t
 ## 10. First steps in play
 
 1. Child: body training, no Qi, no element.
-2. Tempered Body 4: a faint sense of energy in special places.
-3. Tempered Body 7: meditation starts to store energy. Finding a method now matters.
-4. Initial Element: Qi bar, first element on fist or blade, wider senses.
-5. Qi Transformation: Qi leaves the hand.
+2. Forged Body 4: a faint sense of energy in special places.
+3. Forged Body 7: meditation starts to store energy. Finding a method now matters.
+4. First Breath: Qi bar, first element on fist or blade, wider senses.
+5. Rising Wind: Qi leaves the hand.
 
 ## 11. What this replaces
 
@@ -144,11 +150,4 @@ The player's screen changes with this: the choice of class at the start disappea
 3. A yang user and a plain user of equal level fight in a yin valley: the yang user wins at least 8 of 10.
 4. A yang user two realms below an ice master still loses.
 5. No menu, button or text says mage, mana or spell.
-6. A fifth-order beast reads as True Element.
-
-## Sources
-
-- Official: [chapter 64](https://m.qidian.com/chapter/2494758/42150674/) and the following pages to [chapter 116](https://m.qidian.com/chapter/2494758/42447916/); [chapter titles](https://m.qidian.com/book/2494758/catalog/)
-- Fan-written guides: [realm guide hosted on Qidian](https://m.qidian.com/chapter/1036574265/836522589/), [realms and alchemy](https://www.webnovel.com/book/martial-peak---rise-of-the-human-emperor-(rewrite)_32292255700703705/cultivation-medicinal-herbs-alchemy_86738492603815933), [special bodies and peoples](https://www.webnovel.com/book/chaos-system(a-si-in-martial-peak-and-i-am-an-evil-god)(-self-insert-)_26785936806478805/cultivation-special-physiques-in-martial-peak_72082162408543424), [rankings](https://www.webnovel.com/book/martial-peak-emperor_21554636906861005/rankings_57982400566713383), [realms](https://www.webnovel.com/book/martial-peak-the-star-emperor_29248323300992905/martial-realms_78653526577830326), [weapon grades](https://www.8090.com/news/xinqing/article_259070.html)
-- [Reader's summary of about chapters 600 to 980](https://beehugger.wordpress.com/2019/01/28/martial-peak-after-demon-lord-arc-higher-world-arc-tong-xuan-continent/)
-- Not readable: the fan wikis, Baidu and Zhihu-type pages (they refuse automated reading)
+6. A fifth-order beast reads as Open Sky.

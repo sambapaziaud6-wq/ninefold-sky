@@ -2,7 +2,7 @@
 
 Source: Samba, 2026-12-22, wants fights to feel like the cultivation comics Samba reads. Section 6 is agreed with Samba; the rest is a first draft for Samba to correct.
 
-**Basis.** What each realm can do comes from `10-how-people-grow.md`. The moves, names and numbers here are our own. No Martial Peak chapter was read and no move is copied from it. Footwork, kicks and hit detection follow `08-combat-and-movement.md`. Energy costs follow `04-energy-and-xp.md`. Looks follow the aura and element rules in project memory: energy is shown through air, dust, heat, frost and pressure, never as a neon shell.
+**Basis.** What each realm can do comes from `10-how-people-grow.md`. The moves, names and numbers here are our own. No move is copied from a novel or a comic. Footwork, kicks and hit detection follow `08-combat-and-movement.md`. Energy costs follow `04-energy-and-xp.md`. Looks follow the aura and element rules in project memory: energy is shown through air, dust, heat, frost and pressure, never as a neon shell.
 
 References for feel: Sifu (weight of bare-hand hits), Sekiro (parry rhythm and posture), Ghost of Tsushima (stances, wind and leaves), Black Myth: Wukong (big strikes that move the ground), Devil May Cry 5 (air combos), Dragon Ball FighterZ (readable long-range power).
 
@@ -10,12 +10,12 @@ References for feel: Sifu (weight of bare-hand hits), Sekiro (parry rhythm and p
 
 | Realm | The idea | What a bystander sees | Largest mark on the ground |
 |---|---|---|---|
-| Tempered Body | flesh and bone | two people hitting hard; dust, sweat, bruises | scuffs, a cracked board |
-| Initial Element | power inside the body | veins stand out, the hit lands with a deep thud and the target slides | a 0.3 m crack mark |
-| Qi Transformation | power leaves the body | palm blasts, energy along a blade, a shield of thick air | crater 1 to 2 m wide |
-| Separation and Reunion | power takes a shape and a path | the element is clear: frost, embers, grit; a righteous or a demonic feel | crater 2 to 4 m wide, a small tree falls |
-| True Element | the fight leaves the ground | flight, dives, long blade waves | crater 6 to 10 m wide, a line of trees falls |
-| Immortal Ascension | the soul joins the fight | people stop before a blow is struck; artifacts fly on their own | crater 10 to 16 m wide, plus a pressure field |
+| Forged Body | flesh and bone | two people hitting hard; dust, sweat, bruises | scuffs, a cracked board |
+| First Breath | power inside the body | veins stand out, the hit lands with a deep thud and the target slides | a 0.3 m crack mark |
+| Rising Wind | power leaves the body | palm blasts, energy along a blade, a shield of thick air | crater 1 to 2 m wide |
+| Twin Path | power takes a shape and a path | the element is clear: frost, embers, grit; a righteous or a demonic feel | crater 2 to 4 m wide, a small tree falls |
+| Open Sky | the fight leaves the ground | flight, dives, long blade waves | crater 6 to 10 m wide, a line of trees falls |
+| Soul Sea | the soul joins the fight | people stop before a blow is struck; artifacts fly on their own | crater 10 to 16 m wide, plus a pressure field |
 
 Widths are across. They fit the low and middle bands of `game-dynamic-world`; the high bands belong to later realms.
 
@@ -33,14 +33,14 @@ Widths are across. They fit the low and middle bands of `game-dynamic-world`; th
 
 Damage is a multiple of the fighter's basic hit. Cooldown is in seconds.
 
-### 3.1 Tempered Body: bone against bone
+### 3.1 Forged Body: bone against bone
 - **Feels like** a real street or ring fight. No energy effects at all.
 - **Moves:** the full set of punches, kicks, low strikes and running attacks. Add a **clinch** (grab within 0.8 m, then knee, throw or push) and a **sweep** that drops a target with low balance.
 - **Look:** dust at the feet, sweat, reddened knuckles, a dull slap or crack by where it lands.
 - **World:** planks and thin fences break. Trees only shake.
 - **Growth:** at stage 7 the breath starts to steady between hits, a sign that energy is waking.
 
-### 3.2 Initial Element: power under the skin
+### 3.2 First Breath: power under the skin
 | Art | Effect | Damage | Energy | Cooldown |
 |---|---|---|---|---|
 | Filled Fist (or foot, or blade) | next touch hit staggers | 1.5 | 12 | 3 |
@@ -50,7 +50,7 @@ Damage is a multiple of the fighter's basic hit. Cooldown is in seconds.
 - **Look:** skin flushes, veins rise on the striking arm, sleeve snaps from the force. The target's back foot ploughs a short furrow.
 - **World:** a missed Filled Fist cracks a brick or snaps a trunk under 20 cm.
 
-### 3.3 Qi Transformation: power leaves the hand
+### 3.3 Rising Wind: power leaves the hand
 | Art | Effect | Damage | Energy | Cooldown |
 |---|---|---|---|---|
 | Qi Palm | 4 m blast, pushes 2 m; held 1 s it reaches 8 m | 1.4 (held 2.2) | 12 (held 24) | 4 |
@@ -59,9 +59,9 @@ Damage is a multiple of the fighter's basic hit. Cooldown is in seconds.
 
 - **Look:** a ripple of bent light with dust and leaves dragged behind it, faintly tinted by the element. The shield is visible mainly where rain, dust or blows touch it.
 - **World:** grass flattens along the path; water parts for a moment; first real craters.
-- **Turning point:** fights now have range. A Tempered Body fighter must close the distance or lose.
+- **Turning point:** fights now have range. A Forged Body fighter must close the distance or lose.
 
-### 3.4 Separation and Reunion: a shape and a path
+### 3.4 Twin Path: a shape and a path
 The element decides how the same art behaves:
 
 | Element | Added effect |
@@ -77,7 +77,7 @@ The element decides how the same art behaves:
 - **New art, Twin Current:** two small streams circle the arms and strike from both sides. Damage 2.4, energy 30, cooldown 10.
 - **The path shows.** A righteous fighter's energy settles after a fight. A demonic one's lingers: dim light, silent birds, wilted grass within 3 m. Taking power from a fallen enemy is offered here for the first time, with its price shown.
 
-### 3.5 True Element: the fight leaves the ground
+### 3.5 Open Sky: the fight leaves the ground
 - **Flight in combat:** hover, dash 12 m, climb, dive. Costs 4 energy per second in combat. At zero energy you glide down; you do not drop like a stone unless stunned.
 
 | Art | Effect | Damage | Energy | Cooldown |
@@ -90,7 +90,7 @@ The element decides how the same art behaves:
 - **Camera:** pulls back to 9 m, keeps both fighters in view, and never spins on its own.
 - **World:** roofs lose tiles, trees fall in a line. Villagers run for cover and guards come, because flying fighters over a village are a crime by its rules board.
 
-### 3.6 Immortal Ascension: the soul joins in
+### 3.6 Soul Sea: the soul joins in
 - **Divine Sense in a fight:** you see an attack's tell 0.2 s earlier, and hidden enemies within range are outlined by moving dust.
 
 | Art | Effect | Damage | Energy | Cooldown |
@@ -104,23 +104,23 @@ The element decides how the same art behaves:
 
 ## 4. How opponents use this
 
-- Beasts use the same steps through their bodies: a low beast bites and charges; one at Qi Transformation spits or roars its element; one at True Element flies or leaps very far; one at Immortal Ascension stares and freezes you.
+- Beasts use the same steps through their bodies: a low beast bites and charges; one at Rising Wind spits or roars its element; one at Open Sky flies or leaps very far; one at Soul Sea stares and freezes you.
 - People choose sensibly. They test you with basics, use an art when you are off balance, and flee, bargain or beg when they read that they will lose.
 - Strong elders do not waste power: against someone two realms below they use only basics and presence.
 
 ## 5. Build order and tests
 
-1. Shared rules in section 2, with Tempered Body, on the current build.
-2. Initial Element and Qi Transformation (these replace the rope skill).
+1. Shared rules in section 2, with Forged Body, on the current build.
+2. First Breath and Rising Wind (these replace the rope skill).
 3. The element table, using one effect graph per element shared by all arts.
 4. Flight combat, after normal flight works.
 5. Soul arts, after the soul stat and Divine Sense exist.
 
 Tests:
-1. Two Tempered Body fighters: no glow of any kind, feet planted, a clinch and a throw happen.
+1. Two Forged Body fighters: no glow of any kind, feet planted, a clinch and a throw happen.
 2. Filled Fist on a brick wall leaves a crack; Qi Palm from 3 m moves a crate without touching it.
 3. The same Qi Palm in fire and in ice leaves scorched and frozen ground.
-4. A True Element duel over a field: both fighters stay in view, and the field keeps its marks afterwards.
+4. A Open Sky duel over a field: both fighters stay in view, and the field keeps its marks afterwards.
 5. A failed Soul Needle against a stronger soul dazes the player.
 6. Twenty fighters using arts at once stay above 45 frames per second on the RTX 2060.
 
@@ -153,9 +153,9 @@ The rules are agreed. The exact numbers are first values to tune while playing. 
 
 | Realms | What a big attack looks like |
 |---|---|
-| Tempered Body to Qi Transformation | force only: dust, cracked ground, pushed air |
-| Separation and Reunion to Immortal Ascension | force, and a few special arts take a shape (palm, blade, beast), from body size up to a house, about 8 m |
-| Transcendent and above | shapes grow realm by realm up to the size of a mountain; the pressure is felt before they land |
+| Forged Body to Rising Wind | force only: dust, cracked ground, pushed air |
+| Twin Path to Soul Sea | force, and a few special arts take a shape (palm, blade, beast), from body size up to a house, about 8 m |
+| High Heaven and above | shapes grow realm by realm up to the size of a mountain; the pressure is felt before they land |
 
 - Shapes are made of air, dust, water, fire, ice or stone, never a neon or glowing outline.
 - Only named special arts have a shape. Ordinary arts stay force only, so a shape means something.
@@ -164,4 +164,4 @@ The rules are agreed. The exact numbers are first values to tune while playing. 
 **Tests**
 1. The player's character uses every art without speaking. A proud rival names a big move; a hired killer does not.
 2. On the ground and again in the air: against an enemy 3 realms higher, a tester can still hear or see the sign before each strike. After two breakthroughs the same enemy is clearly easier to follow.
-3. No art below Separation and Reunion shows a shape.
+3. No art below Twin Path shows a shape.

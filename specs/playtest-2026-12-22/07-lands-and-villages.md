@@ -1,14 +1,14 @@
 # 07 · Lands for every people, villages that differ, signs on doors
 
-Source: Samba, 2026-12-22: "cities and kingdoms are all on one side of the continent; there should be houses on the far end too ... demons have cities too ... see how Martial Peak divides the lands for beast folk, demons and all that"; "what is this supposed to be, an elf village? Three houses, and outside the village"; "there is always the granny in every village, every village looks the same; remove the old villages"; "I don't know where the shrines are, there should be a post in front of the door saying shrine; the smith and others too"; "anything that has a surface, see whether it is solid or flexible and do it properly".
+Source: Samba, 2026-12-22: "cities and kingdoms are all on one side of the continent; there should be houses on the far end too ... demons have cities too ... see how the lands are divided for beast folk, demons and all that" (shortened); "what is this supposed to be, an elf village? Three houses, and outside the village"; "there is always the granny in every village, every village looks the same; remove the old villages"; "I don't know where the shrines are, there should be a post in front of the door saying shrine; the smith and others too"; "anything that has a surface, see whether it is solid or flexible and do it properly".
 
 Builds on `game-lore` (land names), `game-geography` (scales, politics), `game-races-sects`, `game-world-assets` (village anatomy), `game-construction` and `game-beastkin-anatomy` (demon types).
 
-References: Martial Peak for how peoples hold land; The Witcher 3 and Kingdom Come: Deliverance for villages that each have their own trade and shape; Ghost of Tsushima for shrines marked by gates and banners; Skyrim for hanging shop signs with an icon per trade; Red Dead Redemption 2 for surfaces that react (mud, snow, cloth).
+References: The Witcher 3 and Kingdom Come: Deliverance for villages that each have their own trade and shape; Ghost of Tsushima for shrines marked by gates and banners; Skyrim for hanging shop signs with an icon per trade; Red Dead Redemption 2 for surfaces that react (mud, snow, cloth).
 
-## 1. How Martial Peak divides land (pattern only, our own names)
+## 1. How peoples divide the land (general pattern, our own names)
 
-From Samba's notes and my memory of the novel (the fan wiki refused automated reading today, so treat details as unchecked):
+From Samba's notes and what is common in cultivation stories:
 - Each people holds its own homeland with its own rulers and cities. Humans hold the most land, split among many powers. Demons have a full society of their own, with a ruler, great lords under him and real cities. The monster (beast) race holds wild country ruled by its strongest bloodlines.
 - Between homelands lie borderlands: forts, old battlefields, smugglers' towns, and places where the peoples trade.
 - Large stretches are owned by no people at all: ancient wilds ruled by beast kings, where even strong cultivators travel carefully.

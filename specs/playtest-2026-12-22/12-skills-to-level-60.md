@@ -13,19 +13,19 @@ The rule is Samba's. The counts, chances, percentages and the first list below a
 | Kind | From when | What it does |
 |---|---|---|
 | Fighting moves | birth | body only: punches, kicks, throws, weapon forms |
-| Arts | awakened energy: the Initial Element realm | real skills that use energy, in a fight or to move |
+| Arts | awakened energy: the First Breath realm | real skills that use energy, in a fight or to move |
 | Cultivation methods | awakened energy; the manual can be found and kept earlier | how you absorb energy while meditating; sets your growth speed and how far it can carry you |
 
-"Awakened energy" means Qi. Samba confirmed on 2026-12-22 that wielding the elements needs Qi, and asked to follow Martial Peak for when it starts. Two realm summaries agree on the Qi steps ([one](https://www.webnovel.com/book/martial-peak-the-star-emperor_29248323300992905/martial-realms_78653526577830326), [two](https://www.webnovel.com/book/martial-peak---rise-of-the-human-emperor-(rewrite)_32292255700703705/cultivation-medicinal-herbs-alchemy_86738492603815933); both are introductions to fan stories, not the chapters). They do not say when elements start in skills. In the official chapter 97, an Initial Element swordsman already carries lightning on the blade and the hero answers with a burning palm, so the last column starts there; the rest of it is our own rule.
+"Awakened energy" means Qi. Samba confirmed on 2026-12-22 that wielding the elements needs Qi. The steps of Qi follow `13-power-system.md`; when elements start, and what they can do at each step, is our own rule.
 
 | Realm | Qi | Elements (our rule) |
 |---|---|---|
-| Tempered Body, stages 1 to 3 | none | none |
-| Tempered Body, stage 4 | first sensed in the air | none |
-| Tempered Body, stage 7 | absorbed and slowly stored, not yet enough for skills | none |
-| Initial Element | used in skills, stays inside the body | on the body or a held weapon: a hot or freezing fist, a blade that carries lightning; works on touch |
-| Qi Transformation | leaves the body to attack and defend | first fire, ice or wind thrown outside the body, small |
-| Separation and Reunion | stronger, more of it | the element fully changes how a skill behaves (`11`, section 3.4) |
+| Forged Body, stages 1 to 3 | none | none |
+| Forged Body, stage 4 | first sensed in the air | none |
+| Forged Body, stage 7 | absorbed and slowly stored, not yet enough for skills | none |
+| First Breath | used in skills, stays inside the body | on the body or a held weapon: a hot or freezing fist, a blade that carries lightning; works on touch |
+| Rising Wind | leaves the body to attack and defend | first fire, ice or wind thrown outside the body, small |
+| Twin Path | stronger, more of it | the element fully changes how a skill behaves (`11`, section 3.4) |
 
 ## 1. The pyramid of moves and arts
 
@@ -33,12 +33,12 @@ Realms are shown as if the 15 realms were spread evenly over 100 levels. The PC 
 
 | Levels | Realms, about | Skills in the game | Where they are found | Who else has them |
 |---|---|---|---|---|
-| 1 to 10 | Tempered Body, Initial Element | 40 | village teachers, friends, cheap manuals, watching a fight | almost every fighter |
-| 11 to 20 | Initial Element, Qi Transformation | 34 | guilds, sect halls, town shops, guards and hunters | most trained fighters |
-| 21 to 30 | Separation and Reunion, True Element | 26 | sect libraries, contribution points, good teachers | sect disciples and officers |
-| 31 to 40 | True Element, Immortal Ascension | 18 | elders, ruins, rare auctions | elders and strong rivals |
-| 41 to 50 | Transcendent, Saint | 10 | timed secret realms, inheritances, a master's last gift | a few known names |
-| 51 to 60 | Saint, Saint King | 6 | one hidden source each | one living owner at most |
+| 1 to 10 | Forged Body, First Breath | 40 | village teachers, friends, cheap manuals, watching a fight | almost every fighter |
+| 11 to 20 | First Breath, Rising Wind | 34 | guilds, sect halls, town shops, guards and hunters | most trained fighters |
+| 21 to 30 | Twin Path, Open Sky | 26 | sect libraries, contribution points, good teachers | sect disciples and officers |
+| 31 to 40 | Open Sky, Soul Sea | 18 | elders, ruins, rare auctions | elders and strong rivals |
+| 41 to 50 | High Heaven, First Star | 10 | timed secret realms, inheritances, a master's last gift | a few known names |
+| 51 to 60 | First Star, Star Sovereign | 6 | one hidden source each | one living owner at most |
 
 134 skills in all. Above 60 the numbers keep shrinking.
 
@@ -82,7 +82,7 @@ Realms are shown as if the 15 realms were spread evenly over 100 levels. The PC 
 | 41 to 50 | 8 |
 | 51 to 60 | 9 |
 
-- **Your realm sets the highest skill level you can use:** Initial Element 2, Qi Transformation 3, Separation and Reunion 4, True Element 5, Immortal Ascension 6, Transcendent 7, Saint 8, Saint King 9.
+- **Your realm sets the highest skill level you can use:** First Breath 2, Rising Wind 3, Twin Path 4, Open Sky 5, Soul Sea 6, High Heaven 7, First Star 8, Star Sovereign 9.
 - **Strength comes from you first.** Damage starts from your own realm. A better band adds only 3% per band. So a great art in weak hands is up to 15% better, and it keeps growing with you long after a small one has stopped.
 
 ## 5. Cultivation methods
@@ -105,7 +105,7 @@ One main method at a time. These are counted apart from the 134.
 
 ## 6. First 30 to build, levels 1 to 20
 
-Tempered Body skills use no energy and show no effects. Their price is a cooldown and a moment when you are open.
+Forged Body skills use no energy and show no effects. Their price is a cooldown and a moment when you are open.
 
 | Levels | Skills |
 |---|---|
@@ -130,6 +130,6 @@ Tempered Body skills use no energy and show no effects. Their price is a cooldow
 3. In 100 simulated ages, a skill of levels 51 to 60 never has two sources at once.
 4. A level 10 player with awakened energy holding a level 45 manual can learn it, use it weakly, or sell it.
 5. No NPC knows a skill above their band, and no NPC grows past the limit of their talent, even with a limitless method.
-6. The same great art used at Initial Element and at Saint King: at most 15% stronger than an ordinary art the first time, clearly stronger the second.
+6. The same great art used at First Breath and at Star Sovereign: at most 15% stronger than an ordinary art the first time, clearly stronger the second.
 7. A player without energy awakened can use every fighting move they know and no art.
 8. In 1,000 simulated lives, about 20 meet a limitless method before level 10, and most never find one. Lives without one can still reach level 60.

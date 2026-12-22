@@ -1,35 +1,35 @@
-# 10 · How people grow and how worlds are stacked: what Martial Peak teaches our game
+# 10 · How people grow and how worlds are stacked
 
-Source: Samba, 2026-12-22: read Martial Peak "to understand the world, the story, how people evolve, everything".
+Source: Samba, 2026-12-22: study how a long cultivation story handles its world and "how people evolve".
 
 **What this is based on.** The chapters themselves were **not** read. This was put together from summaries, reviews and realm lists found online, plus general knowledge of the novel. Every point is marked:
-- **[S]** stated by a source listed at the end
+- **[S]** stated by a source (listed in the project's private notes)
 - **[K]** from general knowledge of the novel, not checked today
 - **[G]** our own game rule, built on the pattern
 
-Two of the realm lists used are introductions to fan stories, and the plot summary is one reader's blog, so an [S] mark means "a source says so", not "checked in the chapters".
+The sources are fan-written, so an [S] mark means "a source says so", not "checked in the chapters". `13-power-system.md` is newer and wins if the two disagree.
 
-Our game keeps its own world, people, sects and story. Only the realm names and these patterns are used.
+Our game keeps its own world, people, sects, story and realm names. Only these general patterns are used.
 
 ## 1. The realm ladder
 
 | # | Realm | Met in | What changes in the body | What it gives in the game [G] |
 |---|---|---|---|---|
-| 1 | Tempered Body | first world [S] | flesh and bone hardened; at stage 4 you first feel world energy, at stage 7 you start to absorb and store it [S] | stages 1 to 3 body training only; stage 4 the energy bar wakes; stage 7 meditation starts to work |
-| 2 | Initial Element | first world [S] | enough energy to use in techniques, but it cannot leave the body [S] | strikes filled with energy; no ranged arts |
-| 3 | Qi Transformation | first world [S] | energy can leave the body for attack and defence; first World Baptism, which tempers the body for the next realm [S] | first ranged arts, first shield, first baptism scene |
-| 4 | Separation and Reunion | first world [S] | energy grows stronger and more versatile; a fork in the path, and chasing power alone leads to the devil's path [S] | the righteous or demonic choice, made by deeds |
-| 5 | True Element | first world [S] | energy refined into a purer form; flight becomes possible [S] | flight, slow at first |
-| 6 | Immortal Ascension | first world [S] | the Knowledge Sea opens and Divine Sense is born: it senses everything in a radius and can attack souls [S] | Divine Sense button, soul arts, soul treasures |
-| 7 | Transcendent (3 stages) | second, higher world [S] | [K] the body starts to leave mortal limits | long flight, survives thin air, reaches the edge of space |
-| 8 | Saint (3 stages) | second world [S] | [K] a lord among people, rules a region | space without breathing, mantle heat |
-| 9 | Saint King | star fields [S] | [K] travels between stars | the moon and nearby bodies |
-| 10 | Origin Returning | star fields [S] | [K] forms a personal domain | domain layer from the aura spec |
-| 11 | Origin King | star fields [S] | [K] master of a star | a lap of the planet in minutes |
-| 12 | Dao Source | the great boundary world [S] | [K] touches the Dao itself | borrowing rare laws (already in `game-races-sects`) |
-| 13 | Emperor | the great boundary world [S] | [K] own intent presses on the world | presence alone stops weaker beings |
-| 14 | Open Heaven (ranks 1 to 9) | the outer universe [S] | [K] a small universe forms inside the body; the first rank reached limits the last | end-game, long |
-| 15 | World Creation | the outer universe [S] | [K] the peak | the end of the ladder |
+| 1 | Forged Body | first world [S] | flesh and bone hardened; at stage 4 you first feel world energy, at stage 7 you start to absorb and store it [S] | stages 1 to 3 body training only; stage 4 the energy bar wakes; stage 7 meditation starts to work |
+| 2 | First Breath | first world [S] | enough energy to use in techniques, but it cannot leave the body [S] | strikes filled with energy; no ranged arts |
+| 3 | Rising Wind | first world [S] | energy can leave the body for attack and defence; first World Baptism, which tempers the body for the next realm [S] | first ranged arts, first shield, first baptism scene |
+| 4 | Twin Path | first world [S] | energy grows stronger and more versatile; a fork in the path, and chasing power alone leads to the devil's path [S] | the righteous or demonic choice, made by deeds |
+| 5 | Open Sky | first world [S] | energy refined into a purer form; flight becomes possible [S] | flight, slow at first |
+| 6 | Soul Sea | first world [S] | the sea of the soul opens and Divine Sense is born: it senses everything in a radius and can attack souls [S] | Divine Sense button, soul arts, soul treasures |
+| 7 | High Heaven (3 stages) | second, higher world [S] | [K] the body starts to leave mortal limits | long flight, survives thin air, reaches the edge of space |
+| 8 | First Star (3 stages) | second world [S] | [K] a lord among people, rules a region | space without breathing, mantle heat |
+| 9 | Star Sovereign | star fields [S] | [K] travels between stars | the moon and nearby bodies |
+| 10 | Falling Night | star fields [S] | [K] forms a personal domain | domain layer from the aura spec |
+| 11 | Silent Heaven | star fields [S] | [K] master of a star | a lap of the planet in minutes |
+| 12 | Dao Realm | the great boundary world [S] | [K] touches the Dao itself | borrowing rare laws (already in `game-races-sects`) |
+| 13 | Heavenly Sovereign | the great boundary world [S] | [K] own intent presses on the world | presence alone stops weaker beings |
+| 14 | Boundless Heaven (ranks 1 to 9) | the outer universe [S] | [K] a small universe forms inside the body; the first rank reached limits the last | end-game, long |
+| 15 | Eternal Creation | the outer universe [S] | [K] the peak | the end of the ladder |
 
 The first six realms have nine small stages each, the next two have three [S]. The PC build already has its own table of levels 1 to 100 per realm; keep that table and only attach the unlocks above.
 
@@ -83,15 +83,6 @@ For the game [G], every new region should have:
 
 | Spec | Change |
 |---|---|
-| `09-bugs.md` B2 | the replacement for the rope skill is now two steps: **Filled Fist** at Initial Element (energy stays in the body), then **Qi Palm** at Qi Transformation (energy leaves the body) |
-| `02-level-perception.md` | Divine Sense at Immortal Ascension now has a source, not only memory |
-| `01-planet-and-water.md` | flight starts at True Element; space from Transcendent to Saint |
-
-## Sources
-
-- [Realm descriptions 1 to 6 (intro to a fan story, Webnovel)](https://www.webnovel.com/book/martial-peak-the-star-emperor_29248323300992905/martial-realms_78653526577830326)
-- [Realm order and which world each belongs to (intro to a fan story, Webnovel)](https://www.webnovel.com/book/dual-cultivation-in-martial-peak_24295858706657405/cultivation-realms_67041536730264505)
-- [Reader's summary of roughly chapters 600 to 980](https://beehugger.wordpress.com/2019/01/28/martial-peak-after-demon-lord-arc-higher-world-arc-tong-xuan-continent/)
-- [Review describing the arc loop](https://cosmiccoding.com.au/reviews/martial_peak/)
-- [Review describing the three story zones](https://www.chapterbrief.net/blog/martial-peak-review)
-- [MangaUpdates entry: 3,877 chapters, official English on Webnovel and HoneyToon](https://www.mangaupdates.com/series/8xr9kqx/martial-peak)
+| `09-bugs.md` B2 | the replacement for the rope skill is now two steps: **Filled Fist** at First Breath (energy stays in the body), then **Qi Palm** at Rising Wind (energy leaves the body) |
+| `02-level-perception.md` | Divine Sense at Soul Sea now has a source, not only memory |
+| `01-planet-and-water.md` | flight starts at Open Sky; space from High Heaven to First Star |

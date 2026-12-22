@@ -1,6 +1,6 @@
 # 04 · Energy (stamina) and experience
 
-> Changed on 2026-12-22 by `13-power-system.md`: from Initial Element, arts are paid from a separate Qi bar with the same refill rules, and the grade names follow the new ladder.
+> Changed on 2026-12-22 by `13-power-system.md`: from First Breath, arts are paid from a separate Qi bar with the same refill rules, and the grade names follow the new ladder.
 
 Source: Samba, 2026-12-22: "my energy bar goes down faster than my food when I'm just standing", "it's not going back up", "too tired to climb", "it should recover very fast depending on my health and go down slower when my health is up; only big skills drain it fast", "punching, blocking or kicking, basic ones, cannot make you tired; only a punching skill that makes the punch much stronger"; and "my level did not go up at all, I didn't see the XP", "it doesn't look like my level is climbing 3 times faster", "level should go up fast depending on the level of the animal I kill".
 
