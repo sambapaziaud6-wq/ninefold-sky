@@ -22,8 +22,8 @@ Order of work: group A first (they block play), then B, then C.
 
 ### B21 · Choosing beastkin loads the old world
 - **Likely cause.** The start screen maps each species to its own scene or spawn prefab, and the beastkin entry still points at an old scene; or an old terrain is enabled by the beastkin spawn script.
-- **Fix.** One world scene. Species data holds only a birth settlement id from the `WorldManifest`. Delete old scenes from Build Settings and from the project.
-- **Test.** Start as each of the five beings: same world, same map, different birth village.
+- **Fix.** One world scene. Species data holds no scene and no fixed birthplace. Each new life picks a settlement or sect on the first continent by chance from the `WorldManifest`. Delete old scenes from Build Settings and from the project.
+- **Test.** Start twice as each of the four beings: same world, same map, and the birthplace changes from one life to the next.
 
 ### B16 · Cannot hit animals; the player runs through them
 - **Likely cause.** Animals have no solid collider (only a NavMeshAgent, which does not block a CharacterController), no hurtbox, or sit on a layer the attack sweep ignores; the layer collision matrix has Player × Animal unticked.

@@ -10,7 +10,7 @@ Design document: https://claude.ai/artifact/AcMiUjTi7SdABkbYqvq38m
 - Two clocks that never stop: a 24-minute day/night cycle and a life clock (1 year per 10 real minutes). Body size follows age; power follows level only.
 - 50 levels in 5 realms, with breakthroughs at the meditation stone. Each realm adds lifespan; outliving it means death by old age.
 - Willowmere Village: your home with a door, bed (lie down / sleep), table and chair; training yard; meditation stone; market; villagers with daily routines and conversations.
-- Whisperpine Forest with wolves to fight.
+- Whisperpine Forest with wolves to fight, and Mistveil Lake with a hidden shrine (web preview).
 - Third-person and first-person cameras (V), lighting panel (L) with time of day, brightness and light style, hand torch (T).
 - Permadeath: the save is erased; the Rebirth screen summarises the life and you choose a new being.
 - End this life from the menu, with four confirmations (the last one asks you to type END).
@@ -24,6 +24,7 @@ Design document: https://claude.ai/artifact/AcMiUjTi7SdABkbYqvq38m
 | `Assets/Scripts/Player` | Movement, cameras, combat |
 | `Assets/Scripts/UI` | All screens (creation, HUD, dialogue, menu, End this life, Rebirth) |
 | `Assets/Editor/BuildTools.cs` | Menu items to create the main scene and build WebGL / Windows |
+| `web/` | A browser version of the same prototype (three.js), playable without Unity |
 
 ## Opening it in Unity
 

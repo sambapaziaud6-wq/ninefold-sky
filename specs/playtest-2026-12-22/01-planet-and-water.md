@@ -13,7 +13,7 @@ Reference games: Kerbal Space Program (a Unity game with whole round planets, fl
 | Speed and the lap | Walking (5 m/s) 600 hours. Riding 150 hours. Early flight (100 m/s) 30 hours. High-realm flight (1 km/s) 3 hours. Top speed arts (10 to 20 km/s, flown above the air) 9 to 18 minutes. | Samba: "as we level up we become much faster ... a matter of minutes to do the turn of the earth with a speed skill". |
 | Space | Air thins with height and ends near 100 km. Above that is space: no air, no sound, no drag, cold; only realms that no longer breathe go there. The planet is a whole globe seen from above, and other bodies in the sky are places for later. | Samba: "we can even travel through space and fly". |
 | Gravity | 9.81 m/s² toward the centre everywhere on the surface. Above 12 km it weakens as `g = 9.81 × (R / (R + h))²`. | Samba's note 1.1 and 1.2. |
-| One world | One planet, one save of the world, for every species. Species only changes the birth village, the starting relations and the skills. | Samba: beastkin currently loads the old world. |
+| One world | One planet, one save of the world, for every species. Your birthplace is picked by chance each life and can be anywhere on the first continent. Species only changes the starting relations, the skills and which people you are born among. | Samba: beastkin currently loads the old world. |
 | Solid | The planet is solid to the centre. There is no hollow space under the ground. | Samba's note 2.3. |
 | Old content | The old flat terrain, the backdrop mountains and the old boundary colliders are deleted, not hidden. | Samba: "remove the old version when you put the new one". |
 
@@ -194,7 +194,7 @@ Travelling the full circle and returning to your start earns the title "Worldwal
 9. Strata material, Planet page on the map, deep layers.
 
 Acceptance, in Samba's words:
-- "I ran and found a river." A stream within 1.5 km of the birth village.
+- "I ran and found a river." A stream within 1.5 km of every birthplace.
 - "I walked to the mountain and it was there."
 - "There is a beach before the sea."
 - "I can't fall out, and if something goes wrong I lose no health."
