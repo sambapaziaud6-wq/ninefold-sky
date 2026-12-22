@@ -91,7 +91,7 @@ namespace Ninefold.PlanetCore
             if (Drawing == null) return;
             // The bend is slow (a point never moves more than a fraction of the way its neighbours do), so
             // stepping back by the bend found so far closes in on the answer quickly.
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 60; i++)
             {
                 Drawing.Shift(x, z, out double dx, out double dz);
                 double nx = u - dx, nz = v - dz, moved = Math.Abs(nx - x) + Math.Abs(nz - z);
