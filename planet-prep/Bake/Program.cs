@@ -1,0 +1,155 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using Ninefold.PlanetCore;
+
+namespace Ninefold.PlanetBake
+{
+    public static class Program
+    {
+        public static int Main(string[] args)
+        {
+            int finest = args.Length > 0 ? int.Parse(args[0]) : 2048;
+            string outDir = args.Length > 1 ? args[1] : "out";
+            Directory.CreateDirectory(outDir);
+            var clock = Stopwatch.StartNew();
+            Action<string> log = s => Console.WriteLine($"[{clock.Elapsed.TotalSeconds,6:F1}s] {s}");
+
+            // A half-size run first tunes how steep each region must be; the full-size run then starts
+            // again from a rough plain with that knowledge, so its streams are its own.
+            Landscape land = null;
+            for (int n = finest >= 1024 ? finest / 2 : finest; n <= finest; n *= 2)
+            {
+                var next = new Landscape(n);
+                next.Draw(land);
+                land = next;
+                log($"grid {n} ({land.Cell:F0} m cells) drawn");
+                bool final = n == finest;
+                land.Solve(final && finest >= 1024 ? 46 : 80, final ? 5 : 2, 6.0, log);
+            }
+
+            // The village of Willowmere was built for a river whose water stands 59.4 m above the sea (0.6 m below
+            // the village green). Lift or lower the land around it, fading out over 9 km, so the Silverrun's
+            // valley floor arrives at exactly the right height.
+            {
+                int ci = (int)((0 - Hearthland.X0) / land.Cell), cj = (int)((0 - Hearthland.Z0) / land.Cell), best = cj * land.N + ci;
+                for (int j = cj - 3; j <= cj + 3; j++) for (int i = ci - 3; i <= ci + 3; i++) if (land.Acc[j * land.N + i] > land.Acc[best]) best = j * land.N + i;
+                double floor = Hearthland.WillowmereWater + RiverBake.Freeboard(land.Acc[best] / 1e6);
+                double delta = floor - land.H[best];
+                for (int j = 0; j < land.N; j++)
+                    for (int i = 0; i < land.N; i++)
+                    {
+                        int k = j * land.N + i; if (!land.Land[k]) continue;
+                        double r = Math.Sqrt(land.Xkm(i) * land.Xkm(i) + land.Zkm(j) * land.Zkm(j));
+                        if (r < 9) land.H[k] = Math.Max(0.2, land.H[k] + delta * (1 - Field.Smooth(1.5, 9, r)));
+                    }
+                log($"Willowmere: land moved by {delta:F1} m so the river's valley floor stands at {floor:F1} m");
+            }
+
+            RiverBake.BurnWillowmere(land, log);
+            RiverBake.RaiseFalls(land, log);
+
+            // Low coasts still stand clear of the tide: 0.8 m at the shore, 2 m a few kilometres in.
+            for (int k = 0; k < land.H.Length; k++)
+                if (land.Land[k]) land.H[k] = Math.Max(land.H[k], 0.8 + 1.2 * (1 - Math.Exp(-Math.Max(0, land.Coast[k]) / 2.0)));
+
+            log("finishing touches");
+            Finish.Mesas(land);
+            Finish.FixSummits(land, log);
+            Finish.RaiseVolcanoes(land, log);
+            land.Route(11, true); land.Accumulate();
+            Finish.DamLakes(land, log);
+            var lakes = new System.Collections.Generic.List<Finish.Lake>();
+            int[] lakeId = Finish.FindLakes(land, lakes, log);
+            Finish.FixSummits(land, log, true);       // the last touches may have shaved a summit: set the giants exactly again
+            land.Route(12, true); land.Accumulate();
+
+            log("tracing rivers");
+            RiverBake.Result rivers = RiverBake.Build(land, lakeId, lakes, log);
+            RiverBake.PinWillowmere(rivers.Net, log);
+            int opened = RiverBake.OpenValleys(land, lakeId, rivers.Net);
+            int rims = RiverBake.HardenLakeRims(land, lakeId, lakes);
+            log($"  valley floors opened at {opened} cells, lake rims raised at {rims}");
+
+            int len = land.N * land.N;
+            var height = new double[len];
+            var lakeDepth = new double[len];
+            var lakeCells = new ushort[len];
+            for (int j = 0; j < land.N; j++)
+                for (int i = 0; i < land.N; i++)
+                {
+                    int k = j * land.N + i;
+                    height[k] = land.Land[k] ? land.H[k] : Hearthland.SeaFloor(land.Xkm(i), land.Zkm(j), -land.Coast[k]);
+                    if (lakeId[k] > 0) { lakeDepth[k] = lakes[lakeId[k] - 1].Level - land.H[k]; lakeCells[k] = (ushort)lakeId[k]; }
+                }
+
+            // ---- the files the game reads ----
+            Dem dem = Dem.FromHeights(height, land.N, land.N, Hearthland.X0, Hearthland.Z0, land.Cell);
+            RiverBake.Settle(rivers.Net, dem);
+            var infos = new System.Collections.Generic.List<LakeInfo>();
+            foreach (Finish.Lake l in lakes)
+                infos.Add(new LakeInfo { Name = l.Name, Level = l.Level, MaxDepth = l.MaxDepth, AreaKm2 = l.AreaKm2, X = l.X * 1000.0, Z = l.Z * 1000.0, Lava = l.Lava, Closed = rivers.ClosedLake[l.Id] });
+            var lakeMap = new LakeMap(land.N, land.N, Hearthland.X0, Hearthland.Z0, land.Cell, lakeCells, infos);
+            using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.dem"))) dem.Save(f);
+            using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.rivers"))) rivers.Net.Save(f);
+            using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.lakes"))) lakeMap.Save(f);
+            log($"files written: heights {new FileInfo(Path.Combine(outDir, "hearthland.dem")).Length / 1024} KB, rivers {new FileInfo(Path.Combine(outDir, "hearthland.rivers")).Length / 1024} KB, lakes {new FileInfo(Path.Combine(outDir, "hearthland.lakes")).Length / 1024} KB");
+
+            // ---- where things ended up: a plain list for whoever places towns, sects and quests ----
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            using (var places = new StreamWriter(Path.Combine(outDir, "hearthland.places.tsv")))
+            {
+                places.WriteLine("kind\tname\tx_m\tz_m\taltitude_m\tnote");
+                foreach (var p in Hearthland.Peaks)
+                {
+                    double best = 0; int bi = 0, bj = 0;
+                    for (int j = 0; j < land.N; j++)
+                        for (int i = 0; i < land.N; i++)
+                        {
+                            double dx = land.Xkm(i) - p.X, dz = land.Zkm(j) - p.Z;
+                            if (dx * dx + dz * dz < 81 && height[j * land.N + i] > best) { best = height[j * land.N + i]; bi = i; bj = j; }
+                        }
+                    if (p.Summit > 0) log($"{p.Name}: summit {best:F0} m at ({land.Xkm(bi):F1}, {land.Zkm(bj):F1}) km (wanted {p.Summit:F0})");
+                    places.WriteLine(string.Format(inv, "peak\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4}", p.Name, land.Xkm(bi) * 1000, land.Zkm(bj) * 1000, best, p.Summit > 0 ? "summit" : "table-land, highest point"));
+                }
+                foreach (var pass in Hearthland.Passes)
+                    places.WriteLine(string.Format(inv, "pass\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t", pass.Name, pass.X * 1000, pass.Z * 1000, dem.At(pass.X * 1000, pass.Z * 1000)));
+                foreach (LakeInfo l in infos)
+                    places.WriteLine(string.Format(inv, "lake\t{0}\t{1:F0}\t{2:F0}\t{3:F1}\t{4:F1} km2, {5:F0} m deep{6}{7}", l.Name ?? "(unnamed)", l.X, l.Z, l.Level, l.AreaKm2, l.MaxDepth, l.Lava ? ", lava" : "", l.Closed ? ", no outlet" : ""));
+                foreach (Reach r in rivers.Net.Reaches)
+                {
+                    if (r.Name == null) continue;
+                    double km = 0;
+                    for (int i = 0; i + 1 < r.Count; i++) km += Math.Sqrt((r.X[i + 1] - r.X[i]) * (double)(r.X[i + 1] - r.X[i]) + (r.Z[i + 1] - r.Z[i]) * (double)(r.Z[i + 1] - r.Z[i])) / 1000.0;
+                    int e = r.Count - 1;
+                    places.WriteLine(string.Format(inv, "river-source\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4:F0} km long", r.Name, r.X[0], r.Z[0], r.Surface[0], km));
+                    places.WriteLine(string.Format(inv, "river-end\t{0}\t{1:F0}\t{2:F0}\t{3:F0}\t{4:F0} m wide, {5}", r.Name, r.X[e], r.Z[e], r.Surface[e], RiverNet.Width(r.AreaKm2[e]), r.Parent >= 0 ? "joins " + (rivers.Net.Reaches[r.Parent].Name ?? "a river") : "reaches the sea"));
+                }
+            }
+            {
+                int ci = (int)((0 - Hearthland.X0) / land.Cell), cj = (int)((0 - Hearthland.Z0) / land.Cell), best = cj * land.N + ci;
+                for (int j = cj - 3; j <= cj + 3; j++) for (int i = ci - 3; i <= ci + 3; i++) if (land.Acc[j * land.N + i] > land.Acc[best]) best = j * land.N + i;
+                log($"Willowmere: ground {height[cj * land.N + ci]:F1} m; nearest river cell {height[best]:F1} m, drains {land.Acc[best] / 1e6:F0} km2");
+            }
+
+            Preview.Render(Path.Combine(outDir, "continent.png"), height, land.Acc, lakeDepth, land.N, land.Cell, 0, 0, land.N, 1024, 3.0, 60);
+            int home = (int)(120_000 / land.Cell);
+            int hx = (int)((0 - Hearthland.X0) / land.Cell) - home / 2, hz = (int)((0 - Hearthland.Z0) / land.Cell) - home / 2;
+            Preview.Render(Path.Combine(outDir, "home.png"), height, land.Acc, lakeDepth, land.N, land.Cell, hx, hz, home, 960, 1.5, 6);
+            int near = (int)(40_000 / land.Cell);
+            int nx = (int)((0 - Hearthland.X0) / land.Cell) - near / 2, nz = (int)((0 - Hearthland.Z0) / land.Cell) - near / 2;
+            Preview.Render(Path.Combine(outDir, "vale.png"), height, land.Acc, lakeDepth, land.N, land.Cell, nx, nz, near, 960, 1.0, 1.0);
+            log("previews written");
+
+            // ---- read the files back exactly as the game will, check them, and draw the ground at walking scale ----
+            Continent world = Continent.Load(outDir);
+            Check.Run(world, log);
+            Preview.Ground(Path.Combine(outDir, "walk_willowmere.png"), world, 0, 0, 3000, 1000);
+            Preview.Ground(Path.Combine(outDir, "walk_river.png"), world, -5000, -11000, 4000, 1000);
+            Preview.Ground(Path.Combine(outDir, "walk_coast.png"), world, -39000, -50000, 6000, 1000);
+            Preview.Ground(Path.Combine(outDir, "walk_peak.png"), world, 21000, -30000, 12000, 1000);
+            log("walking-scale pictures written");
+            return 0;
+        }
+    }
+}

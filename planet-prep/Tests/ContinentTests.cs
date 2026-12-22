@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using Ninefold.PlanetCore;
+
+namespace Ninefold.PlanetCore.Tests
+{
+    public class ContinentTests
+    {
+        // ---- a small made-up land: a plain tilting down to the south-west, sea in the south-west corner ----
+        private const int N = 48; private const double Cell = 250.0;
+
+        private static double Tilt(int i, int j) => -6.0 + 0.35 * i + 0.3 * j + 2.0 * Math.Sin(i * 0.7) * Math.Cos(j * 0.5);
+
+        private static Dem MakeDem()
+        {
+            var h = new double[N * N];
+            for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) h[j * N + i] = Tilt(i, j);
+            return Dem.FromHeights(h, N, N, 0, 0, Cell);
+        }
+
+        private static RiverNet MakeRivers(Dem dem)
+        {
+            var net = new RiverNet();
+            // A river running south-west down the tilt, and a brook joining it half way.
+            var main = new Reach { X = new float[9], Z = new float[9], Surface = new float[9], AreaKm2 = new float[9], Lake = new ushort[9] };
+            for (int k = 0; k < 9; k++)
+            {
+                main.X[k] = 10000 - k * 700; main.Z[k] = 10400 - k * 650;
+                main.AreaKm2[k] = 120 + 20 * k;
+                main.Surface[k] = (float)Math.Max(0, dem.At(main.X[k], main.Z[k]) - 1.2);
+            }
+            for (int k = 7; k >= 0; k--) if (main.Surface[k] < main.Surface[k + 1]) main.Surface[k] = main.Surface[k + 1];
+            net.Reaches.Add(main);
+            var brook = new Reach { Parent = 0, ParentIndex = 4, X = new float[4], Z = new float[4], Surface = new float[4], AreaKm2 = new float[4], Lake = new ushort[4] };
+            for (int k = 0; k < 4; k++)
+            {
+                brook.X[k] = main.X[4] + (3 - k) * 500; brook.Z[k] = main.Z[4] - (3 - k) * 120 + (3 - k) * (3 - k) * 40;
+                brook.AreaKm2[k] = 2 + k;
+                brook.Surface[k] = main.Surface[4] + (3 - k) * 1.5f;
+            }
+            net.Reaches.Add(brook);
+            net.Index();
+            return net;
+        }
+
+        private static LakeMap NoLakes() => new LakeMap(N, N, 0, 0, Cell, new ushort[N * N], new List<LakeInfo>());
+
+        [Test]
+        public void HeightMapPassesThroughEveryBakedHeightAndSurvivesSaving()
+        {
+            Dem dem = MakeDem();
+            for (int j = 2; j < N - 2; j += 3)
+                for (int i = 2; i < N - 2; i += 3)
+                    Assert.That(dem.CentreHeight(i, j), Is.EqualTo(Tilt(i, j)).Within(0.3), "cell " + i + "," + j);
+
+            var ms = new MemoryStream();
+            dem.Save(ms); ms.Position = 0;
+            Dem back = Dem.Load(ms);
+            Assert.That(back.W, Is.EqualTo(dem.W)); Assert.That(back.Cell, Is.EqualTo(dem.Cell));
+            CollectionAssert.AreEqual(dem.Data, back.Data);
+
+            // The slope it reports is the slope of the surface it returns.
+            double x = 5123.0, z = 4777.0, e = 0.5;
+            double h = dem.At(x, z, out double dx, out double dz);
+            Assert.That(dx, Is.EqualTo((dem.At(x + e, z) - dem.At(x - e, z)) / (2 * e)).Within(1e-4));
+            Assert.That(dz, Is.EqualTo((dem.At(x, z + e) - dem.At(x, z - e)) / (2 * e)).Within(1e-4));
+            Assert.That(h, Is.EqualTo(dem.At(x, z)));
+        }
+
+        [Test]
+        public void RiversSurviveSavingAndABrookMeetsItsRiver()
+        {
+            Dem dem = MakeDem();
+            RiverNet net = MakeRivers(dem);
+            var ms = new MemoryStream();
+            net.Save(ms); ms.Position = 0;
+            RiverNet back = RiverNet.Load(ms);
+            Assert.That(back.Reaches.Count, Is.EqualTo(2));
+            Assert.That(back.Reaches[1].Parent, Is.EqualTo(0));
+            Assert.That(back.Reaches[1].ParentIndex, Is.EqualTo(4));
+            for (int k = 0; k < 9; k++) Assert.That(back.Reaches[0].Surface[k], Is.EqualTo(net.Reaches[0].Surface[k]));
+
+            // The last point of the brook's smooth channel lies in the river's channel.
+            float[] last = back.Channel(1, back.Reaches[1].Count - 2);
+            double ex = last[last.Length - 2], ez = last[last.Length - 1];
+            RiverSample s = back.Sample(ex, ez);
+            Assert.That(s.Near, Is.True);
+            Assert.That(s.Distance, Is.LessThan(s.HalfWidth + 0.5), "the brook ends inside the river");
+        }
+
+        [Test]
+        public void RiverSampleKnowsWidthDepthAndWhichWayTheWaterRuns()
+        {
+            Dem dem = MakeDem();
+            RiverNet net = MakeRivers(dem);
+            float[] mid = net.Channel(0, 3);
+            int q = (mid.Length / 2 - 1) / 2;
+            RiverSample s = net.Sample(mid[q * 2], mid[q * 2 + 1]);
+            Assert.That(s.Near, Is.True);
+            Assert.That(s.Reach, Is.EqualTo(0));
+            Assert.That(s.Distance, Is.LessThan(0.5));
+            Assert.That(s.HalfWidth * 2, Is.EqualTo(RiverNet.Width(s.AreaKm2)).Within(1e-6));
+            Assert.That(s.Depth, Is.EqualTo(RiverNet.DepthOf(s.AreaKm2)).Within(1e-6));
+            Assert.That(s.FlowX + s.FlowZ, Is.LessThan(0), "this river runs south-west");
+            Assert.That(s.Speed, Is.InRange(0.3, 4.0));
+            Assert.That(s.Surface, Is.InRange(net.Reaches[0].Surface[4], net.Reaches[0].Surface[3]));
+            Assert.That(net.Sample(2000, 11000).Near, Is.False, "no river far from any channel");
+        }
+
+        [Test]
+        public void TheGroundHoldsTheRiver()
+        {
+            Dem dem = MakeDem();
+            var world = new Continent(dem, MakeRivers(dem), NoLakes());
+            float[] mid = world.Rivers.Channel(0, 2);
+            for (int q = 1; q < mid.Length / 2 - 1; q += 3)
+            {
+                double x = mid[q * 2], z = mid[q * 2 + 1];
+                RiverSample rs = world.Rivers.Sample(x, z);
+                GroundSample centre = world.Sample(x, z);
+                Assert.That(centre.Kind, Is.EqualTo(WaterKind.River));
+                Assert.That(centre.Depth, Is.GreaterThan(0.5 * rs.Depth), "deep in mid-channel");
+                Assert.That(centre.Speed, Is.GreaterThan(0));
+                // Walk straight out across one bank: the ground never jumps, and it comes up out of the water.
+                double nx = -rs.FlowZ, nz = rs.FlowX, prev = centre.Ground; bool dry = false;
+                for (double d = 0.5; d < rs.HalfWidth + 60; d += 0.5)
+                {
+                    GroundSample g = world.Sample(x + nx * d, z + nz * d);
+                    Assert.That(Math.Abs(g.Ground - prev), Is.LessThan(1.6), "a step in the ground " + d + " m from mid-channel");
+                    prev = g.Ground;
+                    if (!g.Wet && d > rs.HalfWidth) dry = true;
+                    if (dry && d > rs.HalfWidth + 2 * Continent.Freeboard(rs.Depth)) Assert.That(g.Wet, Is.False, "water beyond the bank at " + d + " m");
+                }
+                Assert.That(dry, Is.True);
+            }
+        }
+
+        [Test]
+        public void TheSeaIsOnlyWhereTheSeaIs()
+        {
+            Dem dem = MakeDem();
+            var world = new Continent(dem, new RiverNet(), NoLakes());
+            world.Rivers.Index();
+            GroundSample sea = world.Sample(300, 300);
+            Assert.That(sea.Kind, Is.EqualTo(WaterKind.Sea));
+            Assert.That(sea.Water, Is.EqualTo(0));
+            Assert.That(sea.Depth, Is.GreaterThan(1));
+            int wet = 0;
+            for (int k = 0; k < 400; k++)
+            {
+                double x = 6000 + Noise.Random01(k, 1, 0, 3) * 5000, z = 6000 + Noise.Random01(k, 2, 0, 3) * 5000;
+                GroundSample g = world.Sample(x, z);
+                if (g.Wet) wet++;
+                Assert.That(g.Ground, Is.GreaterThan(0), "inland ground below the sea");
+            }
+            Assert.That(wet, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ABeachSlopesUpFromTheWaterToABermAndADune()
+        {
+            Assert.That(Continent.BeachProfile(0, 3), Is.EqualTo(0).Within(1e-9));
+            Assert.That(Continent.BeachProfile(-30, 3), Is.InRange(-2.4, -1.5), "wading depth 30 m out");
+            Assert.That(Continent.BeachProfile(20, 3), Is.InRange(1.0, 1.6), "the berm");
+            Assert.That(Continent.BeachProfile(88, 3), Is.GreaterThan(3.5), "the dune crest");
+            double prev = Continent.BeachProfile(-150, 3);
+            for (double d = -149; d <= 20; d += 1)
+            {
+                double v = Continent.BeachProfile(d, 3);
+                Assert.That(v, Is.GreaterThanOrEqualTo(prev - 1e-9), "the beach never dips on the way up to the berm");
+                prev = v;
+            }
+        }
+
+        [Test]
+        public void ALakeFillsItsBasinAndStopsAtItsShore()
+        {
+            // A bowl in a plateau.
+            var h = new double[N * N]; var id = new ushort[N * N];
+            for (int j = 0; j < N; j++)
+                for (int i = 0; i < N; i++)
+                {
+                    double r = Math.Sqrt((i - 24) * (i - 24) + (j - 24) * (j - 24));
+                    h[j * N + i] = r < 5.5 ? 100 - 0.4 - (5.5 - r) * 3 : 101.5 + (r - 5.5) * 2;
+                    if (r < 5.5) id[j * N + i] = 1;
+                }
+            Dem dem = Dem.FromHeights(h, N, N, 0, 0, Cell);
+            var lakes = new LakeMap(N, N, 0, 0, Cell, id, new List<LakeInfo> { new LakeInfo { Name = "Test Tarn", Level = 100, MaxDepth = 17, AreaKm2 = 5.9 } });
+            var ms = new MemoryStream(); lakes.Save(ms); ms.Position = 0;
+            lakes = LakeMap.Load(ms);
+            Assert.That(lakes.Lakes[0].Name, Is.EqualTo("Test Tarn"));
+            var net = new RiverNet(); net.Index();
+            var world = new Continent(dem, net, lakes);
+            GroundSample middle = world.Sample(24.5 * Cell, 24.5 * Cell);
+            Assert.That(middle.Kind, Is.EqualTo(WaterKind.Lake));
+            Assert.That(middle.Water, Is.EqualTo(100));
+            Assert.That(middle.Depth, Is.GreaterThan(10));
+            // Walking out from the middle the water ends once, at the shore, with no wall of water further out.
+            bool left = false;
+            for (double d = 0; d < 4000; d += 5)
+            {
+                GroundSample g = world.Sample(24.5 * Cell + d, 24.5 * Cell + d * 0.3);
+                if (!g.Wet) left = true;
+                else Assert.That(left, Is.False, "water again " + d + " m out, beyond the shore");
+                if (g.Wet) Assert.That(g.Depth, Is.LessThan(20));
+            }
+            Assert.That(left, Is.True);
+        }
+
+        [Test]
+        public void AVillageGreenIsLevelAndItsRiverStillRuns()
+        {
+            Dem dem = MakeDem();
+            var world = new Continent(dem, MakeRivers(dem), NoLakes());
+            // A green beside the river, 60 m from the channel middle.
+            float[] mid = world.Rivers.Channel(0, 4);
+            double rx = mid[10], rz = mid[11];
+            RiverSample rs = world.Rivers.Sample(rx, rz);
+            double cx = rx - rs.FlowZ * 60, cz = rz + rs.FlowX * 60;
+            double alt = rs.Surface + 0.8;
+            world.AddPad(new Pad { X = cx, Z = cz, Altitude = alt, Inner = 80, Outer = 150 });
+            // Level on the far side from the river...
+            for (int k = 0; k < 40; k++)
+            {
+                double a = k * 0.157, r = 20 + k;
+                double x = cx - rs.FlowZ * Math.Abs(Math.Cos(a)) * r * 0.9 + rs.FlowX * Math.Sin(a) * r * 0.3, z = cz + rs.FlowX * Math.Abs(Math.Cos(a)) * r * 0.9 + rs.FlowZ * Math.Sin(a) * r * 0.3;
+                if ((x - cx) * (x - cx) + (z - cz) * (z - cz) > 78 * 78) continue;
+                Assert.That(world.Sample(x, z).Ground, Is.EqualTo(alt).Within(0.05), "the green is level");
+            }
+            // ...and the river keeps its channel through the edge of the green.
+            GroundSample g = world.Sample(rx, rz);
+            Assert.That(g.Kind, Is.EqualTo(WaterKind.River));
+            Assert.That(g.Depth, Is.GreaterThan(1.0));
+        }
+
+        [Test]
+        public void StretchesInARectangleFindTheRiver()
+        {
+            Dem dem = MakeDem();
+            RiverNet net = MakeRivers(dem);
+            var found = new List<KeyValuePair<int, int>>();
+            net.Stretches(net.Reaches[0].X[4] - 100, net.Reaches[0].Z[4] - 100, net.Reaches[0].X[4] + 100, net.Reaches[0].Z[4] + 100, found);
+            Assert.That(found.Exists(p => p.Key == 0 && (p.Value == 3 || p.Value == 4)), Is.True);
+            Assert.That(found.Exists(p => p.Key == 1), Is.True, "the brook that joins there");
+            found.Clear();
+            net.Stretches(1000, 11000, 1500, 11500, found);
+            Assert.That(found.Count, Is.EqualTo(0));
+        }
+
+        // ---- the real baked world, when its files are there ----
+
+        private static Continent _world;
+
+        private static Continent World()
+        {
+            if (_world != null) return _world;
+            string dir = TestContext.CurrentContext.TestDirectory;
+            for (int up = 0; up < 8 && dir != null; up++)
+            {
+                foreach (string name in new[] { "data", "out" })
+                {
+                    string candidate = Path.Combine(dir, name);
+                    if (File.Exists(Path.Combine(candidate, "hearthland.dem"))) { _world = Continent.Load(candidate); return _world; }
+                }
+                dir = Path.GetDirectoryName(dir);
+            }
+            Assert.Ignore("the baked world files are not here (run the bake first)");
+            return null;
+        }
+
+        private static double HighestWithin(Continent w, double xKm, double zKm, double radiusKm)
+        {
+            Dem d = w.Dem; double best = double.MinValue;
+            int ci = (int)((xKm * 1000 - d.X0) / d.Cell), cj = (int)((zKm * 1000 - d.Z0) / d.Cell), rad = (int)(radiusKm * 1000 / d.Cell);
+            for (int j = cj - rad; j <= cj + rad; j++)
+                for (int i = ci - rad; i <= ci + rad; i++)
+                    best = Math.Max(best, d.CentreHeight(i, j));
+            return best;
+        }
+
+        [Test]
+        public void TheGiantPeaksStandAtTheirHeights()
+        {
+            Continent w = World();
+            Assert.That(HighestWithin(w, 21, -30, 9), Is.EqualTo(9600).Within(2), "the Cloudspear");
+            Assert.That(HighestWithin(w, -25, 31, 9), Is.EqualTo(8200).Within(2), "Skyreach Peak");
+            Assert.That(HighestWithin(w, -30, 158, 9), Is.EqualTo(4100).Within(2), "Winterglass");
+            // Nothing on the continent stands higher than the Cloudspear.
+            double top = 0; for (int j = 0; j < w.Dem.H; j += 2) for (int i = 0; i < w.Dem.W; i += 2) top = Math.Max(top, w.Dem.CentreHeight(i, j));
+            Assert.That(top, Is.LessThanOrEqualTo(9602));
+        }
+
+        [Test]
+        public void NoRiverRunsUphillAndEveryRiverEndsInWater()
+        {
+            Continent w = World();
+            foreach (Reach r in w.Rivers.Reaches)
+            {
+                for (int i = 0; i + 1 < r.Count; i++)
+                    Assert.That(r.Surface[i + 1], Is.LessThanOrEqualTo(r.Surface[i] + 1e-4f), "water climbing in " + (r.Name ?? "a stream"));
+                if (r.Parent >= 0)
+                {
+                    Reach p = w.Rivers.Reaches[r.Parent];
+                    Assert.That(r.ParentIndex, Is.InRange(0, p.Count - 1));
+                    Assert.That(r.Surface[r.Count - 1], Is.EqualTo(p.Surface[r.ParentIndex]).Within(1e-3), "a stream meets its river at the river's level");
+                }
+                else if (r.Lake[r.Count - 1] == 0)
+                    Assert.That(w.Dem.At(r.X[r.Count - 1], r.Z[r.Count - 1]), Is.LessThan(0.5), "a river that ends on dry land");
+            }
+        }
+
+        [Test]
+        public void WillowmereKeepsItsRiverAndItsGreen()
+        {
+            Continent w = World();
+            // The village pond's outlet and the old river bed: water at 59.4 m (game height -0.6).
+            foreach (var spot in new[] { new[] { 87.0, 43.0 }, new[] { 175.0, 55.0 }, new[] { 765.0, 420.0 }, new[] { 600.0, 1862.0 } })
+            {
+                GroundSample g = w.Sample(spot[0], spot[1]);
+                Assert.That(g.Kind, Is.EqualTo(WaterKind.River), "river at " + spot[0] + ", " + spot[1]);
+                Assert.That(g.Water, Is.EqualTo(59.4).Within(0.05));
+                Assert.That(g.Depth, Is.InRange(0.8, 3.5));
+            }
+            // Above the falls at the head of the valley the river stands a full step higher, between dry banks.
+            GroundSample above = w.Sample(600, 1900);
+            Assert.That(above.Kind, Is.EqualTo(WaterKind.River));
+            Assert.That(above.Water, Is.EqualTo(74.4).Within(0.05));
+            Assert.That(above.Depth, Is.InRange(0.5, 3.5));
+            Assert.That(w.Sample(600 + 40, 1900).Wet, Is.False, "the bank above the falls is under water");
+            Assert.That(w.Sample(600 - 40, 1900).Wet, Is.False, "the bank above the falls is under water");
+            // The outflow leaves the valley to the south, a little lower.
+            GroundSample south = w.Sample(95, -400);
+            Assert.That(south.Kind, Is.EqualTo(WaterKind.River));
+            Assert.That(south.Water, Is.InRange(59.0, 59.4));
+            // The village green is dry, near 60 m, and no house stands in the water.
+            GroundSample green = w.Sample(0, 0);
+            Assert.That(green.Wet, Is.False);
+            Assert.That(green.Ground, Is.InRange(58.5, 63.5));
+            foreach (var house in new[] { new[] { 73.0, 20.0 }, new[] { 59.0, 30.0 }, new[] { 59.0, 15.0 }, new[] { -10.0, -8.0 }, new[] { 37.0, -4.0 } })
+                Assert.That(w.Sample(house[0], house[1]).Wet, Is.False, "house at " + house[0] + ", " + house[1] + " is in the water");
+        }
+
+        [Test]
+        public void NoLandIsFlatAndWaterIsNeverFar()
+        {
+            Continent w = World();
+            Dem d = w.Dem; int dry = 0, flat = 0;
+            for (int s = 0; s < 20000; s++)
+            {
+                double x = d.X0 + Noise.Random01(s, 1, 0, 7) * d.W * d.Cell, z = d.Z0 + Noise.Random01(s, 2, 0, 7) * d.H * d.Cell;
+                GroundSample g = w.Sample(x, z);
+                if (g.Wet || g.Ground <= 0.3) continue;
+                double hx = w.Height(x + 10, z), hz = w.Height(x, z + 10);
+                double slope = Math.Sqrt((hx - g.Ground) * (hx - g.Ground) + (hz - g.Ground) * (hz - g.Ground)) / 10.0;
+                dry++; if (slope < 0.003) flat++;
+            }
+            Assert.That(dry, Is.GreaterThan(5000));
+            Assert.That(flat / (double)dry, Is.LessThan(0.01), "more than 1% of dry land is dead flat");
+        }
+    }
+}

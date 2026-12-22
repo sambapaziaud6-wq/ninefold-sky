@@ -1,0 +1,137 @@
+using System;
+
+namespace Ninefold.PlanetBake
+{
+    /// <summary>Paints a shaded relief map so the land can be judged by eye.</summary>
+    public static class Preview
+    {
+        private static readonly double[] LandStops = { 0, 40, 150, 400, 900, 1600, 2600, 3500, 5200, 8000 };
+        private static readonly int[] LandColours =
+        {
+            0x8FB277, 0x9DBD7C, 0xB7CB85, 0xD3D193, 0xCDB37C, 0xB08F65, 0x9C8468, 0xB9B4AE, 0xECEFF2, 0xFFFFFF
+        };
+        private static readonly double[] SeaStops = { 0, 30, 150, 1000, 3200 };
+        private static readonly int[] SeaColours = { 0x9CCBD6, 0x74B3CB, 0x4C8FB8, 0x2B6096, 0x173B6C };
+
+        private static void Ramp(double v, double[] stops, int[] cols, out double r, out double g, out double b)
+        {
+            int k = 0;
+            while (k < stops.Length - 2 && v > stops[k + 1]) k++;
+            double t = Field.Clamp((v - stops[k]) / (stops[k + 1] - stops[k]), 0, 1);
+            int a = cols[k], c = cols[k + 1];
+            r = Field.Lerp((a >> 16) & 255, (c >> 16) & 255, t);
+            g = Field.Lerp((a >> 8) & 255, (c >> 8) & 255, t);
+            b = Field.Lerp(a & 255, c & 255, t);
+        }
+
+        /// <summary>
+        /// Renders a window of the height grid. <paramref name="height"/> holds land and sea-floor heights,
+        /// <paramref name="acc"/> the drained area for rivers (may be null), <paramref name="lake"/> lake depth (may be null).
+        /// </summary>
+        public static void Render(string path, double[] height, double[] acc, double[] lake, int n, double cell,
+                                  int x0, int z0, int size, int outSize, double exaggeration, double riverKm2)
+        {
+            var rgb = new byte[outSize * outSize * 3];
+            double step = (double)size / outSize;
+            for (int py = 0; py < outSize; py++)
+            {
+                for (int px = 0; px < outSize; px++)
+                {
+                    double gx = x0 + (px + 0.5) * step, gz = z0 + size - (py + 0.5) * step;
+                    int i = (int)Field.Clamp(gx, 1, n - 2), j = (int)Field.Clamp(gz, 1, n - 2);
+                    int k = j * n + i;
+                    double h = height[k];
+                    double dhx = (height[k + 1] - height[k - 1]) / (2 * cell) * exaggeration;
+                    double dhz = (height[k + n] - height[k - n]) / (2 * cell) * exaggeration;
+                    // Light from the north-west, 45 degrees up.
+                    double nx = -dhx, ny = 1, nz = -dhz;
+                    double nl = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                    double lit = (nx * -0.5 + ny * 0.7071 + nz * 0.5) / nl;
+                    double shade = Field.Clamp(0.35 + 0.95 * lit, 0.15, 1.35);
+                    double r, g, b;
+                    bool water = h <= 0 || (lake != null && lake[k] > 0.3);
+                    if (h <= 0) { Ramp(-h, SeaStops, SeaColours, out r, out g, out b); shade = 0.9 + 0.1 * shade; }
+                    else if (water) { r = 0x5F; g = 0xA3; b = 0xC7; shade = 1; }
+                    else Ramp(h, LandStops, LandColours, out r, out g, out b);
+                    if (!water && acc != null)
+                    {
+                        // Rivers: look at every grid cell this pixel covers.
+                        double biggest = 0;
+                        int span = Math.Max(1, (int)Math.Ceiling(step));
+                        for (int dj = 0; dj < span; dj++)
+                            for (int di = 0; di < span; di++)
+                            {
+                                int kk = Math.Min(n - 1, j + dj) * n + Math.Min(n - 1, i + di);
+                                if (height[kk] > 0 && acc[kk] > biggest) biggest = acc[kk];
+                            }
+                        double km2 = biggest / 1e6;
+                        if (km2 >= riverKm2)
+                        {
+                            double a = Field.Clamp(0.45 + 0.2 * Math.Log10(km2 / riverKm2), 0.45, 1.0);
+                            r = Field.Lerp(r * shade, 0x2F, a); g = Field.Lerp(g * shade, 0x6F, a); b = Field.Lerp(b * shade, 0xB5, a);
+                            shade = 1;
+                        }
+                    }
+                    int o = (py * outSize + px) * 3;
+                    rgb[o] = (byte)Field.Clamp(r * shade, 0, 255);
+                    rgb[o + 1] = (byte)Field.Clamp(g * shade, 0, 255);
+                    rgb[o + 2] = (byte)Field.Clamp(b * shade, 0, 255);
+                }
+            }
+            Png.Save(path, rgb, outSize, outSize);
+        }
+
+        /// <summary>
+        /// Paints the finished ground exactly as the game reads it, seen from straight above: a square of
+        /// <paramref name="metres"/> on a side centred on (cx, cz). Water is blue, beach sand pale, the rest
+        /// tinted by height and lit from the north-west.
+        /// </summary>
+        public static void Ground(string path, Ninefold.PlanetCore.Continent world, double cx, double cz, double metres, int outSize)
+        {
+            double step = metres / outSize;
+            var hs = new double[outSize * outSize]; var kind = new byte[outSize * outSize]; var depth = new float[outSize * outSize]; var beach = new float[outSize * outSize];
+            System.Threading.Tasks.Parallel.For(0, outSize, py =>
+            {
+                for (int px = 0; px < outSize; px++)
+                {
+                    double x = cx - metres / 2 + (px + 0.5) * step, z = cz + metres / 2 - (py + 0.5) * step;
+                    var g = world.Sample(x, z);
+                    int o = py * outSize + px;
+                    hs[o] = g.Wet ? g.Water : g.Ground; kind[o] = g.Wet ? (byte)g.Kind : (byte)0; depth[o] = (float)g.Depth; beach[o] = (float)g.Beach;
+                    if (g.DryWash && g.RiverDistance <= g.RiverHalfWidth) beach[o] = Math.Max(beach[o], 0.8f);
+                }
+            });
+            var rgb = new byte[outSize * outSize * 3];
+            for (int py = 0; py < outSize; py++)
+                for (int px = 0; px < outSize; px++)
+                {
+                    int o = py * outSize + px;
+                    int xl = Math.Max(0, px - 1), xr = Math.Min(outSize - 1, px + 1), yu = Math.Max(0, py - 1), yd = Math.Min(outSize - 1, py + 1);
+                    double dhx = (hs[py * outSize + xr] - hs[py * outSize + xl]) / ((xr - xl) * step);
+                    double dhz = (hs[yu * outSize + px] - hs[yd * outSize + px]) / ((yd - yu) * step);
+                    double nx = -dhx, ny = 1, nz = -dhz, nl = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                    double lit = (nx * -0.5 + ny * 0.7071 + nz * 0.5) / nl;
+                    double shade = Field.Clamp(0.30 + 1.0 * lit, 0.15, 1.35);
+                    double r, g, b;
+                    if (kind[o] != 0)
+                    {
+                        double d = depth[o];
+                        if (kind[o] == 4) { r = 0xE8; g = 0x5A; b = 0x1E; }
+                        else if (kind[o] == 1) Ramp(d, SeaStops, SeaColours, out r, out g, out b);
+                        else { double t = Field.Clamp(d / 6.0, 0, 1); r = Field.Lerp(0x8C, 0x2E, t); g = Field.Lerp(0xC4, 0x74, t); b = Field.Lerp(0xD8, 0xB4, t); }
+                        shade = 1;
+                    }
+                    else
+                    {
+                        Ramp(hs[o], LandStops, LandColours, out r, out g, out b);
+                        double sand = beach[o];
+                        r = Field.Lerp(r, 0xEA, sand); g = Field.Lerp(g, 0xDC, sand); b = Field.Lerp(b, 0xB0, sand);
+                    }
+                    rgb[o * 3] = (byte)Field.Clamp(r * shade, 0, 255);
+                    rgb[o * 3 + 1] = (byte)Field.Clamp(g * shade, 0, 255);
+                    rgb[o * 3 + 2] = (byte)Field.Clamp(b * shade, 0, 255);
+                }
+            Png.Save(path, rgb, outSize, outSize);
+        }
+    }
+}
