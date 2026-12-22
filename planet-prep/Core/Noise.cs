@@ -33,21 +33,56 @@ namespace Ninefold.PlanetCore
             }
         }
 
-        private static int Hash(long x, long y, long z, long seed)
+        private const ulong HashX = 0x9E3779B97F4A7C15UL, HashY = 0xC2B2AE3D27D4EB4FUL, HashZ = 0x165667B19E3779F9UL, HashSeed = 0xD6E8FEB86659FD93UL;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        private static int Mix(ulong h)
         {
             unchecked
             {
-                ulong h = (ulong)x * 0x9E3779B97F4A7C15UL + (ulong)y * 0xC2B2AE3D27D4EB4FUL
-                        + (ulong)z * 0x165667B19E3779F9UL + (ulong)seed * 0xD6E8FEB86659FD93UL;
                 h ^= h >> 29; h *= 0xBF58476D1CE4E5B9UL; h ^= h >> 32;
                 return (int)(h & 255UL);
             }
         }
 
-        /// <summary>Noise value only.</summary>
+        /// <summary>Noise value only (the same value as the overload with slopes, at about half the work).</summary>
         public static double At(double x, double y, double z, int seed)
         {
-            return At(x, y, z, seed, out _, out _, out _);
+            double fx0 = Math.Floor(x), fy0 = Math.Floor(y), fz0 = Math.Floor(z);
+            long ix = (long)fx0, iy = (long)fy0, iz = (long)fz0;
+            double fx = x - fx0, fy = y - fy0, fz = z - fz0;
+
+            double ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+            double uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+            double uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+
+            // The eight corners' numbers share most of their arithmetic: one corner's sum, then steps along each axis.
+            int a, b, c, d, e, f, g, h;
+            unchecked
+            {
+                ulong h0 = (ulong)ix * HashX + (ulong)iy * HashY + (ulong)iz * HashZ + (ulong)(long)seed * HashSeed;
+                a = Mix(h0); b = Mix(h0 + HashX); c = Mix(h0 + HashY); d = Mix(h0 + HashX + HashY);
+                ulong h1 = h0 + HashZ;
+                e = Mix(h1); f = Mix(h1 + HashX); g = Mix(h1 + HashY); h = Mix(h1 + HashX + HashY);
+            }
+            double[] gx = Gx, gy = Gy, gz = Gz;
+
+            double va = gx[a] * fx + gy[a] * fy + gz[a] * fz;
+            double vb = gx[b] * (fx - 1) + gy[b] * fy + gz[b] * fz;
+            double vc = gx[c] * fx + gy[c] * (fy - 1) + gz[c] * fz;
+            double vd = gx[d] * (fx - 1) + gy[d] * (fy - 1) + gz[d] * fz;
+            double ve = gx[e] * fx + gy[e] * fy + gz[e] * (fz - 1);
+            double vf = gx[f] * (fx - 1) + gy[f] * fy + gz[f] * (fz - 1);
+            double vg = gx[g] * fx + gy[g] * (fy - 1) + gz[g] * (fz - 1);
+            double vh = gx[h] * (fx - 1) + gy[h] * (fy - 1) + gz[h] * (fz - 1);
+
+            double k1 = vb - va, k2 = vc - va, k3 = ve - va;
+            double k4 = va - vb - vc + vd, k5 = va - vc - ve + vg, k6 = va - vb - ve + vf;
+            double k7 = -va + vb + vc - vd + ve - vf - vg + vh;
+
+            double value = va + ux * k1 + uy * k2 + uz * k3 + ux * uy * k4 + uy * uz * k5 + uz * ux * k6 + ux * uy * uz * k7;
+            const double scale = 1.6;   // brings the usual range close to -1..1
+            return value * scale;
         }
 
         /// <summary>Noise value and its exact slope along x, y and z.</summary>
@@ -64,10 +99,14 @@ namespace Ninefold.PlanetCore
             double duy = 30 * fy * fy * (fy * (fy - 2) + 1);
             double duz = 30 * fz * fz * (fz * (fz - 2) + 1);
 
-            int a = Hash(ix, iy, iz, seed), b = Hash(ix + 1, iy, iz, seed);
-            int c = Hash(ix, iy + 1, iz, seed), d = Hash(ix + 1, iy + 1, iz, seed);
-            int e = Hash(ix, iy, iz + 1, seed), f = Hash(ix + 1, iy, iz + 1, seed);
-            int g = Hash(ix, iy + 1, iz + 1, seed), h = Hash(ix + 1, iy + 1, iz + 1, seed);
+            int a, b, c, d, e, f, g, h;
+            unchecked
+            {
+                ulong h0 = (ulong)ix * HashX + (ulong)iy * HashY + (ulong)iz * HashZ + (ulong)(long)seed * HashSeed;
+                a = Mix(h0); b = Mix(h0 + HashX); c = Mix(h0 + HashY); d = Mix(h0 + HashX + HashY);
+                ulong h1 = h0 + HashZ;
+                e = Mix(h1); f = Mix(h1 + HashX); g = Mix(h1 + HashY); h = Mix(h1 + HashX + HashY);
+            }
 
             double va = Gx[a] * fx + Gy[a] * fy + Gz[a] * fz;
             double vb = Gx[b] * (fx - 1) + Gy[b] * fy + Gz[b] * fz;
