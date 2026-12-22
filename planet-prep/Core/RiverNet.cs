@@ -341,6 +341,49 @@ namespace Ninefold.PlanetCore
                 }
         }
 
+        /// <summary>
+        /// The nearest running river or stream within <paramref name="max"/> metres (or, with
+        /// <paramref name="dry"/>, the nearest dry wash): the closest point of its middle line, and how far it
+        /// is to its bank. Positions are on the baked map.
+        /// </summary>
+        public bool Nearest(double x, double z, double max, bool dry, out double px, out double pz, out double distance)
+        {
+            px = x; pz = z; distance = double.MaxValue;
+            if (_items == null) return false;
+            int bx0 = Math.Max(0, (int)((x - max - _x0) / Block)), bx1 = Math.Min(_bw - 1, (int)((x + max - _x0) / Block));
+            int bz0 = Math.Max(0, (int)((z - max - _z0) / Block)), bz1 = Math.Min(_bh - 1, (int)((z + max - _z0) / Block));
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                {
+                    int b = bz * _bw + bx;
+                    for (int q = _start[b]; q < _start[b + 1]; q += 2)
+                    {
+                        Reach r = Reaches[_items[q]]; int i = _items[q + 1];
+                        if (r.Dry != dry) continue;
+                        // Too far to matter, judged from its two ends and the room its bends may take?
+                        double limit = Math.Min(max, distance) + Margin(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1])) - Reach0;
+                        double lox = Math.Min(r.X[i], r.X[i + 1]), hix = Math.Max(r.X[i], r.X[i + 1]);
+                        double loz = Math.Min(r.Z[i], r.Z[i + 1]), hiz = Math.Max(r.Z[i], r.Z[i + 1]);
+                        if (x < lox - limit || x > hix + limit || z < loz - limit || z > hiz + limit) continue;
+                        float[] f = FineOf(r, i);
+                        int Sub = f.Length / 2 - 1;
+                        for (int k = 0; k < Sub; k++)
+                        {
+                            double ax = f[k * 2], az = f[k * 2 + 1], vx = f[k * 2 + 2] - ax, vz = f[k * 2 + 3] - az;
+                            double l2 = vx * vx + vz * vz;
+                            double t = l2 > 1e-9 ? ((x - ax) * vx + (z - az) * vz) / l2 : 0;
+                            if (t < 0) t = 0; else if (t > 1) t = 1;
+                            double cx = ax + vx * t, cz = az + vz * t;
+                            double u = (k + t) / Sub;
+                            double half = Width(r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u) * 0.5;
+                            double d = Math.Max(0.0, Math.Sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z)) - half);
+                            if (d < distance) { distance = d; px = cx; pz = cz; }
+                        }
+                    }
+                }
+            return distance <= max;
+        }
+
         /// <summary>Forgets the cached smooth curves (they are rebuilt when next needed).</summary>
         public void Trim()
         {

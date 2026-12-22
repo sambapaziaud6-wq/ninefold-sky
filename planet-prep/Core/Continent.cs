@@ -191,6 +191,133 @@ namespace Ninefold.PlanetCore
             return sum / count;
         }
 
+        /// <summary>
+        /// The nearest fresh water (a running river or stream, or a lake; never the sea, lava or a dry wash)
+        /// within <paramref name="reach"/> metres: a spot in that water, and the distance to its edge.
+        /// </summary>
+        public bool FreshWaterNear(double x, double z, double reach, out double wx, out double wz, out double distance)
+        {
+            wx = x; wz = z; distance = double.MaxValue;
+            ToBaked(x, z, out double u, out double v);
+            double wide = _bend > 0 ? reach * 1.6 + 20.0 : reach;          // the bend can squeeze the map a little
+            if (Rivers.Nearest(u, v, wide, false, out double pu, out double pv, out double bank))
+            {
+                ToWorld(pu, pv, out double rx, out double rz);
+                double middle = Math.Sqrt((pu - u) * (pu - u) + (pv - v) * (pv - v));
+                double d = Math.Max(0.0, Math.Sqrt((rx - x) * (rx - x) + (rz - z) * (rz - z)) - (middle - bank));
+                if (d <= reach) { distance = d; wx = rx; wz = rz; }
+            }
+            int span = (int)Math.Ceiling(wide / Lakes.Cell) + 1;
+            int ci = (int)Math.Floor((u - Lakes.X0) / Lakes.Cell), cj = (int)Math.Floor((v - Lakes.Z0) / Lakes.Cell);
+            for (int j = cj - span; j <= cj + span; j++)
+                for (int i = ci - span; i <= ci + span; i++)
+                {
+                    int id = Lakes.CellId(i, j);
+                    if (id == 0 || Lakes.Lakes[id - 1].Lava) continue;
+                    if (Dem.CentreHeight(i, j) >= Lakes.Lakes[id - 1].Level) continue;          // a lake cell that stands dry
+                    ToWorld(Lakes.X0 + (i + 0.5) * Lakes.Cell, Lakes.Z0 + (j + 0.5) * Lakes.Cell, out double lx, out double lz);
+                    double d = Math.Max(0.0, Math.Sqrt((lx - x) * (lx - x) + (lz - z) * (lz - z)) - 0.5 * Lakes.Cell);
+                    if (d < distance && d <= reach) { distance = d; wx = lx; wz = lz; }
+                }
+            return distance <= reach;
+        }
+
+        /// <summary>
+        /// The nearest dry wash within <paramref name="reach"/> metres. No water runs in it, but there is
+        /// groundwater under its gravel: the place to dig a well in dry country.
+        /// </summary>
+        public bool WashNear(double x, double z, double reach, out double wx, out double wz, out double distance)
+        {
+            wx = x; wz = z; distance = double.MaxValue;
+            ToBaked(x, z, out double u, out double v);
+            double wide = _bend > 0 ? reach * 1.6 + 20.0 : reach;
+            if (!Rivers.Nearest(u, v, wide, true, out double pu, out double pv, out double bank)) return false;
+            ToWorld(pu, pv, out wx, out wz);
+            double middle = Math.Sqrt((pu - u) * (pu - u) + (pv - v) * (pv - v));
+            distance = Math.Max(0.0, Math.Sqrt((wx - x) * (wx - x) + (wz - z) * (wz - z)) - (middle - bank));
+            return distance <= reach;
+        }
+
+        /// <summary>A place fit to build on, as found by <see cref="FindSite"/>.</summary>
+        public struct Site
+        {
+            public bool Found;
+            public double X, Z;
+            /// <summary>The height to level the site at (use it as the pad's altitude).</summary>
+            public double Altitude;
+            /// <summary>Steepest broad slope across the site, in degrees.</summary>
+            public double SlopeDegrees;
+            /// <summary>Metres from the middle of the site to the nearest fresh water (or, with
+            /// <see cref="NeedsWell"/>, to the dry wash where a well will find water).</summary>
+            public double WaterDistance;
+            /// <summary>True in dry country: no running water or lake is near, so the site needs a well.</summary>
+            public bool NeedsWell;
+        }
+
+        /// <summary>
+        /// Finds the nearest sound place for a village, camp or hall of the given radius to where it is wanted:
+        /// dry all over, clear of river channels and of the tide, on ground no steeper than
+        /// <paramref name="maxSlopeDegrees"/>, and with fresh water within <paramref name="waterWithin"/> metres
+        /// (0 to not ask for water). In dry country a dry wash counts, and the site is marked as needing a
+        /// well. Looks no farther than <paramref name="search"/> metres.
+        /// </summary>
+        public Site FindSite(double x, double z, double radius, double search = 1500.0, double maxSlopeDegrees = 8.0, double waterWithin = 400.0)
+        {
+            var best = new Site(); double bestScore = double.MaxValue;
+            double step = Math.Max(40.0, radius * 0.75);
+            for (double r = 0; r <= search; r += step)
+            {
+                int around = r <= 0 ? 1 : Math.Max(6, (int)(2 * Math.PI * r / step));
+                for (int k = 0; k < around; k++)
+                {
+                    double a = 2 * Math.PI * k / around + r * 0.013, cx = x + Math.Cos(a) * r, cz = z + Math.Sin(a) * r;
+                    if (!TrySite(cx, cz, radius, maxSlopeDegrees, waterWithin, out Site site)) continue;
+                    // Nearest first; among near-equals the gentler ground with water a short walk away wins.
+                    double score = r + 12.0 * site.SlopeDegrees + (waterWithin > 0 ? 0.25 * Math.Abs(site.WaterDistance - (radius + 60.0)) : 0);
+                    if (score < bestScore) { bestScore = score; best = site; }
+                }
+                if (best.Found && r >= bestScore) break;        // nothing farther out can score better
+            }
+            return best;
+        }
+
+        private bool TrySite(double cx, double cz, double radius, double maxSlopeDegrees, double waterWithin, out Site site)
+        {
+            site = new Site { X = cx, Z = cz };
+            double limit = Math.Tan(maxSlopeDegrees * Math.PI / 180.0);
+            GroundSample c = Sample(cx, cz);
+            if (c.Wet || c.BroadSlope > limit || c.Ground < 2.0) return false;
+            double lo = double.MaxValue, hi = double.MinValue, sum = 0, steepest = c.BroadSlope; int count = 0;
+            for (int ring = 0; ring <= 2; ring++)
+            {
+                double r = ring == 0 ? 0 : radius * (ring == 1 ? 0.55 : 1.0);
+                int around = ring == 0 ? 1 : (ring == 1 ? 8 : 14);
+                for (int k = 0; k < around; k++)
+                {
+                    double a = 2 * Math.PI * k / around + ring * 0.4, px = cx + Math.Cos(a) * r, pz = cz + Math.Sin(a) * r;
+                    GroundSample g = ring == 0 ? c : Sample(px, pz);
+                    if (g.Wet || g.Ground < 2.0) return false;                               // water, or within reach of tide and storm waves
+                    if (g.Reach >= 0 && g.RiverDistance < g.RiverHalfWidth + 6.0) return false; // a channel or its bank, running or dry
+                    if (g.BroadSlope > limit) return false;
+                    if (g.BroadSlope > steepest) steepest = g.BroadSlope;
+                    double broad = HeightBroad(px, pz);
+                    if (broad < lo) lo = broad; if (broad > hi) hi = broad;
+                    sum += broad; count++;
+                }
+            }
+            if (hi - lo > 2.0 * radius * limit) return false;
+            site.Altitude = sum / count;
+            site.SlopeDegrees = Math.Atan(steepest) * 180.0 / Math.PI;
+            if (waterWithin > 0)
+            {
+                if (FreshWaterNear(cx, cz, waterWithin, out _, out _, out double d)) site.WaterDistance = d;
+                else if (WashNear(cx, cz, waterWithin, out _, out _, out d)) { site.WaterDistance = d; site.NeedsWell = true; }
+                else return false;
+            }
+            site.Found = true;
+            return true;
+        }
+
         private double ApplyPads(double x, double z, double natural, ref double calm)
         {
             if (_pads.Count == 0) return natural;

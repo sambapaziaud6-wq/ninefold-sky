@@ -379,6 +379,45 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void AVillageSiteIsDryGentleAndNearFreshWater()
+        {
+            Continent w = World();
+            // Willowmere's own green is a sound site: the search should not wander far from it.
+            Continent.Site home = w.FindSite(0, 0, 90);
+            Assert.That(home.Found, Is.True, "no site at Willowmere");
+            Assert.That(Math.Sqrt(home.X * home.X + home.Z * home.Z), Is.LessThan(400));
+            int asked = 0, found = 0, wells = 0;
+            for (int s = 0; s < 4000 && asked < 60; s++)
+            {
+                double x = -180000 + Noise.Random01(s, 1, 0, 53) * 400000, z = -200000 + Noise.Random01(s, 2, 0, 53) * 400000;
+                GroundSample g = w.Sample(x, z);
+                if (g.Wet || g.Ground < 5 || g.Ground > 1500 || g.BroadSlope > 0.25) continue;      // lowlands and hills, where people live
+                asked++;
+                Continent.Site site = w.FindSite(x, z, 80);
+                if (!site.Found) continue;
+                found++;
+                Assert.That(Math.Sqrt((site.X - x) * (site.X - x) + (site.Z - z) * (site.Z - z)), Is.LessThanOrEqualTo(1500.5));
+                Assert.That(site.SlopeDegrees, Is.LessThanOrEqualTo(8.01));
+                Assert.That(site.WaterDistance, Is.LessThanOrEqualTo(400.0));
+                for (int k = 0; k < 24; k++)
+                {
+                    double a = k * Math.PI / 12, r = k % 2 == 0 ? 80 : 40;
+                    Assert.That(w.Sample(site.X + Math.Cos(a) * r, site.Z + Math.Sin(a) * r).Wet, Is.False, "part of a village site is under water");
+                }
+                if (site.NeedsWell) { wells++; Assert.That(w.WashNear(site.X, site.Z, 400, out _, out _, out _), Is.True); continue; }
+                Assert.That(w.FreshWaterNear(site.X, site.Z, 400, out double wx, out double wz, out double far), Is.True);
+                Assert.That(far, Is.LessThanOrEqualTo(400.0));
+                // The spot it names really is water, and really is about that far.
+                GroundSample water = w.Sample(wx, wz);
+                Assert.That(water.Wet && (water.Kind == WaterKind.River || water.Kind == WaterKind.Lake), Is.True, "the fresh water named for a site is not water");
+                Assert.That(Math.Sqrt((wx - site.X) * (wx - site.X) + (wz - site.Z) * (wz - site.Z)), Is.LessThanOrEqualTo(400.0 + 160.0));
+            }
+            Assert.That(asked, Is.EqualTo(60));
+            Assert.That(wells, Is.LessThan(found / 2), "most sites should have running water or a lake");
+            Assert.That(found, Is.GreaterThanOrEqualTo(51), "a sound village site should exist within 1.5 km of most lowland places");
+        }
+
+        [Test]
         public void NoLandIsFlatAndWaterIsNeverFar()
         {
             Continent w = World();

@@ -43,6 +43,20 @@ Pads are levelled building sites (flat to `Inner`, eased back to natural ground 
 while loading, before any thread reads the ground. A river still cuts its channel through a pad.
 `world.SiteAltitude(x, z, radius)` gives the natural height a new site would stand at.
 
+## Where to build, and where the water is
+
+```csharp
+Continent.Site s = world.FindSite(wantedX, wantedZ, radius);     // search 1.5 km, slope up to 8 degrees, water within 400 m
+if (s.Found) world.AddPad(new Pad { X = s.X, Z = s.Z, Altitude = s.Altitude, Inner = radius, Outer = radius * 1.7 });
+
+bool any = world.FreshWaterNear(x, z, 1500, out double wx, out double wz, out double metres);   // river, stream or lake
+bool dry = world.WashNear(x, z, 400, out wx, out wz, out metres);                                 // dry wash: dig a well
+```
+
+`FindSite` returns the nearest sound place to the wanted one: dry all over, clear of channels and of the tide, gentle,
+and with fresh water a short walk away. In dry country a dry wash counts and `s.NeedsWell` is set: put a well there.
+`FreshWaterNear` is the one to use for animals going to drink and for "is there water near here".
+
 ## Water meshes
 
 Rivers and lakes are stored on the baked map, and the world is that map seen through a gentle bend (see below).
