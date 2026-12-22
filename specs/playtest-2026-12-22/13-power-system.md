@@ -111,7 +111,8 @@ the opposite element, the right place, a better treasure, surprise, exhausting t
 - **Dragons and other divine beasts** grow by purifying their bloodline, live very long, and show their rank by size. [S]
 - **Demons** use their own Demon Qi. [S]
 - **Element in the blood.** Dragons, phoenixes and demons are born with an element; learning another is harder. [Samba] The sources show separate powers for these peoples, but do not state this rule.
-- **Elves, dwarves and spiritborn** cultivate like humans, keeping the small differences in learning speed we already have. [O]
+- **Elves and dwarves** cultivate like humans, keeping the small differences in learning speed we already have. [O]
+- **No Spiritborn.** The playable peoples are humans, elves, beastkin and dwarves. The Spiritborn are removed, because we found no people like them in the chapter titles and guides we could check. [Samba] The old prototype code still lists them; take them out when building resumes.
 - **Limits.** NPCs never pass the limit they were born with. Players can. [Samba]
 
 ## 9. Treasures, pills and formations
