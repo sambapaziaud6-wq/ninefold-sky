@@ -79,6 +79,27 @@ namespace Ninefold.PlanetCore
             ToWorld(u, v, out wx, out wz);
         }
 
+        /// <summary>
+        /// The other way round: where on the drawn continent a place of the world was. Use it to ask a question
+        /// that was written against the drawing about a place of the world, such as which side of a drawn
+        /// border line it falls on, so that the border bends with the range it was drawn along.
+        /// </summary>
+        public void ToDrawing(double wx, double wz, out double x, out double z)
+        {
+            ToBaked(wx, wz, out double u, out double v);
+            x = u; z = v;
+            if (Drawing == null) return;
+            // The bend is slow (a point never moves more than a fraction of the way its neighbours do), so
+            // stepping back by the bend found so far closes in on the answer quickly.
+            for (int i = 0; i < 12; i++)
+            {
+                Drawing.Shift(x, z, out double dx, out double dz);
+                double nx = u - dx, nz = v - dz, moved = Math.Abs(nx - x) + Math.Abs(nz - z);
+                x = nx; z = nz;
+                if (moved < 0.01) break;
+            }
+        }
+
         /// <summary>Loads hearthland.dem, hearthland.rivers and hearthland.lakes (and the climate and drawing maps, when there) from a folder.</summary>
         public static Continent Load(string folder)
         {

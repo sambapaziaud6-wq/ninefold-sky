@@ -341,6 +341,16 @@ namespace Ninefold.PlanetCore.Tests
             }
             Assert.That(found, Is.EqualTo(4));
             Assert.That(farthest, Is.GreaterThan(2000), "the drawing was meant to be bent: no pass moved");
+            // And back: a place of the world is found again on the drawing, anywhere on the continent.
+            double worst = 0;
+            for (int k = 0; k < 4000; k++)
+            {
+                double x = -220000 + Noise.Random01(k, 1, 0, 77) * 480000, z = -240000 + Noise.Random01(k, 2, 0, 77) * 480000;
+                w.FromDrawing(x, z, out double wx, out double wz);
+                w.ToDrawing(wx, wz, out double bx2, out double bz2);
+                worst = Math.Max(worst, Math.Sqrt((bx2 - x) * (bx2 - x) + (bz2 - z) * (bz2 - z)));
+            }
+            Assert.That(worst, Is.LessThan(1.0), "ToDrawing should undo FromDrawing");
             // The map survives saving.
             using (var m = new MemoryStream())
             {

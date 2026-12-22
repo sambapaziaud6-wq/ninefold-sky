@@ -145,6 +145,9 @@ world.FromDrawing(x, z, out double wx, out double wz);     // metres in, world m
 Any list of places that was written against the drawing (towns, sects, quest places, in the layout's own
 kilometres) must go through `FromDrawing` before it is used, and only then to `FindSite`. That keeps a town at
 the foot of its pass however the pass was moved. `hearthland.places.tsv` is already in world positions.
+`world.ToDrawing(wx, wz, out x, out z)` goes the other way: use it to ask a question written against the
+drawing about a place of the world (which side of a drawn border line is this village on?), so that borders
+bend with the ranges they were drawn along.
 The bend itself is in `Bake/Hearthland.cs` (`Pushes` and `Place`); the bake writes it to `hearthland.drawing`.
 
 ## Where to build, and where the water is
