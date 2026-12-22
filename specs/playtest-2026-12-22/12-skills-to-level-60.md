@@ -6,6 +6,8 @@ Read as: **build everything needed for levels 1 to 60 first.** Levels 61 to 100 
 
 The rule is Samba's. The counts, chances, percentages and the first list below are proposals to tune. Every skill name is our own. Builds on `game-skills` (sources, learning, mastery), `game-weapons` (grades), `10-how-people-grow.md` and `11-fights-by-realm.md`.
 
+> The rules of Qi, elements and grades are in `13-power-system.md`, which wins if the two disagree.
+
 ## 0. Three kinds
 
 | Kind | From when | What it does |
