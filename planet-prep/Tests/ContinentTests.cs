@@ -379,6 +379,129 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void RiverFilesKeepNamesOfAnyLengthAndHandPlacedPoints()
+        {
+            Dem dem = MakeDem();
+            RiverNet net = MakeRivers(dem);
+            net.Reaches[0].Name = "Rivière de l'Étang 河 " + new string('n', 300);          // longer than 127 bytes, with accents
+            net.Reaches[1].Name = "Brook";
+            net.Reaches[1].Dry = true;
+            net.Reaches[0].Fixed = new bool[net.Reaches[0].Count]; net.Reaches[0].Fixed[3] = true;
+            net.Reaches[0].Lake[5] = 7;
+            var ms = new MemoryStream();
+            net.Save(ms); ms.Position = 0;
+            RiverNet back = RiverNet.Load(ms);
+            Assert.That(back.Reaches[0].Name, Is.EqualTo(net.Reaches[0].Name));
+            Assert.That(back.Reaches[1].Name, Is.EqualTo("Brook"));
+            Assert.That(back.Reaches[1].Dry, Is.True);
+            Assert.That(back.Reaches[0].Dry, Is.False);
+            Assert.That(back.Reaches[0].Fixed[3], Is.True);
+            Assert.That(back.Reaches[0].Fixed[2], Is.False);
+            Assert.That(back.Reaches[1].Fixed, Is.Null);
+            Assert.That(back.Reaches[0].Lake[5], Is.EqualTo(7));
+            for (int k = 0; k < 9; k++)
+            {
+                Assert.That(back.Reaches[0].X[k], Is.EqualTo(Math.Round(net.Reaches[0].X[k] * 4) / 4).Within(1e-3));
+                Assert.That(back.Reaches[0].AreaKm2[k], Is.EqualTo(net.Reaches[0].AreaKm2[k]));
+            }
+            // A file cut short is refused, not half read.
+            byte[] whole = ms.ToArray();
+            Assert.That(() => RiverNet.Load(new MemoryStream(whole, 0, whole.Length / 2)), Throws.Exception);
+        }
+
+        [Test]
+        public void ARiversRibbonCoversItsWaterAndStopsAtItsBanks()
+        {
+            Continent w = World();
+            int inside = 0, insideWet = 0, outside = 0, outsideDry = 0, joints = 0;
+            double widest = 0, narrowest = 9;
+            for (int s = 0; s < 4000; s++)
+            {
+                int ri = (int)(Noise.Random01(s, 1, 0, 91) * w.Rivers.Reaches.Count);
+                Reach r = w.Rivers.Reaches[ri];
+                if (r.Dry || r.Count < 4) continue;
+                int i = 1 + (int)(Noise.Random01(s, 2, 0, 91) * (r.Count - 3));
+                if (r.Lake[i] != 0 || r.Lake[i + 1] != 0 || r.Lake[i + 2] != 0 || r.Surface[i + 2] < 0.5) continue;      // lakes and tidal mouths have no banks
+                double grid = s % 2 == 0 ? 0 : 9.375;
+                float[] a = w.Ribbon(ri, i, grid, 0), b = w.Ribbon(ri, i + 1, grid, 0);
+                // The next stretch starts exactly where this one ends.
+                for (int k = 0; k < 5; k++) Assert.That(b[k], Is.EqualTo(a[a.Length - 5 + k]).Within(0.05), "two stretches of one river do not meet");
+                joints++;
+                int q = (a.Length / 5) / 2 * 5;
+                double lx = a[q], lz = a[q + 1], rx = a[q + 2], rz = a[q + 3], level = a[q + 4];
+                double mx = 0.5 * (lx + rx), mz = 0.5 * (lz + rz), wide = Math.Sqrt((lx - rx) * (lx - rx) + (lz - rz) * (lz - rz));
+                w.ToBaked(lx, lz, out double lu, out double lv); w.ToBaked(rx, rz, out double ru, out double rv);
+                double nominal = Math.Sqrt((lu - ru) * (lu - ru) + (lv - rv) * (lv - rv));
+                widest = Math.Max(widest, wide / nominal); narrowest = Math.Min(narrowest, wide / nominal);
+                // Water from the middle out to nine tenths of the way to each edge, at the ribbon's own level.
+                foreach (double f in new[] { 0.0, 0.9, -0.9 })
+                {
+                    GroundSample g = w.Sample(mx + (lx - mx) * f, mz + (lz - mz) * f, grid);
+                    inside++;
+                    if (g.Wet && Math.Abs(g.Water - level) < 0.6) insideWet++;
+                }
+                // And none a little beyond each edge, unless another water lies there.
+                foreach (double f in new[] { 1.0, -1.0 })
+                {
+                    double ex = mx + (lx - mx) * f, ez = mz + (lz - mz) * f, el = Math.Max(1e-6, 0.5 * wide);
+                    GroundSample g = w.Sample(ex + (ex - mx) / el * (1.0 + 0.4 * grid), ez + (ez - mz) / el * (1.0 + 0.4 * grid), grid);
+                    outside++;
+                    if (!g.Wet || g.Reach != ri) outsideDry++;
+                }
+            }
+            Assert.That(joints, Is.GreaterThan(800));
+            Assert.That(insideWet, Is.GreaterThan(inside * 0.985), "a ribbon lies where there is no water");
+            Assert.That(outsideDry, Is.GreaterThan(outside * 0.97), "water runs on beyond the ribbon's edge");
+            // The bend really does change widths, which is why the ribbon follows the real edges.
+            Assert.That(widest, Is.GreaterThan(1.15)); Assert.That(narrowest, Is.LessThan(0.87));
+        }
+
+        [Test]
+        public void TheQuickDryTestNeverCallsWetGroundDry()
+        {
+            Continent w = World();
+            int land = 0, sure = 0, checkedNear = 0;
+            for (int s = 0; s < 60000; s++)
+            {
+                double x, z;
+                if (s % 3 == 0) { x = -200000 + Noise.Random01(s, 1, 0, 67) * 440000; z = -230000 + Noise.Random01(s, 2, 0, 67) * 460000; }
+                else
+                {
+                    // Close to some stream, where it matters most.
+                    Reach r = w.Rivers.Reaches[(int)(Noise.Random01(s, 3, 0, 67) * w.Rivers.Reaches.Count)];
+                    int k = (int)(Noise.Random01(s, 4, 0, 67) * r.Count);
+                    double reach = s % 3 == 1 ? 60 : 400;
+                    w.ToWorld(r.X[k], r.Z[k], out x, out z);
+                    x += (Noise.Random01(s, 5, 0, 67) * 2 - 1) * reach; z += (Noise.Random01(s, 6, 0, 67) * 2 - 1) * reach;
+                }
+                double clear = w.DryWithin(x, z);
+                GroundSample here = w.Sample(x, z);
+                if (!here.Wet) land++;
+                if (clear <= 0) continue;
+                sure++;
+                Assert.That(here.Wet, Is.False, $"called dry, but there is water at ({x:F0}, {z:F0})");
+                Assert.That(w.Sample(x, z, 9.375).Wet, Is.False, $"called dry, but a coarse mesh has water at ({x:F0}, {z:F0})");
+                Assert.That(w.DryWithin(x, z), Is.EqualTo(clear), "the remembered answer differs from the first");
+                // Nor anywhere within the distance it promised.
+                for (int t = 0; t < 4; t++)
+                {
+                    double angle = Noise.Random01(s, 7, t, 67) * 2 * Math.PI, far = clear * Math.Sqrt(Noise.Random01(s, 8, t, 67));
+                    double px = x + Math.Cos(angle) * far, pz = z + Math.Sin(angle) * far;
+                    Assert.That(w.Sample(px, pz, t % 2 == 0 ? 0 : 12.0).Wet, Is.False, $"promised {clear:F0} m dry around ({x:F0}, {z:F0}) but ({px:F0}, {pz:F0}) is wet");
+                    checkedNear++;
+                }
+            }
+            Assert.That(checkedNear, Is.GreaterThan(20000));
+            // It has to be of use: most dry places should get a quick answer, even with two thirds of them chosen beside streams.
+            Assert.That(sure, Is.GreaterThan(land * 0.55), "the quick test gives up too often");
+            // Out at sea and beside a lake it must not claim anything.
+            Assert.That(w.DryWithin(-230000, -250000), Is.EqualTo(0));
+            LakeInfo lake = w.Lakes.Lakes[0];
+            w.ToWorld(lake.X, lake.Z, out double kx, out double kz);
+            Assert.That(w.DryWithin(kx, kz), Is.EqualTo(0));
+        }
+
+        [Test]
         public void AVillageSiteIsDryGentleAndNearFreshWater()
         {
             Continent w = World();

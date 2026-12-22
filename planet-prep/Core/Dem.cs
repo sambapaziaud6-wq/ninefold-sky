@@ -58,6 +58,25 @@ namespace Ninefold.PlanetCore
 
         public double At(double x, double z) => At(x, z, out _, out _, out _);
 
+        /// <summary>
+        /// The lowest cell among all those <see cref="At(double, double, out double, out double, out double)"/>
+        /// can read from for any place within <paramref name="reach"/> metres of this one. The ground read
+        /// anywhere in that circle is never lower than this.
+        /// </summary>
+        public double LowestWithin(double x, double z, double reach)
+        {
+            int more = (int)Math.Ceiling(Math.Max(0.0, reach) / Cell);
+            int ix = (int)Math.Floor((x - X0) / Cell - 0.5), iz = (int)Math.Floor((z - Z0) / Cell - 0.5);
+            double low = double.MaxValue;
+            for (int j = iz - 1 - more; j <= iz + 2 + more; j++)
+                for (int i = ix - 1 - more; i <= ix + 2 + more; i++)
+                {
+                    double h = CentreHeight(i, j);
+                    if (h < low) low = h;
+                }
+            return low;
+        }
+
         /// <summary>Smooth altitude and its slope (metres of rise per metre east and per metre north).</summary>
         public double At(double x, double z, out double dx, out double dz) => At(x, z, out dx, out dz, out _);
 

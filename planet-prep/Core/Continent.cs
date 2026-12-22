@@ -121,17 +121,80 @@ namespace Ninefold.PlanetCore
                     + Bend3 * Noise.At(x / BendLength3, 23.1, z / BendLength3, Seed + 76));
         }
 
+        // The bend again, with how the baked position changes as the world position does: a = du/dx,
+        // b = du/dz, c = dv/dx, d = dv/dz. Gives exactly the u and v of ToBaked.
+        private void BendSlopes(double x, double z, out double u, out double v, out double a, out double b, out double c, out double d)
+        {
+            u = x; v = z; a = 1; b = 0; c = 0; d = 1;
+            if (_bend <= 0) return;
+            double ox = x < _stillMinX ? _stillMinX - x : (x > _stillMaxX ? x - _stillMaxX : 0);
+            double oz = z < _stillMinZ ? _stillMinZ - z : (z > _stillMaxZ ? z - _stillMaxZ : 0);
+            double outside = Math.Sqrt(ox * ox + oz * oz);
+            double still = Smooth(0, _stillRamp, outside);
+            double k = _bend * still;
+            if (k <= 0) return;
+            double east = Dem.X0 + Dem.W * Dem.Cell - x, west = x - Dem.X0, north = Dem.Z0 + Dem.H * Dem.Cell - z, south = z - Dem.Z0;
+            double rim = Math.Min(Math.Min(west, east), Math.Min(south, north));
+            double edge = Smooth(0, 3000, rim);
+            k *= edge;
+            if (k <= 0) return;
+
+            double n1 = Noise.At(x / BendLength1, 11.3, z / BendLength1, Seed + 71, out double n1x, out _, out double n1z);
+            double n2 = Noise.At(x / BendLength2, 4.1, z / BendLength2, Seed + 73, out double n2x, out _, out double n2z);
+            double n3 = Noise.At(x / BendLength3, 8.7, z / BendLength3, Seed + 75, out double n3x, out _, out double n3z);
+            double m1 = Noise.At(x / BendLength1, 27.9, z / BendLength1, Seed + 72, out double m1x, out _, out double m1z);
+            double m2 = Noise.At(x / BendLength2, 19.5, z / BendLength2, Seed + 74, out double m2x, out _, out double m2z);
+            double m3 = Noise.At(x / BendLength3, 23.1, z / BendLength3, Seed + 76, out double m3x, out _, out double m3z);
+            double du = Bend1 * n1 + Bend2 * n2 + Bend3 * n3, dv = Bend1 * m1 + Bend2 * m2 + Bend3 * m3;
+            u += k * du; v += k * dv;
+
+            // How the strength itself changes: across the ramp around the still valley and across the rim of the map.
+            double kx = 0, kz = 0;
+            double ts = outside / _stillRamp;
+            if (ts > 0 && ts < 1 && outside > 0)
+            {
+                double g = 6 * ts * (1 - ts) / _stillRamp * _bend * edge;
+                kx += g * (x < _stillMinX ? -ox : ox) / outside; kz += g * (z < _stillMinZ ? -oz : oz) / outside;
+            }
+            double tr = rim / 3000.0;
+            if (tr > 0 && tr < 1)
+            {
+                double g = 6 * tr * (1 - tr) / 3000.0 * _bend * still;
+                if (rim == west) kx += g; else if (rim == east) kx -= g; else if (rim == south) kz += g; else kz -= g;
+            }
+            a = 1 + k * (Bend1 * n1x / BendLength1 + Bend2 * n2x / BendLength2 + Bend3 * n3x / BendLength3) + du * kx;
+            b = k * (Bend1 * n1z / BendLength1 + Bend2 * n2z / BendLength2 + Bend3 * n3z / BendLength3) + du * kz;
+            c = k * (Bend1 * m1x / BendLength1 + Bend2 * m2x / BendLength2 + Bend3 * m3x / BendLength3) + dv * kx;
+            d = 1 + k * (Bend1 * m1z / BendLength1 + Bend2 * m2z / BendLength2 + Bend3 * m3z / BendLength3) + dv * kz;
+        }
+
         /// <summary>The place of the world where a point of the baked map (a river point, a lake cell corner) lies.</summary>
         public void ToWorld(double u, double v, out double x, out double z)
         {
             x = u; z = v;
-            if (_bend <= 0) return;
-            for (int it = 0; it < 24; it++)
+            if (_bend > 0) Unbend(u, v, ref x, ref z);
+        }
+
+        // Finds the world place of a baked point, starting from a first guess (x, z): Newton's method with the
+        // bend's exact slopes, falling back to plain stepping wherever a full step would not come closer.
+        private void Unbend(double u, double v, ref double x, ref double z)
+        {
+            BendSlopes(x, z, out double bu, out double bv, out double a, out double b, out double c, out double d);
+            double eu = u - bu, ev = v - bv, miss = eu * eu + ev * ev;
+            for (int it = 0; it < 40 && miss > 1e-9; it++)
             {
-                ToBaked(x, z, out double bu, out double bv);
-                double ex = u - bu, ez = v - bv;
-                x += ex; z += ez;
-                if (ex * ex + ez * ez < 1e-6) break;
+                double det = a * d - b * c;
+                bool full = det > 0.2;
+                double nx = full ? x + (d * eu - b * ev) / det : x + eu, nz = full ? z + (a * ev - c * eu) / det : z + ev;
+                BendSlopes(nx, nz, out bu, out bv, out double a2, out double b2, out double c2, out double d2);
+                double eu2 = u - bu, ev2 = v - bv, miss2 = eu2 * eu2 + ev2 * ev2;
+                if (full && miss2 > miss)
+                {
+                    nx = x + eu; nz = z + ev;
+                    BendSlopes(nx, nz, out bu, out bv, out a2, out b2, out c2, out d2);
+                    eu2 = u - bu; ev2 = v - bv; miss2 = eu2 * eu2 + ev2 * ev2;
+                }
+                x = nx; z = nz; eu = eu2; ev = ev2; miss = miss2; a = a2; b = b2; c = c2; d = d2;
             }
         }
 
@@ -151,12 +214,111 @@ namespace Ninefold.PlanetCore
             float[] baked = Rivers.Channel(reach, i);
             if (_bend <= 0) return baked;
             var bent = new float[baked.Length];
+            double x = 0, z = 0;
             for (int k = 0; k + 1 < baked.Length; k += 2)
             {
-                ToWorld(baked[k], baked[k + 1], out double x, out double z);
+                // Each point starts from where the one before it ended up: they are neighbours.
+                if (k == 0) { x = baked[0]; z = baked[1]; } else { x += baked[k] - baked[k - 2]; z += baked[k + 1] - baked[k - 1]; }
+                Unbend(baked[k], baked[k + 1], ref x, ref z);
                 bent[k] = (float)x; bent[k + 1] = (float)z;
             }
             return bent;
+        }
+
+        /// <summary>
+        /// The water of one stretch of river (point i to i+1 of a reach), ready to draw as a ribbon. For each
+        /// point of its smooth middle line it gives five numbers: the left edge x, z, the right edge x, z
+        /// (world positions; left and right as you look downstream) and the altitude of the water there.
+        /// The edges are the real water's edges as <see cref="Sample"/> shapes the ground with the same
+        /// <paramref name="grid"/> (the bend makes a channel wider or narrower than its nominal width), each
+        /// pushed outward by <paramref name="extra"/> metres so that the bank hides it. Neighbouring stretches
+        /// of one reach share their end points exactly.
+        /// </summary>
+        public float[] Ribbon(int reach, int i, double grid = 0, double extra = 1.5)
+        {
+            Reach r = Rivers.Reaches[reach];
+            float[] mid = Rivers.Channel(reach, i);
+            int n = mid.Length / 2, last = n - 1;
+            // The channel's direction at each end is taken across the joint with the next stretch.
+            double beforeX = mid[0], beforeZ = mid[1], afterX = mid[last * 2], afterZ = mid[last * 2 + 1];
+            if (i > 0) { float[] q = Rivers.Channel(reach, i - 1); beforeX = q[q.Length - 4]; beforeZ = q[q.Length - 3]; }
+            if (i + 2 < r.Count) { float[] q = Rivers.Channel(reach, i + 1); afterX = q[2]; afterZ = q[3]; }
+            bool inLake = r.Lake[i] != 0 && r.Lake[i + 1] != 0;
+            var ribbon = new float[n * 5];
+            double wx = 0, wz = 0;
+            for (int k = 0; k < n; k++)
+            {
+                double cx = mid[k * 2], cz = mid[k * 2 + 1];
+                double px = k > 0 ? mid[k * 2 - 2] : beforeX, pz = k > 0 ? mid[k * 2 - 1] : beforeZ;
+                double qx = k < last ? mid[k * 2 + 2] : afterX, qz = k < last ? mid[k * 2 + 3] : afterZ;
+                double tx = qx - px, tz = qz - pz, tl = Math.Sqrt(tx * tx + tz * tz);
+                if (tl < 1e-9) { tx = 1; tz = 0; } else { tx /= tl; tz /= tl; }
+                double t = (double)k / last;
+                double half = Math.Max(RiverNet.Width(r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * t) * 0.5, 0.75 * grid);
+                double surface = r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * t;
+                if (!inLake && surface < 0) surface = 0;                                   // the tidal reach never lies below the sea
+                // Middle, then both edges, each found from its neighbour.
+                if (k == 0) { wx = cx; wz = cz; } else { wx += cx - mid[k * 2 - 2]; wz += cz - mid[k * 2 - 1]; }
+                if (_bend > 0) Unbend(cx, cz, ref wx, ref wz);
+                double lx = wx - tz * half, lz = wz + tx * half, rx = wx + tz * half, rz = wz - tx * half;
+                if (_bend > 0) { Unbend(cx - tz * half, cz + tx * half, ref lx, ref lz); Unbend(cx + tz * half, cz - tx * half, ref rx, ref rz); }
+                double ll = Math.Sqrt((lx - wx) * (lx - wx) + (lz - wz) * (lz - wz)), rl = Math.Sqrt((rx - wx) * (rx - wx) + (rz - wz) * (rz - wz));
+                if (ll > 1e-6) { lx += (lx - wx) / ll * extra; lz += (lz - wz) / ll * extra; }
+                if (rl > 1e-6) { rx += (rx - wx) / rl * extra; rz += (rz - wz) / rl * extra; }
+                int o = k * 5;
+                ribbon[o] = (float)lx; ribbon[o + 1] = (float)lz; ribbon[o + 2] = (float)rx; ribbon[o + 3] = (float)rz; ribbon[o + 4] = (float)surface;
+            }
+            return ribbon;
+        }
+
+        // ---- a quick "no water near here" ----
+        private const double DryCell = 16.0;
+        // No step in the world is longer than this many times itself on the baked map (the bend's steepest
+        // stretch, worked out from the steepest slope its noise can have, with room to spare).
+        private const double Stretchiest = 3.2;
+        // Water reaches this far beyond a river's nominal bank at most, for ground read with a grid up to 12 m.
+        private const double BankSlack = 12.0;
+        private readonly long[] _dry = new long[1 << 15];
+
+        /// <summary>
+        /// A quick and safe "no water near here": the distance in metres within which there is certainly no
+        /// river, lake or sea water around a place, or 0 when water may be near (then ask <see cref="Sample"/>).
+        /// Dry washes are not water. The first question in a 16 m square costs about one ground reading; the
+        /// answer is then remembered, so asking every frame for a walking animal costs next to nothing. Never
+        /// reports more than 78 m. Holds for ground read with any grid up to 12 m. Safe from any thread.
+        /// </summary>
+        public double DryWithin(double x, double z)
+        {
+            double fx = Math.Floor(x / DryCell), fz = Math.Floor(z / DryCell);
+            if (fx < -8_000_000 || fx > 8_000_000 || fz < -8_000_000 || fz > 8_000_000) return 0;
+            long key = (((long)fx + (1L << 23)) << 24) | ((long)fz + (1L << 23));
+            int slot = (int)(((ulong)key * 0x9E3779B97F4A7C15UL) >> 49);
+            long want = (1L << 52) | key;                                                  // never 0, so an empty slot matches nothing
+            long held = System.Threading.Interlocked.Read(ref _dry[slot]);
+            double mx = (fx + 0.5) * DryCell, mz = (fz + 0.5) * DryCell;
+            double clear;
+            if ((held >> 8) == want) clear = held & 0xFF;
+            else
+            {
+                clear = Clearance(mx, mz);
+                System.Threading.Interlocked.Exchange(ref _dry[slot], (want << 8) | (long)clear);
+            }
+            double left = clear - Math.Sqrt((x - mx) * (x - mx) + (z - mz) * (z - mz));
+            return left > 0 ? left : 0;
+        }
+
+        // Whole metres around a place within which no water can be, worked out on the baked map.
+        private double Clearance(double x, double z)
+        {
+            const double look = 250.0;
+            if (!Dem.Covers(x, z, 0)) return 0;
+            ToBaked(x, z, out double u, out double v);
+            // The sea stands only where one of the cells the ground is read from lies below sea level.
+            if (Dem.LowestWithin(u, v, look) < 0) return 0;
+            if (Lakes.AnyWithin(u, v, look)) return 0;
+            double room = look;
+            if (Rivers.Nearest(u, v, look, false, out _, out _, out double bank)) room = Math.Min(room, bank - BankSlack);
+            return room <= 0 ? 0 : Math.Floor(room / Stretchiest);
         }
 
         // ---- building sites ----

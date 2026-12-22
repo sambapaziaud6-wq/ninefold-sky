@@ -55,6 +55,20 @@ namespace Ninefold.PlanetCore
         }
 
         /// <summary>
+        /// True when <see cref="Near(double, double)"/> could answer with a lake for some place within
+        /// <paramref name="reach"/> metres of this one. False means: certainly no lake water in that circle.
+        /// </summary>
+        public bool AnyWithin(double x, double z, double reach)
+        {
+            int more = 1 + (int)Math.Ceiling(Math.Max(0.0, reach) / Cell);
+            int ci = (int)Math.Floor((x - X0) / Cell), cj = (int)Math.Floor((z - Z0) / Cell);
+            for (int j = cj - more; j <= cj + more; j++)
+                for (int i = ci - more; i <= ci + more; i++)
+                    if (CellId(i, j) != 0) return true;
+            return false;
+        }
+
+        /// <summary>
         /// As <see cref="Near(double, double)"/>, with how strongly the lake holds the place: 1 over the lake
         /// itself, fading smoothly to 0 across the ring of shore cells, so nothing changes abruptly at a cell edge.
         /// </summary>

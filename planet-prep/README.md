@@ -30,7 +30,9 @@ GroundSample g  = world.Sample(x, z, grid);       // ground, water, current, bea
 double broad    = world.HeightBroad(x, z);        // no fine relief, no channels: far views and maps
 ```
 
-`Sample` is safe to call from several threads at once and takes about eight millionths of a second.
+`Sample` is safe to call from several threads at once. Here it takes about two millionths of a second once an
+area has been visited (the first reading in a new square kilometre also builds that square's river curves); Unity's
+Mono is several times slower, so read whole tiles on worker threads.
 
 * `g.Ground` is the solid ground. `g.Water` is the water surface (NaN when dry), `g.Depth` its depth.
 * `g.Kind` is `Sea`, `Lake`, `River`, `Lava` or `None`. Rivers give `FlowX`, `FlowZ` (unit direction) and `Speed` (m/s).
@@ -55,7 +57,21 @@ bool dry = world.WashNear(x, z, 400, out wx, out wz, out metres);               
 
 `FindSite` returns the nearest sound place to the wanted one: dry all over, clear of channels and of the tide, gentle,
 and with fresh water a short walk away. In dry country a dry wash counts and `s.NeedsWell` is set: put a well there.
-`FreshWaterNear` is the one to use for animals going to drink and for "is there water near here".
+`FreshWaterNear` is the one to use for animals going to drink and for "where is the nearest water".
+
+### Quick checks, every frame
+
+```csharp
+double clear = world.DryWithin(x, z);      // metres around the place that certainly hold no water; 0 = ask Sample
+if (clear > 0) return 0;                   // e.g. River.Depth for a walking animal: dry, nothing more to do
+return world.Sample(x, z).Depth;
+```
+
+`DryWithin` is the fast way to say "no water here". It answers for 16 m squares and remembers them, so a creature
+asking every frame pays one ground reading each time it enters a new square and next to nothing otherwise. It never
+calls wet ground dry (river, lake and sea; dry washes are not water), for the ground read with any `grid` up to
+12 m, and about 95% of dry land gets a quick answer. Its answer is also a safe lower bound on the distance to the
+nearest water, up to 78 m: `DryWithin(x, z) > 2` means no water within two metres.
 
 ## Water meshes
 
@@ -64,12 +80,17 @@ So always take river and lake shapes through `world`, which answers in world pos
 
 * **Sea**: one sheet at altitude 0 (game Y -60), as before.
 * **Rivers**: `world.Stretches(minX, minZ, maxX, maxZ, list)` gives every (reach, i) stretch touching a tile.
-  `world.Channel(reach, i)` is that stretch's smooth middle line as world x, z pairs. Along it the water surface
-  runs from `Surface[i]` to `Surface[i + 1]` of `world.Rivers.Reaches[reach]`, and the width is
-  `RiverNet.Width(area)` with `AreaKm2` interpolated the same way. Draw the ribbon a metre and a half wider than
-  the water: the banks hide the edge. Skip stretches whose two ends have `Lake != 0` (the lake sheet covers them)
-  and reaches with `Dry`. Do not use `world.Rivers.Stretches` or `world.Rivers.Channel` for drawing: those are in
-  baked positions.
+  `world.Ribbon(reach, i, grid, extra)` is that stretch's water, ready to draw: for each point of its smooth
+  middle line five numbers, the left edge x, z, the right edge x, z (world positions, left and right looking
+  downstream) and the water's altitude. Join the points into a strip. Pass the `grid` of the ground mesh the
+  water lies on (the same number that mesh passes to `Sample`), because a coarse mesh widens small brooks, and
+  leave `extra` at 1.5: each edge is pushed that far into the bank, which hides it. Neighbouring stretches of one
+  reach share their end points exactly, so the strip has no gaps. Skip stretches whose two ends have `Lake != 0`
+  (the lake sheet covers them) and reaches with `Dry`.
+  Do not build ribbons from `RiverNet.Width`: the bend makes the real channel up to 40% wider or narrower than
+  that width (5% of stretches are more than a quarter wider), so such a ribbon misses its banks.
+  `world.Channel(reach, i)` still gives the middle line alone (for bridges, sound, fishing spots).
+  `world.Rivers.Stretches` and `world.Rivers.Channel` are in baked positions: not for drawing.
 * **Lakes**: `world.Lakes.Lakes[i]` has the name, `Level`, `Lava` and `Closed`. `world.Lakes.WaterCells(i + 1)`
   lists the 250 m cells (index `j * W + i`) the sheet at `Level` must cover. Take each cell's four corners on the
   baked map (`Dem.X0 + i * Cell`, `Dem.Z0 + j * Cell` and one cell on) through `world.ToWorld(u, v, out x, out z)`
@@ -84,7 +105,8 @@ hide that, `Continent.Load` turns on a smooth bend: the ground at a world place 
 lakes are bent by the same field, so every river still lies in its own valley, and no height changes.
 
 * `world.Sample`, `Height`, `HeightBroad` and `SiteAltitude` take world positions and do the bending themselves.
-* `world.ToBaked(x, z, out u, out v)` and `world.ToWorld(u, v, out x, out z)` convert single points.
+* `world.ToBaked(x, z, out u, out v)` and `world.ToWorld(u, v, out x, out z)` convert single points
+  (`ToWorld` is exact to a tenth of a millimetre and costs about five `ToBaked`).
 * The home valley (x -1300..1300, z -600..2100) is not bent at all, so Willowmere's river is exactly where the
   old one was; the bend grows to full strength over the next 2 km.
 * `hearthland.places.tsv` is already in world positions.

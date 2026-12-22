@@ -39,6 +39,7 @@ namespace Ninefold.PlanetCore
         public bool[] Fixed;
         public int Count => X.Length;
         internal float[][] Fine;      // smooth curve for each stretch between two points, built when first needed
+        internal float[] Ring;        // for each stretch, once its curve is built: a circle holding the whole curve (x, z, radius) and its greatest half-width
         internal float[] Swing;       // how far the river winds to each side at each point (m)
         internal double[] Phase;      // where each point is in the rhythm of the bends
         internal float[] Wander;      // 0..1: how freely the channel strays from the drawn line at each point
@@ -102,31 +103,84 @@ namespace Ninefold.PlanetCore
                 if (m.Length != 6 || m[0] != 'N' || m[1] != 'F' || m[2] != 'R' || m[3] != 'I' || m[4] != 'V' || m[5] != '2')
                     throw new InvalidDataException("not a Ninefold river file");
             }
+            // Unpack the whole file in large pieces and read the numbers from memory: asking the unpacker
+            // for one number at a time is many times slower on some runtimes.
+            byte[] raw; int end;
             using (var z = new DeflateStream(stream, CompressionMode.Decompress, true))
-            using (var r = new BinaryReader(z, System.Text.Encoding.UTF8, true))
+            using (var all = new MemoryStream(16 << 20))
             {
-                int count = r.ReadInt32();
-                if (count < 0 || count > 4_000_000) throw new InvalidDataException("river count out of range");
-                for (int k = 0; k < count; k++)
+                var piece = new byte[1 << 16];
+                int got;
+                while ((got = z.Read(piece, 0, piece.Length)) > 0) all.Write(piece, 0, got);
+                raw = all.GetBuffer(); end = (int)all.Length;
+            }
+            int p = 0;
+            int count = Int(raw, ref p, end);
+            if (count < 0 || count > 4_000_000) throw new InvalidDataException("river count out of range");
+            net.Reaches.Capacity = count;
+            var bits = new FloatBits();
+            for (int k = 0; k < count; k++)
+            {
+                var reach = new Reach { Name = Text(raw, ref p, end) };
+                reach.Parent = Int(raw, ref p, end); reach.ParentIndex = Int(raw, ref p, end);
+                if (p >= end) throw new EndOfStreamException("river file is cut short");
+                reach.Dry = raw[p++] != 0;
+                if (reach.Name.Length == 0) reach.Name = null;
+                int n = Int(raw, ref p, end);
+                if (n < 2 || n > 1_000_000) throw new InvalidDataException("river length out of range");
+                if ((long)p + (long)n * 19 > end) throw new EndOfStreamException("river file is cut short");
+                float[] xs = new float[n], zs = new float[n], surface = new float[n], area = new float[n]; var lake = new ushort[n];
+                int px = 0, pz = 0;
+                for (int i = 0; i < n; i++)
                 {
-                    var reach = new Reach { Name = r.ReadString(), Parent = r.ReadInt32(), ParentIndex = r.ReadInt32(), Dry = r.ReadBoolean() };
-                    if (reach.Name.Length == 0) reach.Name = null;
-                    int n = r.ReadInt32();
-                    if (n < 2 || n > 1_000_000) throw new InvalidDataException("river length out of range");
-                    reach.X = new float[n]; reach.Z = new float[n]; reach.Surface = new float[n]; reach.AreaKm2 = new float[n]; reach.Lake = new ushort[n];
-                    int px = 0, pz = 0;
-                    for (int i = 0; i < n; i++)
-                    {
-                        px += r.ReadInt32(); pz += r.ReadInt32();
-                        reach.X[i] = px * 0.25f; reach.Z[i] = pz * 0.25f;
-                        reach.Surface[i] = r.ReadSingle(); reach.AreaKm2[i] = r.ReadSingle(); reach.Lake[i] = r.ReadUInt16();
-                        if (r.ReadBoolean()) { if (reach.Fixed == null) reach.Fixed = new bool[n]; reach.Fixed[i] = true; }
-                    }
-                    net.Reaches.Add(reach);
+                    px += raw[p] | (raw[p + 1] << 8) | (raw[p + 2] << 16) | (raw[p + 3] << 24);
+                    pz += raw[p + 4] | (raw[p + 5] << 8) | (raw[p + 6] << 16) | (raw[p + 7] << 24);
+                    xs[i] = px * 0.25f; zs[i] = pz * 0.25f;
+                    bits.I = raw[p + 8] | (raw[p + 9] << 8) | (raw[p + 10] << 16) | (raw[p + 11] << 24); surface[i] = bits.F;
+                    bits.I = raw[p + 12] | (raw[p + 13] << 8) | (raw[p + 14] << 16) | (raw[p + 15] << 24); area[i] = bits.F;
+                    lake[i] = (ushort)(raw[p + 16] | (raw[p + 17] << 8));
+                    if (raw[p + 18] != 0) { if (reach.Fixed == null) reach.Fixed = new bool[n]; reach.Fixed[i] = true; }
+                    p += 19;
                 }
+                reach.X = xs; reach.Z = zs; reach.Surface = surface; reach.AreaKm2 = area; reach.Lake = lake;
+                net.Reaches.Add(reach);
             }
             net.Index();
             return net;
+        }
+
+        // The same four bytes read as a whole number or as a number with a fraction, whatever the machine's byte order.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+        private struct FloatBits
+        {
+            [System.Runtime.InteropServices.FieldOffset(0)] public int I;
+            [System.Runtime.InteropServices.FieldOffset(0)] public float F;
+        }
+
+        private static int Int(byte[] raw, ref int p, int end)
+        {
+            if (p + 4 > end) throw new EndOfStreamException("river file is cut short");
+            int v = raw[p] | (raw[p + 1] << 8) | (raw[p + 2] << 16) | (raw[p + 3] << 24);
+            p += 4;
+            return v;
+        }
+
+        // A name as BinaryWriter stores it: its length in bytes (seven bits at a time), then UTF-8.
+        private static string Text(byte[] raw, ref int p, int end)
+        {
+            int length = 0, shift = 0;
+            while (true)
+            {
+                if (p >= end || shift > 28) throw new InvalidDataException("river name is damaged");
+                byte b = raw[p++];
+                length |= (b & 0x7F) << shift;
+                if ((b & 0x80) == 0) break;
+                shift += 7;
+            }
+            if (length < 0 || p + length > end) throw new EndOfStreamException("river file is cut short");
+            string text = length == 0 ? "" : System.Text.Encoding.UTF8.GetString(raw, p, length);
+            p += length;
+            return text;
         }
 
         /// <summary>How far to each side a stretch can shape the ground: banks, the strip beyond, and room for its bends.</summary>
@@ -151,15 +205,18 @@ namespace Ninefold.PlanetCore
             _x0 = minX - 1000; _z0 = minZ - 1000;
             _bw = (int)Math.Ceiling((maxX + 1000 - _x0) / Block) + 1; _bh = (int)Math.Ceiling((maxZ + 1000 - _z0) / Block) + 1;
             var counts = new int[_bw * _bh + 1];
+            var margins = new float[Reaches.Count][];                 // worked out on the first pass, used again on the second
             for (int pass = 0; pass < 2; pass++)
             {
                 for (int ri = 0; ri < Reaches.Count; ri++)
                 {
                     Reach r = Reaches[ri];
-                    if (pass == 0) r.Fine = new float[r.Count - 1][];
+                    if (pass == 0) { r.Fine = new float[r.Count - 1][]; r.Ring = new float[(r.Count - 1) * 4]; margins[ri] = new float[r.Count - 1]; }
+                    float[] margin = margins[ri];
                     for (int i = 0; i + 1 < r.Count; i++)
                     {
-                        double m = Margin(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1]));
+                        if (pass == 0) margin[i] = (float)(Margin(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1])) + 0.01);
+                        double m = margin[i];
                         int bx0 = (int)((Math.Min(r.X[i], r.X[i + 1]) - m - _x0) / Block), bx1 = (int)((Math.Max(r.X[i], r.X[i + 1]) + m - _x0) / Block);
                         int bz0 = (int)((Math.Min(r.Z[i], r.Z[i + 1]) - m - _z0) / Block), bz1 = (int)((Math.Max(r.Z[i], r.Z[i + 1]) + m - _z0) / Block);
                         for (int bz = Math.Max(0, bz0); bz <= Math.Min(_bh - 1, bz1); bz++)
@@ -264,7 +321,7 @@ namespace Ninefold.PlanetCore
         /// <summary>The smooth curve of one stretch: Sub+1 points of (x, z).</summary>
         private float[] FineOf(Reach r, int i)
         {
-            float[] f = r.Fine[i];
+            float[] f = System.Threading.Volatile.Read(ref r.Fine[i]);
             if (f != null) return f;
             int n = r.Count;
             // Enough pieces to draw each bend with eight or more, and each straight run with pieces under 60 m.
@@ -315,7 +372,27 @@ namespace Ninefold.PlanetCore
                 if (wander > 0.001) { Stray(x, z, out double sx, out double sz); x += sx * wander; z += sz * wander; }
                 f[k * 2] = (float)x; f[k * 2 + 1] = (float)z;
             }
-            r.Fine[i] = f;      // a second thread may build the same curve at once; both results are identical
+            // A circle that holds the whole curve, and the stretch's greatest half-width: with them a lookup
+            // can tell at once that this stretch is too far away to matter.
+            double lox = double.MaxValue, loz = double.MaxValue, hix = double.MinValue, hiz = double.MinValue;
+            for (int k = 0; k <= Sub; k++)
+            {
+                if (f[k * 2] < lox) lox = f[k * 2]; if (f[k * 2] > hix) hix = f[k * 2];
+                if (f[k * 2 + 1] < loz) loz = f[k * 2 + 1]; if (f[k * 2 + 1] > hiz) hiz = f[k * 2 + 1];
+            }
+            float cx = (float)(0.5 * (lox + hix)), cz = (float)(0.5 * (loz + hiz));
+            double far2 = 0;
+            for (int k = 0; k <= Sub; k++)
+            {
+                double dx = f[k * 2] - cx, dz = f[k * 2 + 1] - cz, d2 = dx * dx + dz * dz;
+                if (d2 > far2) far2 = d2;
+            }
+            float[] ring = r.Ring; int o = i * 4;
+            ring[o] = cx; ring[o + 1] = cz; ring[o + 2] = (float)(Math.Sqrt(far2) + 0.02);
+            ring[o + 3] = (float)(Width(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1])) * 0.5 + 0.002);
+            // A second thread may build the same curve at once; both results are identical. The ring is
+            // written first, so whoever sees the curve also sees its ring.
+            System.Threading.Volatile.Write(ref r.Fine[i], f);
             return f;
         }
 
@@ -366,6 +443,11 @@ namespace Ninefold.PlanetCore
                         double loz = Math.Min(r.Z[i], r.Z[i + 1]), hiz = Math.Max(r.Z[i], r.Z[i + 1]);
                         if (x < lox - limit || x > hix + limit || z < loz - limit || z > hiz + limit) continue;
                         float[] f = FineOf(r, i);
+                        float[] ring = r.Ring; int o = i * 4;
+                        // Its bank must come nearer than the best so far (and than max) for it to matter.
+                        double need = Math.Min(max, distance) + ring[o + 3];
+                        double rx = ring[o] - x, rz = ring[o + 1] - z, far = need + ring[o + 2];
+                        if (rx * rx + rz * rz > far * far) continue;
                         int Sub = f.Length / 2 - 1;
                         for (int k = 0; k < Sub; k++)
                         {
@@ -374,6 +456,7 @@ namespace Ninefold.PlanetCore
                             double t = l2 > 1e-9 ? ((x - ax) * vx + (z - az) * vz) / l2 : 0;
                             if (t < 0) t = 0; else if (t > 1) t = 1;
                             double cx = ax + vx * t, cz = az + vz * t;
+                            if ((cx - x) * (cx - x) + (cz - z) * (cz - z) > need * need) continue;
                             double u = (k + t) / Sub;
                             double half = Width(r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u) * 0.5;
                             double d = Math.Max(0.0, Math.Sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z)) - half);
@@ -390,7 +473,11 @@ namespace Ninefold.PlanetCore
             foreach (Reach r in Reaches) if (r.Fine != null) Array.Clear(r.Fine, 0, r.Fine.Length);
         }
 
-        /// <summary>The nearest river or stream to a map position.</summary>
+        /// <summary>
+        /// The nearest river or stream to a map position (nearest by its bank, so the bigger river wins where
+        /// two run side by side). When none has its bank within <see cref="Reach0"/> metres, Near is false and
+        /// the other fields mean nothing.
+        /// </summary>
         public RiverSample Sample(double x, double z)
         {
             var best = new RiverSample();
@@ -398,11 +485,18 @@ namespace Ninefold.PlanetCore
             int bx = (int)((x - _x0) / Block), bz = (int)((z - _z0) / Block);
             if (bx < 0 || bz < 0 || bx >= _bw || bz >= _bh) return best;
             int b = bz * _bw + bx;
-            double bestScore = double.MaxValue;
+            // Only a channel whose bank is within Reach0 counts, so start from there: far stretches drop out at once.
+            double bestScore = Reach0 + 1e-6;
+            int bestQ = -1, bestK = 0; double bestT = 0, bestD = 0, bestHalf = 0, bestArea = 0;
             for (int q = _start[b]; q < _start[b + 1]; q += 2)
             {
                 Reach r = Reaches[_items[q]]; int i = _items[q + 1];
                 float[] f = FineOf(r, i);
+                float[] ring = r.Ring; int o = i * 4;
+                // To win, some point of this stretch must lie nearer than `need`; its whole curve lies in a circle.
+                double halfMost = ring[o + 3], need = bestScore + halfMost;
+                double cx = ring[o] - x, cz = ring[o + 1] - z, far = need + ring[o + 2];
+                if (far <= 0 || cx * cx + cz * cz >= far * far) continue;
                 int Sub = f.Length / 2 - 1;
                 for (int k = 0; k < Sub; k++)
                 {
@@ -411,25 +505,34 @@ namespace Ninefold.PlanetCore
                     double t = l2 > 1e-9 ? ((x - ax) * vx + (z - az) * vz) / l2 : 0;
                     if (t < 0) t = 0; else if (t > 1) t = 1;
                     double dx = ax + vx * t - x, dz = az + vz * t - z;
-                    double d = Math.Sqrt(dx * dx + dz * dz);
-                    double u = (k + t) / Sub;
-                    double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u;
+                    double d2 = dx * dx + dz * dz;
+                    if (d2 >= need * need) continue;                    // too far to win whatever its width here
+                    double d = Math.Sqrt(d2);
+                    double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * ((k + t) / Sub);
                     double half = Width(area) * 0.5;
                     // The bigger river wins where two run side by side: compare distance from the bank, not the middle.
                     double score = d - half;
                     if (score >= bestScore) continue;
-                    bestScore = score;
-                    best.Near = true; best.Reach = _items[q]; best.Distance = d; best.HalfWidth = half;
-                    best.Depth = DepthOf(area); best.AreaKm2 = area; best.Dry = r.Dry;
-                    best.Surface = r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * u;
-                    best.Lake = r.Lake[i] != 0 && r.Lake[i + 1] != 0 ? r.Lake[i] : 0;
-                    double l = Math.Sqrt(l2);
-                    best.FlowX = l > 1e-6 ? vx / l : 0; best.FlowZ = l > 1e-6 ? vz / l : 0;
-                    double run = Math.Sqrt((r.X[i + 1] - r.X[i]) * (double)(r.X[i + 1] - r.X[i]) + (r.Z[i + 1] - r.Z[i]) * (double)(r.Z[i + 1] - r.Z[i]));
-                    best.Speed = SpeedOf(Math.Max(0, r.Surface[i] - r.Surface[i + 1]) / Math.Max(1.0, run), best.Depth);
+                    bestScore = score; need = bestScore + halfMost;
+                    bestQ = q; bestK = k; bestT = t; bestD = d; bestHalf = half; bestArea = area;
+                    if (need <= 0) break;                               // deep inside this channel: nothing here can beat it
                 }
             }
-            if (best.Near && best.Distance > best.HalfWidth + Reach0) best.Near = false;
+            if (bestQ < 0 || bestD > bestHalf + Reach0) return best;
+            {
+                Reach r = Reaches[_items[bestQ]]; int i = _items[bestQ + 1];
+                float[] f = FineOf(r, i);
+                int Sub = f.Length / 2 - 1, k = bestK;
+                double ax = f[k * 2], az = f[k * 2 + 1], vx = f[k * 2 + 2] - ax, vz = f[k * 2 + 3] - az, l = Math.Sqrt(vx * vx + vz * vz);
+                double u = (k + bestT) / Sub;
+                best.Near = true; best.Reach = _items[bestQ]; best.Distance = bestD; best.HalfWidth = bestHalf;
+                best.Depth = DepthOf(bestArea); best.AreaKm2 = bestArea; best.Dry = r.Dry;
+                best.Surface = r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * u;
+                best.Lake = r.Lake[i] != 0 && r.Lake[i + 1] != 0 ? r.Lake[i] : 0;
+                best.FlowX = l > 1e-6 ? vx / l : 0; best.FlowZ = l > 1e-6 ? vz / l : 0;
+                double run = Math.Sqrt((r.X[i + 1] - r.X[i]) * (double)(r.X[i + 1] - r.X[i]) + (r.Z[i + 1] - r.Z[i]) * (double)(r.Z[i + 1] - r.Z[i]));
+                best.Speed = SpeedOf(Math.Max(0, r.Surface[i] - r.Surface[i + 1]) / Math.Max(1.0, run), best.Depth);
+            }
             return best;
         }
     }
