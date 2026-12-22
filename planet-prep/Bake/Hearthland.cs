@@ -13,11 +13,42 @@ namespace Ninefold.PlanetBake
         public const double X0 = -236_000, Z0 = -256_000, Size = 512_000;
         public const int Seed = 9137;
 
+        // ---- the slow bends of the drawing ----
+        // Everything below is drawn with a ruler: ranges as lines from point to point, regions as ovals.
+        // Real ranges swing in arcs. So every drawn point is laid on the map through a slow bend: a few
+        // deliberate pushes (centre, reach, how far and which way, all in km) and a gentle wander. Ranges,
+        // peaks, passes, rivers, lakes, volcanoes and coasts all move together, so each keeps its neighbours.
+        // Nothing moves within 8 km of Willowmere.
+        private static readonly double[] Pushes =
+        {
+            52, 190, 60,   -30, 0,      // the Ironspine's northern end swings north-west into Halvern
+            46, 118, 38,    13, 0,      // north of where the Skyreach leaves it, it bows east first
+            36, -140, 62,   30, 0,      // its southern tail swings south-east toward the Blackroot Hills
+            190, 125, 48,  -24, 0,      // the Cinder Range: a crescent, its horns turned inland
+            186, -120, 48, -22, 0,
+            -100, 30, 45,    0, 12,     // the Skyreach's western tail lifts north toward the Varen
+        };
+
+        /// <summary>Where a point of the drawing lies on the map (km).</summary>
+        public static void Place(double x, double z, out double px, out double pz)
+        {
+            double dx = 11 * N2(x, z, 150, 2, 91), dz = 11 * N2(x, z, 150, 2, 92);
+            for (int k = 0; k + 4 < Pushes.Length; k += 5)
+            {
+                double ux = (x - Pushes[k]) / Pushes[k + 2], uz = (z - Pushes[k + 1]) / Pushes[k + 2];
+                double w = Math.Exp(-(ux * ux + uz * uz));
+                dx += w * Pushes[k + 3]; dz += w * Pushes[k + 4];
+            }
+            double free = Field.Smooth(8, 60, Math.Sqrt(x * x + z * z));
+            px = x + free * dx; pz = z + free * dz;
+        }
+
         private readonly struct Blob
         {
             public readonly double Cx, Cz, Rx, Rz, Cos, Sin, W;
             public Blob(double cx, double cz, double rx, double rz, double rotDeg, double w)
             {
+                Place(cx, cz, out cx, out cz);
                 Cx = cx; Cz = cz; Rx = rx; Rz = rz; W = w;
                 Cos = Math.Cos(rotDeg * Math.PI / 180); Sin = Math.Sin(rotDeg * Math.PI / 180);
             }
@@ -76,7 +107,29 @@ namespace Ninefold.PlanetBake
         public sealed class Ridge
         {
             public readonly string Name; public readonly double[] P;
-            public Ridge(string name, params double[] p) { Name = name; P = p; }
+            /// <summary>The box that holds the whole line (km).</summary>
+            public readonly double MinX, MaxX, MinZ, MaxZ;
+            public Ridge(string name, params double[] p)
+            {
+                Name = name;
+                // A smooth curve through the drawn points (five steps to each stretch), laid on the map.
+                const int Steps = 5;
+                int points = p.Length / 4, dense = (points - 1) * Steps + 1;
+                P = new double[dense * 4];
+                MinX = MinZ = double.MaxValue; MaxX = MaxZ = double.MinValue;
+                for (int d = 0; d < dense; d++)
+                {
+                    int k = Math.Min(points - 2, d / Steps); double t = (d - k * Steps) / (double)Steps;
+                    int a = Math.Max(0, k - 1) * 4, b = k * 4, c = (k + 1) * 4, e = Math.Min(points - 1, k + 2) * 4;
+                    double x = Curve(p[a], p[b], p[c], p[e], t), z = Curve(p[a + 1], p[b + 1], p[c + 1], p[e + 1], t);
+                    Place(x, z, out x, out z);
+                    P[d * 4] = x; P[d * 4 + 1] = z;
+                    P[d * 4 + 2] = Field.Lerp(p[b + 2], p[c + 2], t); P[d * 4 + 3] = Field.Lerp(p[b + 3], p[c + 3], t);
+                    MinX = Math.Min(MinX, x); MaxX = Math.Max(MaxX, x); MinZ = Math.Min(MinZ, z); MaxZ = Math.Max(MaxZ, z);
+                }
+            }
+            private static double Curve(double p0, double p1, double p2, double p3, double t) =>
+                0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
         }
 
         public static readonly Ridge[] Ridges =
@@ -127,7 +180,7 @@ namespace Ninefold.PlanetBake
         {
             public readonly string Name; public readonly double X, Z, Add, Radius, Summit; public readonly bool Flat;
             public Peak(string name, double x, double z, double add, double radius, double summit, bool flat = false)
-            { Name = name; X = x; Z = z; Add = add; Radius = radius; Summit = summit; Flat = flat; }
+            { Place(x, z, out x, out z); Name = name; X = x; Z = z; Add = add; Radius = radius; Summit = summit; Flat = flat; }
         }
 
         public static readonly Peak[] Peaks =
@@ -145,7 +198,7 @@ namespace Ninefold.PlanetBake
         public sealed class Pass
         {
             public readonly string Name; public readonly double X, Z, Floor, Radius;
-            public Pass(string name, double x, double z, double floor, double radius) { Name = name; X = x; Z = z; Floor = floor; Radius = radius; }
+            public Pass(string name, double x, double z, double floor, double radius) { Place(x, z, out x, out z); Name = name; X = x; Z = z; Floor = floor; Radius = radius; }
         }
 
         public static readonly Pass[] Passes =
@@ -186,7 +239,11 @@ namespace Ninefold.PlanetBake
         public sealed class Corridor
         {
             public readonly string Name; public readonly double[] P;
-            public Corridor(string name, params double[] p) { Name = name; P = p; }
+            public Corridor(string name, params double[] p)
+            {
+                Name = name; P = p;
+                for (int k = 0; k + 2 < p.Length; k += 3) Place(p[k], p[k + 1], out p[k], out p[k + 1]);
+            }
         }
 
         public static readonly Corridor[] Corridors =
@@ -206,6 +263,9 @@ namespace Ninefold.PlanetBake
                 70, -50, 1300, 105, -70, 900, 140, -95, 500,  150, -130, 150, 140, -165, 20,  135, -181, 0),
         };
 
+        // No range reaches farther from its line than this (km): twice its widest half-width at its broadest, plus the apron.
+        private const double RidgeReach = 2 * 17 * 1.35 + 12 + 1;
+
         /// <summary>The drawn average height of the land (m) at a place, given its distance from the sea (km).</summary>
         public static double Macro(double x, double z, double coastKm)
         {
@@ -223,7 +283,9 @@ namespace Ninefold.PlanetBake
             double range = 0, crestHere = 0;
             for (int r = 0; r < Ridges.Length; r++)
             {
-                double[] p = Ridges[r].P;
+                Ridge ridge = Ridges[r];
+                if (bx < ridge.MinX - RidgeReach || bx > ridge.MaxX + RidgeReach || bz < ridge.MinZ - RidgeReach || bz > ridge.MaxZ + RidgeReach) continue;
+                double[] p = ridge.P;
                 for (int k = 0; k + 7 < p.Length; k += 4)
                 {
                     double t = SegmentT(bx, bz, p[k], p[k + 1], p[k + 4], p[k + 5], out double dist);

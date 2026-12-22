@@ -128,6 +128,19 @@ namespace Ninefold.PlanetBake
                 ClimateMap climate = ClimateMap.FromFine(land.Rain, ash, land.Land, land.N, Hearthland.X0, Hearthland.Z0, land.Cell, 4);
                 using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.climate"))) climate.Save(f);
             }
+            // How the drawing was laid on the map, for whoever keeps places written against the drawing.
+            {
+                const double step = 4000.0; int nodes = (int)Math.Round(Hearthland.Size / step) + 1;
+                var dx = new float[nodes * nodes]; var dz = new float[nodes * nodes];
+                for (int j = 0; j < nodes; j++)
+                    for (int i = 0; i < nodes; i++)
+                    {
+                        double x = (Hearthland.X0 + i * step) / 1000.0, z = (Hearthland.Z0 + j * step) / 1000.0;
+                        Hearthland.Place(x, z, out double px, out double pz);
+                        dx[j * nodes + i] = (float)((px - x) * 1000.0); dz[j * nodes + i] = (float)((pz - z) * 1000.0);
+                    }
+                using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.drawing"))) new DrawingMap(nodes, nodes, Hearthland.X0, Hearthland.Z0, step, dx, dz).Save(f);
+            }
             log($"files written: heights {new FileInfo(Path.Combine(outDir, "hearthland.dem")).Length / 1024} KB, rivers {new FileInfo(Path.Combine(outDir, "hearthland.rivers")).Length / 1024} KB, lakes {new FileInfo(Path.Combine(outDir, "hearthland.lakes")).Length / 1024} KB");
 
             // ---- read the files back exactly as the game will ----

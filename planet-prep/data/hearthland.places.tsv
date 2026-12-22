@@ -1,115 +1,115 @@
 kind	name	x_m	z_m	altitude_m	note
-peak	Cloudspear	21285	-30920	9600	summit
-peak	Skyreach Peak	-24569	29132	8200	summit
-peak	Winterglass	-32083	158391	4100	summit
-peak	Cinderhold	199989	95	4376	summit
-peak	Ashfall Crater	214608	-95190	3648	summit
-peak	Thunder Mesa	113383	58933	1952	table-land, highest point
-peak	Goldscale Mesa	100891	-9372	1348	table-land, highest point
-pass	Accord Pass	44105	8076	2551	
-pass	Gatehold Pass	43928	92150	3238	
-pass	Greyfang Pass	35868	-78211	2976	
-pass	Pinegate	-62150	21082	1871	
-lake	The Drowned Fields	6692	-120430	46.1	2.3 km2, 7 m deep
-lake	Ashfall Crater	216026	-95068	2862.2	2.3 km2, 80 m deep, lava, no outlet
-lake	Coilmere	110135	-73619	416.3	0.9 km2, 35 m deep
-lake	Lake Aldermere	-11764	-19067	27.3	3.7 km2, 27 m deep
-lake	Emberstone Hills crater lake	-107129	-23715	417.2	0.3 km2, 31 m deep, no outlet
-lake	(unnamed)	-104931	-20290	23.2	4.8 km2, 15 m deep
-lake	Emberstone Hills crater lake	-100011	-19233	27.0	0.6 km2, 8 m deep
-lake	Emberstone Hills crater lake	-102419	-16436	495.0	0.6 km2, 74 m deep, no outlet
-lake	(unnamed)	-108725	-14430	52.5	0.6 km2, 11 m deep
-lake	Emberstone Hills crater lake	-100386	-13591	30.1	0.4 km2, 8 m deep
-lake	(unnamed)	-107741	-13143	57.4	0.3 km2, 8 m deep
-lake	(unnamed)	-102753	-9251	30.6	5.9 km2, 12 m deep
-lake	(unnamed)	117626	5470	753.2	2.1 km2, 4 m deep
-lake	(unnamed)	135550	6294	627.4	2.9 km2, 3 m deep
-lake	(unnamed)	121541	26782	491.2	0.7 km2, 3 m deep
-lake	(unnamed)	109011	27878	597.1	2.3 km2, 5 m deep
-lake	Lake of the Sunken Palace	-106678	57025	39.4	17.4 km2, 125 m deep
-lake	Long Tarn	-61055	134781	389.2	0.8 km2, 111 m deep
-lake	Frostmirror	-12712	143041	553.7	0.3 km2, 51 m deep
-river-source	The Varen	37058	74315	4599	272 km long
-river-end	The Varen	-191245	29423	0	148 m wide, reaches the sea
-river-source	The Oakwash	37692	105650	3813	69 km long
-river-end	The Oakwash	-14356	88219	89	45 m wide, joins The Varen
-river-source	The Amberwater	42178	148079	3363	110 km long
-river-end	The Amberwater	-21994	85067	81	62 m wide, joins The Varen
-river-source	The Marrowater	-33742	156806	2925	101 km long
-river-end	The Marrowater	-39965	73377	55	48 m wide, joins The Varen
-river-source	The Mirrorbeck	-22532	39179	4798	133 km long
-river-end	The Mirrorbeck	-107721	57980	36	74 m wide, joins The Varen
-river-source	The Fennrun	-27838	30840	5988	42 km long
-river-end	The Fennrun	-53703	50983	80	36 m wide, joins The Mirrorbeck
-river-source	The Reedwater	33233	-53269	4351	198 km long
-river-end	The Reedwater	4462	-206617	0	140 m wide, reaches the sea
-river-source	The Starwater	42147	-78189	3519	49 km long
-river-end	The Starwater	6763	-79190	121	38 m wide, joins The Reedwater
-river-source	The Gullwater	39212	-93604	3330	53 km long
-river-end	The Gullwater	5559	-104816	53	36 m wide, joins The Reedwater
-river-source	The Ironbeck	34029	-128903	2493	41 km long
-river-end	The Ironbeck	12703	-149905	13	38 m wide, joins The Reedwater
-river-source	The Kestrel	138	-127211	112	81 km long
-river-end	The Kestrel	12684	-177560	4	48 m wide, joins The Reedwater
-river-source	The Ashwater	33468	-44688	4170	247 km long
-river-end	The Ashwater	139622	-170560	0	126 m wide, reaches the sea
-river-source	The Coil	95693	17675	1042	198 km long
-river-end	The Coil	146060	-113958	112	66 m wide, joins The Ashwater
-river-source	The Harrowflow	116001	-137017	1393	67 km long
-river-end	The Harrowflow	139646	-169969	0	48 m wide, joins The Ashwater
-river-source	The Greywater	36428	69300	4579	174 km long
-river-end	The Greywater	-52626	-55628	0	112 m wide, reaches the sea
-river-source	The Silverrun	-25902	30662	6367	70 km long
-river-end	The Silverrun	-5353	-11881	24	24 m wide, joins The Greywater
-river-source	The Lanternflow	41233	-95458	3451	166 km long
-river-end	The Lanternflow	41961	-204147	0	97 m wide, reaches the sea
-river-source	The Smokewater	36945	-122152	2600	42 km long
-river-end	The Smokewater	66671	-130417	295	35 m wide, joins The Lanternflow
-river-source	The Whitecourse	196785	4144	3204	200 km long
-river-end	The Whitecourse	170994	-140300	0	95 m wide, reaches the sea
-river-source	The Stonewash	193080	52068	2580	216 km long
-river-end	The Stonewash	224683	157881	0	79 m wide, reaches the sea
-river-source	The Longmere Water	41618	48207	4038	203 km long
-river-end	The Longmere Water	163326	105124	197	46 m wide, joins The Stonewash
-river-source	The Hollowrun	86106	-145655	1010	73 km long
-river-end	The Hollowrun	99508	-192680	0	65 m wide, reaches the sea
-river-source	The Moonrill	60721	-149450	1251	57 km long
-river-end	The Moonrill	90608	-178171	46	43 m wide, joins The Hollowrun
-river-source	The Ravenbeck	-114347	119219	812	189 km long
-river-end	The Ravenbeck	-178884	77820	0	61 m wide, reaches the sea
-river-source	The Thornwater	-92515	-132495	431	55 km long
-river-end	The Thornwater	-95890	-176439	0	58 m wide, reaches the sea
-river-source	The Mistrill	-38964	-135079	106	84 km long
-river-end	The Mistrill	-67559	-84455	0	57 m wide, reaches the sea
-river-source	The Goldwash	23128	-34789	7459	97 km long
-river-end	The Goldwash	-51178	-60348	0	54 m wide, reaches the sea
-river-source	The Wolfwater	-59125	-135590	136	73 km long
-river-end	The Wolfwater	-59042	-191641	0	52 m wide, reaches the sea
-river-source	The Hartbeck	-70083	-130443	371	86 km long
-river-end	The Hartbeck	-59720	-186333	0	36 m wide, joins The Wolfwater
-river-source	The Emberbrook	1867	-87826	163	78 km long
-river-end	The Emberbrook	-57206	-74807	0	51 m wide, reaches the sea
-river-source	The Saltrun	35397	86857	4200	220 km long
-river-end	The Saltrun	116588	212539	0	50 m wide, reaches the sea
-river-source	The Fangwater	39301	28750	3526	241 km long
-river-end	The Fangwater	252527	33423	0	48 m wide, reaches the sea
-river-source	The Blueroot	-34231	-137399	101	88 km long
-river-end	The Blueroot	-38098	-199067	0	47 m wide, reaches the sea
-river-source	The Cindertrickle	110278	-139367	1360	73 km long
-river-end	The Cindertrickle	111441	-186659	0	46 m wide, reaches the sea
-river-source	The Silt	-41688	-135332	94	76 km long
-river-end	The Silt	-56326	-192573	0	43 m wide, reaches the sea
-river-source	The Brackenflow	42325	150070	3156	109 km long
-river-end	The Brackenflow	4457	220399	0	42 m wide, reaches the sea
-river-source	The Tarnwater	60340	-154904	700	67 km long
-river-end	The Tarnwater	52480	-206180	0	41 m wide, reaches the sea
-river-source	The Heronrun	-76854	25315	2207	102 km long
-river-end	The Heronrun	-89733	-39262	0	41 m wide, reaches the sea
-river-source	The Dustwash	-115754	-134252	498	44 km long
-river-end	The Dustwash	-124819	-102633	0	41 m wide, reaches the sea
-river-source	The Pilgrim's Water	-56582	22902	3207	101 km long
-river-end	The Pilgrim's Water	-71498	-45200	0	40 m wide, reaches the sea
-river-source	The Coldrill	-107754	33699	669	92 km long
-river-end	The Coldrill	-134506	-29563	0	37 m wide, reaches the sea
-river-source	The Greenwash	-117038	138719	1190	99 km long
-river-end	The Greenwash	-172815	127549	0	37 m wide, reaches the sea
+peak	Cloudspear	23465	-28592	9600	summit
+peak	Skyreach Peak	-24081	28679	8200	summit
+peak	Winterglass	-33092	158381	4100	summit
+peak	Cinderhold	213014	5119	4293	summit
+peak	Ashfall Crater	202257	-98954	3530	summit
+peak	Thunder Mesa	112266	59131	1960	table-land, highest point
+peak	Goldscale Mesa	98161	-13773	1471	table-land, highest point
+pass	Accord Pass	43628	11564	3048	
+pass	Gatehold Pass	51875	96854	3222	
+pass	Greyfang Pass	48586	-74605	2958	
+pass	Pinegate	-60536	24404	1867	
+lake	The Drowned Fields	29548	-111048	58.9	1.2 km2, 5 m deep
+lake	Ashfall Crater	200708	-98770	2748.0	1.8 km2, 62 m deep, lava, no outlet
+lake	Coilmere	114627	-72606	381.5	1.1 km2, 34 m deep
+lake	Lake Aldermere	-12049	-19495	26.1	3.6 km2, 27 m deep
+lake	Emberstone Hills crater lake	-108494	-23822	439.5	0.3 km2, 31 m deep, no outlet
+lake	(unnamed)	123452	-19974	741.2	4.2 km2, 9 m deep
+lake	Emberstone Hills crater lake	-106901	-20098	25.6	0.6 km2, 11 m deep
+lake	(unnamed)	-101271	-14128	25.7	6.9 km2, 13 m deep
+lake	Emberstone Hills crater lake	-104401	-17530	503.2	0.6 km2, 74 m deep, no outlet
+lake	Emberstone Hills crater lake	-107757	-15447	42.3	1.0 km2, 12 m deep
+lake	(unnamed)	125693	-12002	872.7	1.2 km2, 2 m deep
+lake	Emberstone Hills crater lake	-97472	-8257	71.2	0.3 km2, 12 m deep
+lake	(unnamed)	129906	-6033	765.0	0.5 km2, 2 m deep
+lake	(unnamed)	120712	-5102	896.3	0.4 km2, 2 m deep
+lake	(unnamed)	140432	6053	514.8	0.4 km2, 2 m deep
+lake	(unnamed)	139276	50071	645.9	1.1 km2, 2 m deep
+lake	Lake of the Sunken Palace	-106737	63451	38.4	14.4 km2, 127 m deep
+lake	Long Tarn	-60688	134180	408.1	1.2 km2, 119 m deep
+lake	Frostmirror	-24597	139867	406.8	0.8 km2, 96 m deep
+river-source	The Ashwater	194135	-120	2956	226 km long
+river-end	The Ashwater	138446	-179444	0	150 m wide, reaches the sea
+river-source	The Coil	56896	4646	3162	183 km long
+river-end	The Coil	137387	-110459	105	70 m wide, joins The Ashwater
+river-source	The Cindertrickle	60266	-100410	3210	112 km long
+river-end	The Cindertrickle	136183	-106536	127	44 m wide, joins The Coil
+river-source	The Whitecourse	68783	-117605	2931	101 km long
+river-end	The Whitecourse	137360	-110970	103	72 m wide, joins The Ashwater
+river-source	The Saltrun	114955	-140839	1150	67 km long
+river-end	The Saltrun	138980	-169834	2	49 m wide, joins The Ashwater
+river-source	The Varen	49970	115774	3905	288 km long
+river-end	The Varen	-189556	32429	0	148 m wide, reaches the sea
+river-source	The Starwater	50607	135480	3732	82 km long
+river-end	The Starwater	-7887	107841	106	41 m wide, joins The Varen
+river-source	The Stonewash	42998	80815	3981	107 km long
+river-end	The Stonewash	-38603	92055	68	66 m wide, joins The Varen
+river-source	The Emberbrook	-34545	158141	2953	82 km long
+river-end	The Emberbrook	-40129	90953	66	50 m wide, joins The Varen
+river-source	The Silt	4577	64159	3721	61 km long
+river-end	The Silt	-49174	73075	51	44 m wide, joins The Varen
+river-source	The Hollowrun	-23852	36999	4890	78 km long
+river-end	The Hollowrun	-77677	68842	36	65 m wide, joins The Varen
+river-source	The Reedwater	26537	-36122	6466	186 km long
+river-end	The Reedwater	41961	-204147	0	146 m wide, reaches the sea
+river-source	The Wolfwater	64724	-109562	2825	50 km long
+river-end	The Wolfwater	37762	-138925	17	50 m wide, joins The Reedwater
+river-source	The Kestrel	23293	-125104	130	55 km long
+river-end	The Kestrel	36190	-164420	9	48 m wide, joins The Reedwater
+river-source	The Ironbeck	60059	-155144	845	60 km long
+river-end	The Ironbeck	36808	-185311	3	41 m wide, joins The Reedwater
+river-source	The Greywater	39196	70952	4722	170 km long
+river-end	The Greywater	-49072	-57854	0	108 m wide, reaches the sea
+river-source	The Silverrun	-20575	39997	3971	79 km long
+river-end	The Silverrun	-5263	-12083	23	26 m wide, joins The Greywater
+river-source	The Lanternflow	42312	68784	4376	325 km long
+river-end	The Lanternflow	162092	203141	0	75 m wide, reaches the sea
+river-source	The Moonrill	191742	76001	2901	82 km long
+river-end	The Moonrill	144895	110604	215	44 m wide, joins The Lanternflow
+river-source	The Mirrorbeck	70514	-137492	1697	105 km long
+river-end	The Mirrorbeck	51680	-206136	0	66 m wide, reaches the sea
+river-source	The Fangwater	44139	30686	3601	235 km long
+river-end	The Fangwater	252360	31123	0	63 m wide, reaches the sea
+river-source	The Amberwater	844	-128666	117	95 km long
+river-end	The Amberwater	-25326	-195110	0	62 m wide, reaches the sea
+river-source	The Fennrun	23108	-123291	152	94 km long
+river-end	The Fennrun	-29138	-177137	8	39 m wide, joins The Amberwater
+river-source	The Ravenbeck	21888	-29094	7869	94 km long
+river-end	The Ravenbeck	-48454	-60073	0	60 m wide, reaches the sea
+river-source	The Gullwater	16433	-47300	2010	56 km long
+river-end	The Gullwater	-15924	-59743	14	39 m wide, joins The Ravenbeck
+river-source	The Thornwater	-98148	115888	874	158 km long
+river-end	The Thornwater	-171769	70352	0	59 m wide, reaches the sea
+river-source	The Mistrill	16218	-91959	192	90 km long
+river-end	The Mistrill	-47536	-71382	0	58 m wide, reaches the sea
+river-source	The Goldwash	178350	-83591	2280	71 km long
+river-end	The Goldwash	214231	-118930	0	52 m wide, reaches the sea
+river-source	The Harrowflow	-70695	-128734	459	67 km long
+river-end	The Harrowflow	-71210	-176816	0	49 m wide, reaches the sea
+river-source	The Marrowater	88366	-146402	946	69 km long
+river-end	The Marrowater	102563	-193184	0	45 m wide, reaches the sea
+river-source	The Blueroot	-75243	28684	2344	105 km long
+river-end	The Blueroot	-90808	-39829	0	45 m wide, reaches the sea
+river-source	The Longmere Water	165502	-110608	2256	57 km long
+river-end	The Longmere Water	164618	-151531	0	45 m wide, reaches the sea
+river-source	The Oakwash	110139	-141886	1221	71 km long
+river-end	The Oakwash	108858	-190245	0	44 m wide, reaches the sea
+river-source	The Brackenflow	1571	-157786	67	57 km long
+river-end	The Brackenflow	4980	-202334	0	43 m wide, reaches the sea
+river-source	The Tarnwater	-88629	37308	1540	125 km long
+river-end	The Tarnwater	-128882	-28776	0	42 m wide, reaches the sea
+river-source	The Heronrun	-37592	21711	3545	96 km long
+river-end	The Heronrun	-68242	-46486	0	42 m wide, reaches the sea
+river-source	The Dustwash	-88786	-130319	505	47 km long
+river-end	The Dustwash	-92356	-167880	0	41 m wide, reaches the sea
+river-source	The Pilgrim's Water	-18385	-130538	107	84 km long
+river-end	The Pilgrim's Water	-65099	-89909	0	41 m wide, reaches the sea
+river-source	The Coldrill	-29287	-139432	94	66 km long
+river-end	The Coldrill	-47858	-183272	0	40 m wide, reaches the sea
+river-source	The Greenwash	36797	157232	3494	114 km long
+river-end	The Greenwash	-11679	222812	0	40 m wide, reaches the sea
+river-source	The Hartbeck	37110	158839	3433	96 km long
+river-end	The Hartbeck	51246	227381	0	39 m wide, reaches the sea
+river-source	The Smokewater	167174	-111656	2058	50 km long
+river-end	The Smokewater	180984	-144302	0	38 m wide, reaches the sea

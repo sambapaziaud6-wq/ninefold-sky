@@ -48,6 +48,13 @@ namespace Ninefold.PlanetBake
             new LakeSite("The Drowned Fields", 2, -118, 5, 1),
         };
 
+        // Volcanoes and lake sites are drawn like the rest of the continent: lay them on the map the same way.
+        static Finish()
+        {
+            foreach (Volcano v in Volcanoes) Hearthland.Place(v.X, v.Z, out v.X, out v.Z);
+            foreach (LakeSite s in LakeSites) Hearthland.Place(s.X, s.Z, out s.X, out s.Z);
+        }
+
         public sealed class Lake
         {
             public int Id; public string Name; public double Level, MaxDepth, AreaKm2, X, Z; public bool Lava;
@@ -245,7 +252,10 @@ namespace Ninefold.PlanetBake
                     foreach (LakeSite s in LakeSites) if (s.Cell >= 0 && id[s.Cell] == lake.Id) wanted = true;
                     foreach (Volcano v in Volcanoes) if (v.CraterRadius > 0 && !v.Caldera && Math.Abs(v.X - lake.X) < 2 && Math.Abs(v.Z - lake.Z) < 2 && lake.AreaKm2 < 4) wanted = true;
                     double keep = 6 + 10 * Noise.Random01((long)(lake.X * 4), (long)(lake.Z * 4), 0, 17);
-                    foreach (Volcano v in Volcanoes) if (v.Caldera && Math.Abs(v.X - lake.X) < 4 && Math.Abs(v.Z - lake.Z) < 4) keep = 0.2;
+                    // A caldera's floor must stay dry (a city stands there): its notch is cut right down to the floor.
+                    bool caldera = false;
+                    foreach (Volcano v in Volcanoes) if (v.Caldera && Math.Abs(v.X - lake.X) < 4 && Math.Abs(v.Z - lake.Z) < 4) caldera = true;
+                    if (caldera) keep = 0;
                     // A small hollow on a big river is only a pool of that river: fill it level.
                     if (!wanted && lake.AreaKm2 < 3 && lake.OutletCell >= 0 && land.Acc[lake.OutletCell] / 1e6 > 400)
                     {
@@ -253,7 +263,7 @@ namespace Ninefold.PlanetBake
                         cutNow++;
                         continue;
                     }
-                    if (wanted || lake.MaxDepth <= keep + 2) continue;
+                    if (wanted || (caldera ? lake.MaxDepth < 0.05 : lake.MaxDepth <= keep + 2)) continue;
                     // Cut the outlet: follow the way the water spills, lowering the ground until it meets lower land,
                     // and cut back through the lake's shallows until deep water is reached.
                     double floor = lake.Level - (lake.MaxDepth - keep);

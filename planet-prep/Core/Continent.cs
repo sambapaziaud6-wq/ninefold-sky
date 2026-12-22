@@ -59,13 +59,27 @@ namespace Ninefold.PlanetCore
         /// <summary>Rain and volcanic ash over the continent, or null when the world was loaded without them
         /// (then the climate is taken as average everywhere).</summary>
         public ClimateMap Climate;
+        /// <summary>How the ruler-straight drawing was laid on the map (null: it was not moved).</summary>
+        public DrawingMap Drawing;
 
         public Continent(Dem dem, RiverNet rivers, LakeMap lakes, int seed = 9137)
         {
             Dem = dem; Rivers = rivers; Lakes = lakes; Seed = seed;
         }
 
-        /// <summary>Loads hearthland.dem, hearthland.rivers and hearthland.lakes from a folder.</summary>
+        /// <summary>
+        /// Where a place written against the drawn continent lies in the world (metres in, metres out). Lists of
+        /// towns, sects and quest places are written against the drawing; the continent's ranges were since swung
+        /// into arcs, and everything near them moved with them. Within 8 km of Willowmere nothing moved.
+        /// </summary>
+        public void FromDrawing(double x, double z, out double wx, out double wz)
+        {
+            double u = x, v = z;
+            if (Drawing != null) { Drawing.Shift(x, z, out double dx, out double dz); u += dx; v += dz; }
+            ToWorld(u, v, out wx, out wz);
+        }
+
+        /// <summary>Loads hearthland.dem, hearthland.rivers and hearthland.lakes (and the climate and drawing maps, when there) from a folder.</summary>
         public static Continent Load(string folder)
         {
             Continent world;
@@ -76,6 +90,9 @@ namespace Ninefold.PlanetCore
             string climate = Path.Combine(folder, "hearthland.climate");
             if (File.Exists(climate))
                 using (FileStream c = File.OpenRead(climate)) world.Climate = ClimateMap.Load(c);
+            string drawing = Path.Combine(folder, "hearthland.drawing");
+            if (File.Exists(drawing))
+                using (FileStream c = File.OpenRead(drawing)) world.Drawing = DrawingMap.Load(c);
             return world;
         }
 

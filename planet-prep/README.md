@@ -5,7 +5,7 @@ Everything here is plain C# 9 with no Unity types, so it runs in tests and in th
 | Folder | What it is |
 | --- | --- |
 | `Core/` | The code the game uses (namespace `Ninefold.PlanetCore`). Copy into the Unity project as is. |
-| `data/` | The baked world: `hearthland.dem` (heights), `hearthland.rivers`, `hearthland.lakes`, `hearthland.climate` (rain and volcanic ash). About 10 MB. |
+| `data/` | The baked world: `hearthland.dem` (heights), `hearthland.rivers`, `hearthland.lakes`, `hearthland.climate` (rain and volcanic ash), `hearthland.drawing` (how the drawn continent was laid on the map). About 10 MB. |
 | `Bake/` | The program that makes `data/` (`dotnet run -c Release -- 2048 ../data`, about two minutes). Not needed in the game. |
 | `Tests/` | `dotnet test`: the rules the world must keep (summit heights, no river uphill, Willowmere's river and falls, the bend, no flat land, ground cover). |
 | `Preview/` | Pictures of the baked world, for the eye. |
@@ -74,7 +74,8 @@ It costs less than the `Sample` it is given (0.4 millionths of a second here) an
 
 Under water the shares describe the bed. The rules behind them:
 
-* **Temperature.** The yearly mean at sea level is 17.5 degrees at Willowmere, a twentieth of a degree colder
+* **Temperature.** The yearly mean at sea level is 11 degrees at Willowmere (`PlanetRules.HomeSeaLevelMean`; the
+  village itself has 10.5, the game weather's own figure), a twentieth of a degree colder
   for every kilometre north and warmer for every kilometre south (`Continent.SeaLevelTemperature(z)`), and 6.5
   degrees colder for every 1,000 m climbed (`Continent.Temperature(z, altitude)`).
 * **Snow line and tree line.** `Continent.SnowLine(z)` is 3,500 m at Willowmere and `Continent.TreeLine(z)` 2,600 m;
@@ -93,6 +94,21 @@ given day use `PlanetRules.SnowLineToday(meanTemperatureAtSeaLevelToday)` (in me
 
 `PlanetBake.dll cover <folder> <x> <z> <metres> <picture.png>` draws the cover of any square; `Preview/cover*.png`
 show the continent, the home region, Willowmere and Cloudspear.
+
+## Places written against the drawing
+
+The continent is drawn with a ruler (ranges as lines, regions as ovals) and then laid on the map through a slow
+bend, so the ranges swing in arcs: the Ironspine in an S, the Cinder Range in a crescent. Ranges, peaks, passes,
+rivers, lakes, volcanoes and coasts all move together, by up to 30 km; nothing moves within 8 km of Willowmere.
+
+```csharp
+world.FromDrawing(x, z, out double wx, out double wz);     // metres in, world metres out
+```
+
+Any list of places that was written against the drawing (towns, sects, quest places, in the layout's own
+kilometres) must go through `FromDrawing` before it is used, and only then to `FindSite`. That keeps a town at
+the foot of its pass however the pass was moved. `hearthland.places.tsv` is already in world positions.
+The bend itself is in `Bake/Hearthland.cs` (`Pushes` and `Place`); the bake writes it to `hearthland.drawing`.
 
 ## Where to build, and where the water is
 
@@ -184,7 +200,8 @@ together (a waterfall) cannot make the channel loop.
 
 ## What the bake does
 
-1. Draws the continent by hand at the large scale (coast, ranges, plateaus, giant peaks, the great river corridors).
+1. Draws the continent by hand at the large scale (coast, ranges, plateaus, giant peaks, the great river corridors),
+   with ranges as smooth curves through their drawn points, and lays the whole drawing on the map through a slow bend.
 2. Lets rivers carve it: flow is routed over the land, and every valley is rebuilt from the sea upstream with the
    stream-power law (slope falls as the drained area grows), until the land matches the drawing on average.
    On steep faces the routing is partly left to chance and gullies cut a little deeper than the bare rock

@@ -61,6 +61,12 @@ namespace Ninefold.PlanetCore
         public const double CoolingPerMetre = 0.0065;
 
         /// <summary>
+        /// Mean temperature of the year at sea level at Willowmere's latitude. The village, 60 to 80 m up, has
+        /// about 10.5: the game's own weather (about 20 in high summer, about 1 in deep winter).
+        /// </summary>
+        public const double HomeSeaLevelMean = 11.0;
+
+        /// <summary>
         /// Today's snow line: the altitude above which fallen snow lies today, from today's mean temperature
         /// at sea level (take the village's temperature and add 0.0065 for each metre the village stands above
         /// the sea). Snow lies where the day's mean is below about half a degree. In a hard frost the answer is

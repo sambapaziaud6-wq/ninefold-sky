@@ -91,20 +91,20 @@ namespace Ninefold.PlanetCore
         }
 
         /// <summary>
-        /// Mean temperature of the year at sea level, in degrees: 17.5 at Willowmere, a twentieth of a degree
+        /// Mean temperature of the year at sea level, in degrees: 11 at Willowmere, a twentieth of a degree
         /// warmer for every kilometre south and colder for every kilometre north (the warm south and the
         /// frozen north of one continent on a small world).
         /// </summary>
-        public static double SeaLevelTemperature(double z) => 17.5 - 0.05 * (z / 1000.0);
+        public static double SeaLevelTemperature(double z) => PlanetRules.HomeSeaLevelMean - 0.05 * (z / 1000.0);
 
         /// <summary>Mean temperature of the year at a place and altitude.</summary>
         public static double Temperature(double z, double altitude) => SeaLevelTemperature(z) + PlanetRules.AltitudeCooling(altitude);
 
         /// <summary>The altitude above which snow never melts at this latitude: 3,500 m at Willowmere, lower in the north.</summary>
-        public static double SnowLine(double z) => Math.Max(0.0, PlanetRules.SnowLine + (SeaLevelTemperature(z) - 17.5) / PlanetRules.CoolingPerMetre);
+        public static double SnowLine(double z) => Math.Max(0.0, PlanetRules.SnowLine + (SeaLevelTemperature(z) - PlanetRules.HomeSeaLevelMean) / PlanetRules.CoolingPerMetre);
 
         /// <summary>The altitude above which no trees grow at this latitude: 2,600 m at Willowmere.</summary>
-        public static double TreeLine(double z) => Math.Max(0.0, PlanetRules.TreeLine + (SeaLevelTemperature(z) - 17.5) / PlanetRules.CoolingPerMetre);
+        public static double TreeLine(double z) => Math.Max(0.0, PlanetRules.TreeLine + (SeaLevelTemperature(z) - PlanetRules.HomeSeaLevelMean) / PlanetRules.CoolingPerMetre);
 
         private static double Degrees(double slope) => Math.Atan(slope) * (180.0 / Math.PI);
 
@@ -200,8 +200,8 @@ namespace Ninefold.PlanetCore
             // The lands whose streams run dry (under about a quarter of the average rain) are desert; a belt
             // of dry grass lies between them and the green country.
             // What counts is the rain the sun leaves behind: the same rain keeps a cool land green and
-            // leaves a hot one parched (3% more or less for every degree away from Willowmere's 17.5).
-            double damp = rain * Math.Min(1.6, Math.Max(0.6, 1.0 + 0.03 * (17.5 - Temperature(z, Math.Max(0.0, altitude)))));
+            // leaves a hot one parched (3% more or less for every degree away from Willowmere's own).
+            double damp = rain * Math.Min(1.6, Math.Max(0.6, 1.0 + 0.03 * (PlanetRules.HomeSeaLevelMean - Temperature(z, Math.Max(0.0, altitude)))));
             // Running water feeds a green strip along its banks, even across dry country.
             if (g.Reach >= 0 && !g.DryWash && g.RiverHalfWidth > 0)
             {

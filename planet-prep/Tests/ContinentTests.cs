@@ -253,6 +253,9 @@ namespace Ninefold.PlanetCore.Tests
 
         private static Continent _world;
 
+        private static string _folder;
+        private static string Folder() { World(); return _folder; }
+
         private static Continent World()
         {
             if (_world != null) return _world;
@@ -262,7 +265,7 @@ namespace Ninefold.PlanetCore.Tests
                 foreach (string name in new[] { "data", "out" })
                 {
                     string candidate = Path.Combine(dir, name);
-                    if (File.Exists(Path.Combine(candidate, "hearthland.dem"))) { _world = Continent.Load(candidate); return _world; }
+                    if (File.Exists(Path.Combine(candidate, "hearthland.dem"))) { _world = Continent.Load(candidate); _folder = candidate; return _world; }
                 }
                 dir = Path.GetDirectoryName(dir);
             }
@@ -284,12 +287,68 @@ namespace Ninefold.PlanetCore.Tests
         public void TheGiantPeaksStandAtTheirHeights()
         {
             Continent w = World();
-            Assert.That(HighestWithin(w, 21, -30, 9), Is.EqualTo(9600).Within(2), "the Cloudspear");
-            Assert.That(HighestWithin(w, -25, 31, 9), Is.EqualTo(8200).Within(2), "Skyreach Peak");
-            Assert.That(HighestWithin(w, -30, 158, 9), Is.EqualTo(4100).Within(2), "Winterglass");
+            // Where each peak stands is written in the list of places, in world positions (never assume them:
+            // they move whenever the continent is redrawn).
+            var wanted = new System.Collections.Generic.Dictionary<string, double> { { "Cloudspear", 9600 }, { "Skyreach Peak", 8200 }, { "Winterglass", 4100 } };
+            int checkedPeaks = 0;
+            foreach (string line in File.ReadAllLines(Path.Combine(Folder(), "hearthland.places.tsv")))
+            {
+                string[] f = line.Split('\t');
+                if (f.Length < 5 || f[0] != "peak" || !wanted.TryGetValue(f[1], out double summit)) continue;
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                double px = double.Parse(f[2], inv), pz = double.Parse(f[3], inv);
+                Assert.That(double.Parse(f[4], inv), Is.EqualTo(summit).Within(2), f[1] + " in the list of places");
+                w.ToBaked(px, pz, out double u, out double v);
+                Assert.That(HighestWithin(w, u / 1000, v / 1000, 1.5), Is.EqualTo(summit).Within(2), f[1]);
+                // And it is a summit for whoever climbs it: the ground there is within a few metres of the top.
+                Assert.That(w.Height(px, pz), Is.GreaterThan(summit - 60), f[1] + " where the list says it stands");
+                checkedPeaks++;
+            }
+            Assert.That(checkedPeaks, Is.EqualTo(3));
             // Nothing on the continent stands higher than the Cloudspear.
             double top = 0; for (int j = 0; j < w.Dem.H; j += 2) for (int i = 0; i < w.Dem.W; i += 2) top = Math.Max(top, w.Dem.CentreHeight(i, j));
             Assert.That(top, Is.LessThanOrEqualTo(9602));
+        }
+
+        [Test]
+        public void PlacesWrittenAgainstTheDrawingAreFoundWhereTheMapPutThem()
+        {
+            Continent w = World();
+            Assert.That(w.Drawing, Is.Not.Null, "the baked world should come with the map of how its drawing was laid out");
+            // Nothing moved at Willowmere.
+            w.FromDrawing(0, 0, out double hx, out double hz);
+            Assert.That(Math.Sqrt(hx * hx + hz * hz), Is.LessThan(1.0));
+            w.Drawing.Shift(1000, 500, out double sx, out double sz);
+            Assert.That(Math.Abs(sx) + Math.Abs(sz), Is.EqualTo(0));
+            w.Drawing.Shift(3000, -5000, out sx, out sz);
+            Assert.That(Math.Sqrt(sx * sx + sz * sz), Is.LessThan(10.0), "the drawing should not have moved this near Willowmere");
+            // The passes were drawn at these places (km); the list of places says where they are now.
+            var drawn = new System.Collections.Generic.Dictionary<string, double[]>
+            {
+                { "Accord Pass", new[] { 44.0, 8.0 } }, { "Gatehold Pass", new[] { 44.0, 92.0 } }, { "Greyfang Pass", new[] { 36.0, -78.0 } }, { "Pinegate", new[] { -62.0, 21.0 } },
+            };
+            int found = 0; double farthest = 0;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (string line in File.ReadAllLines(Path.Combine(Folder(), "hearthland.places.tsv")))
+            {
+                string[] f = line.Split('\t');
+                if (f.Length < 5 || f[0] != "pass" || !drawn.TryGetValue(f[1], out double[] at)) continue;
+                w.FromDrawing(at[0] * 1000, at[1] * 1000, out double px, out double pz);
+                double off = Math.Sqrt(Math.Pow(px - double.Parse(f[2], inv), 2) + Math.Pow(pz - double.Parse(f[3], inv), 2));
+                Assert.That(off, Is.LessThan(150), f[1] + " is not where the drawing map says");
+                farthest = Math.Max(farthest, Math.Sqrt(Math.Pow(px - at[0] * 1000, 2) + Math.Pow(pz - at[1] * 1000, 2)));
+                found++;
+            }
+            Assert.That(found, Is.EqualTo(4));
+            Assert.That(farthest, Is.GreaterThan(2000), "the drawing was meant to be bent: no pass moved");
+            // The map survives saving.
+            using (var m = new MemoryStream())
+            {
+                w.Drawing.Save(m); m.Position = 0;
+                DrawingMap back = DrawingMap.Load(m);
+                back.Shift(120000, 150000, out double ax, out double az); w.Drawing.Shift(120000, 150000, out double bx, out double bz);
+                Assert.That(ax, Is.EqualTo(bx)); Assert.That(az, Is.EqualTo(bz));
+            }
         }
 
         [Test]
@@ -583,7 +642,9 @@ namespace Ninefold.PlanetCore.Tests
             foreach (Reach r in w.Rivers.Reaches)
             {
                 if (r.Dry || r.Count < 8) continue;
-                int i = r.Count / 2;
+                for (int part = 1; part <= 3; part++)
+                {
+                int i = r.Count * part / 4;
                 if (RiverNet.Width(r.AreaKm2[i]) < 6) continue;
                 w.ToWorld(r.X[i], r.Z[i], out double mx, out double mz);
                 if (w.RainAt(mx, mz) > 0.24) continue;
@@ -601,6 +662,7 @@ namespace Ninefold.PlanetCore.Tests
                     if (w.Climate.AshAt(cu, cv) > 0.01 || bank.Beach > 0.05) continue;
                     banks++; if (c.Grass + c.Forest > c.Desert + c.Steppe) greenBanks++;
                 }
+                }
             }
             Assert.That(banks, Is.GreaterThan(20), "no river banks in dry country were tried");
             Assert.That(greenBanks, Is.GreaterThan(banks * 0.9), "the banks of a running river should be green even in dry country");
@@ -609,6 +671,7 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(Continent.SnowLine(0), Is.EqualTo(3500).Within(1));
             Assert.That(Continent.TreeLine(0), Is.EqualTo(2600).Within(1));
             Assert.That(Continent.SnowLine(200000), Is.LessThan(2100));
+            Assert.That(Continent.Temperature(0, 70), Is.EqualTo(10.5).Within(0.2), "Willowmere's yearly mean should be the game weather's");
             Assert.That(Continent.SnowLine(-200000), Is.GreaterThan(4900));
             // A summer day of 22 degrees at the shore leaves snow only above 3,300 m; a frosty day brings it to the shore.
             Assert.That(PlanetRules.SnowLineToday(22.0), Is.EqualTo(3307.7).Within(1));
