@@ -2,7 +2,7 @@
 
 Source: Samba, 2026-12-22: "on top of their head there should be a colour bar that changes depending on their level... if they're lower than you it tells their level... same level too, except if their soul power stops you... stronger: orange to thick red... if your soul power is strong enough you can see the level of anyone whose soul power is under yours", plus "I don't know what the tiger's life is at", plus the Martial Peak perception notes Samba attached. Builds on `game-aura` (concealment, perception tiers, killing intent).
 
-References: World of Warcraft's difficulty colours (grey gives no XP, green, yellow within 2 levels, orange 3 to 4 above, red 5 to 9 above, skull 10+ above, [wiki](https://warcraft.wiki.gg/wiki/Mob_difficulty_colors)); Elden Ring and Monster Hunter for a health bar that only appears when relevant; Martial Peak for the rule that reading cultivation is a contest of soul against soul. The Martial Peak points below come from Samba's notes and from my memory of the novel; the fan wiki refused automated reading today, so the PC session should not treat chapter-level details as checked.
+References: World of Warcraft's difficulty colours (grey gives no XP, green, yellow within 2 levels, orange 3 to 4 above, red 5 to 9 above, skull 10+ above, [wiki](https://warcraft.wiki.gg/wiki/Mob_difficulty_colors)); Elden Ring and Monster Hunter for a health bar that only appears when relevant; Martial Peak for the rule that reading cultivation is a contest of soul against soul. The Martial Peak points below come from Samba's notes and general knowledge of the novel. A [realm description](https://www.webnovel.com/book/martial-peak-the-star-emperor_29248323300992905/martial-realms_78653526577830326) confirms that Immortal Ascension opens the Knowledge Sea and Divine Sense; the rest is not checked against the chapters.
 
 ## 1. What Martial Peak does (the rules we copy)
 
@@ -65,7 +65,7 @@ Other rules:
 
 ## 5. Divine Sense (the active probe)
 
-Unlocks at the Immortal Ascension realm of the agreed ladder (use the ladder's level table; if realms are spread evenly over 100 levels that is around level 40). Below that realm you only have the passive reading above.
+Unlocks at the Immortal Ascension realm of the agreed ladder (use the ladder's level table; it is the 6th of 15 realms, so around level 34 if they are spread evenly). Below that realm you only have the passive reading above.
 
 - One button (keyboard `Q` hold, gamepad click right stick). Sends a pulse to `15 m × your realm number`, through walls.
 - Costs 5% spirit energy per pulse, 2 s cooldown.

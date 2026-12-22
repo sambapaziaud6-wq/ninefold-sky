@@ -15,6 +15,7 @@ Each design names the well-known games it copies from, gives numbers, says how t
 | [07-lands-and-villages.md](07-lands-and-villages.md) | Lands for each people including demon cities, villages that differ, signs on shrines and shops, surfaces that behave |
 | [08-combat-and-movement.md](08-combat-and-movement.md) | Footwork with no sliding, kicks, punching down, hits that damage trees and ground, aiming, crouch, prone and climbing |
 | [09-bugs.md](09-bugs.md) | All 30 reported bugs with likely cause, fix and test |
+| [10-how-people-grow.md](10-how-people-grow.md) | What each realm unlocks, how people get stronger, why the strong leave for bigger worlds, the shape of a story chapter |
 
 ## Suggested order for the PC build
 
@@ -33,12 +34,12 @@ This follows Samba's rule of 2026-12-20: basics and mechanics before looks.
 - The planet is the size of the Moon, radius 1,737 km (a full lap is about 10,900 km), as Samba chose on 2026-12-22. A lap takes hundreds of hours on foot and minutes with a top speed art; space above 100 km is reachable at high realms.
 - Weaker or equal targets show their exact level unless their soul blocks you; stronger targets show only a colour from amber to dark red unless your soul beats theirs. Someone hiding their strength shows a false weak reading instead of "???".
 - People and beasts are not drawn on the minimap unless you revealed, track or own them.
-- The rope skill is replaced by Qi Palm.
+- The rope skill is replaced by Filled Fist (energy inside the body), then Qi Palm one realm later (energy leaves the body).
 - Ocean ships take passengers from level 50, as Samba said.
 
 ## What was looked at
 
 - Samba's four pictures (cut-away Earth models and an ocean depth model with five zones) shaped the layer and sea tables in `01`.
 - Samba's video could not be watched or heard here. Twelve still frames were taken from it: they show a TikTok clip of another game (a small furry character in forests, on a rope bridge, by a lake and diving underwater, with a compass strip at the top). Only those stills were seen.
-- Martial Peak details come from Samba's notes and from memory of the novel. The fan wiki pages refused automated reading on the day, so they are not cited as checked.
+- Martial Peak details come from Samba's notes, general knowledge of the novel, and the summaries and realm lists cited in `10-how-people-grow.md`. The chapters themselves were not read.
 - The Unity code in this repository is the first prototype, not the current PC build, so bug causes in `09-bugs.md` are the most likely ones and each has a "confirm" step.

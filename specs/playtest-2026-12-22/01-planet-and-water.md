@@ -176,8 +176,8 @@ Everything in `game-mountains` stands. What this spec adds:
 | Ocean ship to another continent | **level 50+** (Samba's rule) | captains at ports refuse weaker passengers: "the deep sea kills the weak". Voyages take 2 to 6 game days. Stay on deck for events (storms, sea beasts, pirates) or sleep in the cabin to skip. |
 | Own ship | level 50+ and a shipwright | free route; needs crew or a formation core |
 | Sea beast mount, flying beast | by taming tier | |
-| Flight | flight realm from the ladder | this is how you "do the turn of the world": hours at first, minutes with a top speed art |
-| Leaving the planet | realms that no longer need air | fly up past 100 km into space; the way to the moon and other bodies later |
+| Flight | True Element realm and above | this is how you "do the turn of the world": hours at first, minutes with a top speed art |
+| Leaving the planet | edge of space at Transcendent, open space at Saint | fly up past 100 km into space; the way to the moon and other bodies later |
 
 Travelling the full circle and returning to your start earns the title "Worldwalker". There is no wall at any point; what stops a weak character at sea is distance, hunger, storms and sea beasts.
 
