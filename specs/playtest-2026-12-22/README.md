@@ -17,8 +17,11 @@ Each design names the well-known games it copies from, gives numbers, says how t
 | [09-bugs.md](09-bugs.md) | All 30 reported bugs with likely cause, fix and test |
 | [10-how-people-grow.md](10-how-people-grow.md) | What each realm unlocks, how people get stronger, why the strong leave for bigger worlds, the shape of a story chapter |
 | [11-fights-by-realm.md](11-fights-by-realm.md) | How fights look, the arts, their numbers and the damage to the world for the first six realms (draft for Samba to correct) |
+| [12-skills-to-level-60.md](12-skills-to-level-60.md) | How many skills exist at each level, how rare the great ones are, the first 30 to build |
 
 ## Suggested order for the PC build
+
+**Focus (Samba, 2026-12-22): levels 1 to 60 first.** Anything above level 60 stays planned and is not built yet.
 
 This follows Samba's rule of 2026-12-20: basics and mechanics before looks.
 
