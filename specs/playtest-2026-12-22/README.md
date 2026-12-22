@@ -30,7 +30,7 @@ This follows Samba's rule of 2026-12-20: basics and mechanics before looks.
 
 ## Decisions made here that Samba may want to change
 
-- The planet's radius is set to 600 km (a full lap is about 3,770 km) instead of the Earth-size figure in the older geography notes. It is the size a well-known Unity game proved workable, and Samba said Earth sizes need not be copied.
+- The planet is the size of the Moon, radius 1,737 km (a full lap is about 10,900 km), as Samba chose on 2026-12-22. A lap takes hundreds of hours on foot and minutes with a top speed art; space above 100 km is reachable at high realms.
 - Weaker or equal targets show their exact level unless their soul blocks you; stronger targets show only a colour from amber to dark red unless your soul beats theirs. Someone hiding their strength shows a false weak reading instead of "???".
 - People and beasts are not drawn on the minimap unless you revealed, track or own them.
 - The rope skill is replaced by Qi Palm.

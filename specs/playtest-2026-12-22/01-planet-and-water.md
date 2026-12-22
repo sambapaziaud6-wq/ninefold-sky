@@ -2,14 +2,16 @@
 
 Source: Samba's playtest of 2026-12-22 ("the planet is empty, just a thin layer", "no sea, no beach, no rivers, everything flat", "the world has boundaries", "I fall out of the planet", "beastkin loads the old world") plus the planet physics notes Samba attached. Builds on `game-geography`, `game-mountains` and `game-dynamic-world` in project memory. Those stay valid except where this file says otherwise.
 
-Reference games: Kerbal Space Program (a Unity game with a real 600 km planet, floating origin and a quadtree sphere), Outer Wilds (radial "down", small solid planets), No Man's Sky (walk around a planet with no edge), Subnautica (ocean depth zones with light, pressure and creatures per zone), Valheim and Sea of Thieves (boats and crossing between lands), Zelda: Breath of the Wild (the mountain on the horizon is the mountain you climb).
+Reference games: Kerbal Space Program (a Unity game with whole round planets, floating origin and a quadtree sphere), Outer Wilds (radial "down", small solid planets), No Man's Sky (walk around a planet with no edge), Subnautica (ocean depth zones with light, pressure and creatures per zone), Valheim and Sea of Thieves (boats and crossing between lands), Zelda: Breath of the Wild (the mountain on the horizon is the mountain you climb).
 
 ## 1. Decisions
 
 | Topic | Decision | Why |
 |---|---|---|
 | Shape | A real sphere. No edge, no invisible wall, no "end of map". Walk, sail or fly in one direction and you return to where you started. | Samba: "the world should not have boundaries", "do the turn of the world". |
-| Radius | **600 km** (circumference 3,770 km). This replaces the 12,000 to 20,000 km diameter in `game-geography`. | Samba said Earth sizes need not be copied. 600 km is the size Kerbal Space Program proved works in Unity. A full lap is about 210 hours of walking, 10 hours of flight at 100 m/s. |
+| Radius | **1,737 km, the size of the Moon** (circumference 10,914 km). This replaces the 12,000 to 20,000 km diameter in `game-geography`. | Samba's choice (2026-12-22): big enough to feel like a world, small enough that a high-realm character can circle it. |
+| Speed and the lap | Walking (5 m/s) 600 hours. Riding 150 hours. Early flight (100 m/s) 30 hours. High-realm flight (1 km/s) 3 hours. Top speed arts (10 to 20 km/s, flown above the air) 9 to 18 minutes. | Samba: "as we level up we become much faster ... a matter of minutes to do the turn of the earth with a speed skill". |
+| Space | Air thins with height and ends near 100 km. Above that is space: no air, no sound, no drag, cold; only realms that no longer breathe go there. The planet is a whole globe seen from above, and other bodies in the sky are places for later. | Samba: "we can even travel through space and fly". |
 | Gravity | 9.81 m/s² toward the centre everywhere on the surface. Above 12 km it weakens as `g = 9.81 × (R / (R + h))²`. | Samba's note 1.1 and 1.2. |
 | One world | One planet, one save of the world, for every species. Species only changes the birth village, the starting relations and the skills. | Samba: beastkin currently loads the old world. |
 | Solid | The planet is solid to the centre. There is no hollow space under the ground. | Samba's note 2.3. |
@@ -24,12 +26,12 @@ Depths are below mean sea level. The player reaches the first four with picks, c
 | Topsoil | 0 to 0.5 m | loose | brown earth, roots, worms; footprints; dug with hands or a hoe | anyone |
 | Subsoil and clay | 0.5 to 4 m | soft | paler earth, stones, clay near rivers | spade |
 | Weathered rock | 4 to 15 m | cracked solid | broken stone, groundwater seeps | pick |
-| Bedrock (continental crust) | 15 m to about 12 km (up to 25 km under great mountains) | rigid solid | granite and limestone on land, dark basalt under the sea; ore veins, caves, underground rivers, the dungeon levels of `game-geography` | mines, caves, dungeons; deeper needs realms |
-| Oceanic crust | 4 km thick under the seabed | rigid solid | black basalt, vents | high realm |
-| Crust base | 12 km | boundary | rock glows dull red, heat shimmer, 400 °C and rising | Saint realm and above |
-| Mantle | 12 to 270 km | hot solid that creeps | orange rock that slowly flows; magma pockets feed volcanoes; fire-attribute treasures | late-game realms with heat protection |
-| Outer core | 270 to 485 km | liquid metal | a white-hot sea of iron; the planet's magnetic field (the compass needle) comes from here | near the top of the ladder |
-| Inner core | 485 to 600 km (a ball 115 km in radius) | solid metal under pressure | a crystal iron heart; the world's source vein; a single end-game location | top of the ladder |
+| Bedrock (continental crust) | 15 m to about 20 km (up to 40 km under great mountains) | rigid solid | granite and limestone on land, dark basalt under the sea; ore veins, caves, underground rivers, the dungeon levels of `game-geography` | mines, caves, dungeons; deeper needs realms |
+| Oceanic crust | 5 km thick under the seabed | rigid solid | black basalt, vents | high realm |
+| Crust base | 20 km | boundary | rock glows dull red, heat shimmer, 400 °C and rising | Saint realm and above |
+| Mantle | 20 to 780 km | hot solid that creeps | orange rock that slowly flows; magma pockets feed volcanoes; fire-attribute treasures | late-game realms with heat protection |
+| Outer core | 780 to 1,407 km | liquid metal | a white-hot sea of iron; the planet's magnetic field (the compass needle) comes from here | near the top of the ladder |
+| Inner core | 1,407 to 1,737 km (a ball 330 km in radius) | solid metal under pressure | a crystal iron heart; the world's source vein; a single end-game location | top of the ladder |
 
 Rules:
 - Temperature underground: surface temperature + 30 °C per km for the first 4 km, then rising faster. Heat damage starts where temperature passes what the body realm tolerates.
@@ -53,24 +55,25 @@ The aim is to keep everything already built (CharacterController, NavMesh, physi
 - `PlanetPos`: a unit direction from the planet centre stored as three doubles, plus altitude in metres as a double. All saved positions (player, NPCs, villages, animals, items) use this.
 - Local frame: normal Unity world space. The player stays within 1,000 m of (0,0,0) and local +Y is "up" at the frame anchor.
 - **Rebase** when the player is more than 800 m from the origin: choose the player's ground point as the new anchor, compute the rigid transform (a small rotation plus a translation) from the old frame to the new, and apply it to every active root object in one frame. Remove and re-add NavMesh data with the same transform (`NavMesh.AddNavMeshData(data, position, rotation)`), shift particle systems and trails, and call `Physics.SyncTransforms`.
-- Inside a 2 km bubble the error from treating the world as flat is tiny: at 1 km the ground has dropped 0.83 m and tilted 0.1°. So Unity gravity stays (0, −9.81, 0) and NavMeshAgents stay upright. Anything farther than 2 km is drawn, not simulated physically.
+- Inside a 2 km bubble the error from treating the world as flat is tiny: at 1 km the ground has dropped 0.29 m and tilted 0.03°. So Unity gravity stays (0, −9.81, 0) and NavMeshAgents stay upright. Anything farther than 2 km is drawn, not simulated physically.
 - "North" in the local frame is the direction toward the north pole projected on the ground plane. The minimap, the sun path and NPC directions all use this one function.
 
 **4.2 Terrain**
-- A cube mapped to a sphere: 6 faces, each a quadtree. A face edge covers about 942 km. Level 15 chunks are 28.7 m wide with a 32 × 32 grid (0.9 m per cell). Level 0 is the whole face.
+- A cube mapped to a sphere: 6 faces, each a quadtree. A face edge covers about 2,729 km. Level 17 chunks are 20.8 m wide with a 32 × 32 grid (0.65 m per cell). Level 0 is the whole face.
 - Chunk selection by distance: split while `distance < 2.5 × chunk size`. Build meshes on worker threads with the Job System and Burst. Skirts hide cracks between levels.
-- Collision: MeshColliders only on level 14 and 15 chunks within 250 m of the player and of any fully simulated NPC. Everything else asks `Height(PlanetPos)` directly.
+- Collision: MeshColliders only on level 16 and 17 chunks within 250 m of the player and of any fully simulated NPC. Everything else asks `Height(PlanetPos)` directly.
 - **One height function for everything.** `Height(dir)` returns metres above sea level and is the single source for meshes, colliders, the minimap, the big map, animal placement and the distant horizon. Because the far silhouette and the near ground come from the same function, the mountain you see is the mountain you reach.
-- `Height(dir)` = continent map (authored, 2,048 × 2,048 per face, about 460 m per texel, bicubic) + ridged noise for ranges + rolling noise by biome (amplitudes from `game-mountains`: plains 1 to 5 m, grassland 5 to 20 m, hills 50 to 300 m) + stamped features (river beds, lake basins, village terraces, roads, craters from the save).
+- `Height(dir)` = continent map (authored, 4,096 × 4,096 per face, about 670 m per texel, bicubic) + ridged noise for ranges + rolling noise by biome (amplitudes from `game-mountains`: plains 1 to 5 m, grassland 5 to 20 m, hills 50 to 300 m) + stamped features (river beds, lake basins, village terraces, roads, craters from the save).
 - Fixed world seed, stored in the repo. The world is never re-rolled per life or per species.
 - Player changes (craters, dug channels) are a sparse list of stamps saved with the world and applied on top.
 
 **4.3 Sky and distance**
 - Delete skybox mountains and backdrop meshes. Distant land is the low quadtree levels with fog and atmospheric scattering.
-- The horizon is real, by `sqrt(2 × R × h)`: about 1.5 km away on flat ground at eye height (1.8 m), 35 km from a 1 km hilltop, 85 km from a 6 km peak. A 3 km mountain shows above the horizon from 60 km away. This replaces the Earth formula in `game-mountains` (new short form: 1.1 × sqrt(height in metres) km).
+- The horizon is real, by `sqrt(2 × R × h)`: about 2.5 km away on flat ground at eye height (1.8 m), 59 km from a 1 km hilltop, 144 km from a 6 km peak. A 3 km mountain shows above the horizon from 100 km away. This replaces the Earth formula in `game-mountains` (new short form: 1.86 × sqrt(height in metres) km).
 - Sun, seasons and day length follow latitude: the planet turns once per game day on an axis tilted 23°.
 
 **4.4 Performance budget (RTX 2060)**
+- **Fast travel in the air and in space.** Above 2 km altitude or 150 m/s, only low quadtree levels are built and ground life is not simulated. Above 30 km the planet is drawn as the globe with clouds. This is what makes a lap in minutes possible without loading the whole surface. Slowing down and descending brings detail back in over a few seconds.
 - At most 220 terrain chunks drawn, 2 ms per frame for chunk building, one water mesh for the sea, river ribbons only within 3 km.
 
 ## 5. The sea
@@ -129,7 +132,7 @@ Rivers and lakes are different, as Samba's note 3.9 says: banks are soil, reeds,
 ## 7. Rivers and lakes
 
 **7.1 Generation (baked once in the editor, saved in the repo)**
-1. Sample `Height` on a 4,096 × 4,096 grid per cube face (about 230 m per cell).
+1. Sample `Height` on an 8,192 × 8,192 grid per cube face (about 330 m per cell), processed in tiles, land faces only.
 2. Rain map from the climate bands, with mountains catching more rain on the windward side and a dry rain shadow behind.
 3. Fill pits with the priority-flood method. Each filled pit above 0.3 km² becomes a lake.
 4. Flow direction to the lowest neighbour, then flow accumulation (how much rain area drains through each cell).
@@ -160,7 +163,7 @@ Rivers and lakes are different, as Samba's note 3.9 says: banks are soil, reeds,
 
 Everything in `game-mountains` stands. What this spec adds:
 - Ranges are placed in the continent map as spines, with foothills starting 5 to 15 km out, so the climb begins long before the peak.
-- Heights on this planet: hills 50 to 300 m, mountains 1 to 3 km, great peaks 3 to 6 km, spirit mountains up to 9 km. One world pillar may reach 15 km.
+- Heights on this planet: hills 50 to 300 m, mountains 1 to 3 km, great peaks 3 to 6 km, spirit mountains 9 to 15 km, above the clouds.
 - No backdrops (section 4.3). An editor test walks a straight line from each village toward the highest visible peak and checks that the ground rises and the peak is reached.
 - Flatness test: no 200 m square of wild land may have less than 1 m of height range, except lake beds, paddies and salt flats.
 
@@ -173,7 +176,8 @@ Everything in `game-mountains` stands. What this spec adds:
 | Ocean ship to another continent | **level 50+** (Samba's rule) | captains at ports refuse weaker passengers: "the deep sea kills the weak". Voyages take 2 to 6 game days. Stay on deck for events (storms, sea beasts, pirates) or sleep in the cabin to skip. |
 | Own ship | level 50+ and a shipwright | free route; needs crew or a formation core |
 | Sea beast mount, flying beast | by taming tier | |
-| Flight | flight realm from the ladder | this is how you "do the turn of the world" |
+| Flight | flight realm from the ladder | this is how you "do the turn of the world": hours at first, minutes with a top speed art |
+| Leaving the planet | realms that no longer need air | fly up past 100 km into space; the way to the moon and other bodies later |
 
 Travelling the full circle and returning to your start earns the title "Worldwalker". There is no wall at any point; what stops a weak character at sea is distance, hunger, storms and sea beasts.
 
