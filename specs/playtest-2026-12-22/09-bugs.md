@@ -49,7 +49,8 @@ Order of work: group A first (they block play), then B, then C.
 - **Test.** A new character reaches that stage: Filled Fist is offered, and Qi Palm one realm later. No rope anywhere in menus.
 
 ### B3 · Meditation pose faces backwards
-- **Likely cause.** The sit anchor's forward points into the shrine, or the code turns the player to look at the anchor instead of along it, or the model's forward axis is flipped against the anchor (a 180° offset).
+- **What the screenshots show (193341, 193416).** The head and chest face one way while the crossed legs and both hands come out behind the back. The lower body and arms are turned 180° against the torso. So check the pose itself first: the sit clip or IK targets for legs and hands use the opposite forward axis to the spine. Turning the whole character is not enough.
+- **Other possible cause.** The sit anchor's forward points into the shrine, or the code turns the player to look at the anchor instead of along it, or the model's forward axis is flipped against the anchor (a 180° offset).
 - **Fix.** The character sits at the anchor facing the anchor's forward, which points away from the stone or altar toward the open view. Where there is no anchor, keep the facing the player had. The camera starts in front of the character, slightly to one side, so the face is seen. An editor gizmo draws each anchor's forward arrow.
 - **Test.** Meditate at five spots: always facing outward, face visible.
 
@@ -123,6 +124,84 @@ Order of work: group A first (they block play), then B, then C.
 
 ### B30 · Cities only on one side of the continent; no demon cities
 - Fixed by `07-lands-and-villages.md` sections 2 and 3.
+
+## Group D · Found in the screenshots of 2026-12-21
+
+These were seen in Samba's screenshots and are not described in the message, except where noted. "Likely cause" is a guess until checked in the project.
+
+### B31 · The map shows one square of land, a small globe and empty grey (193016, 193030, 213740, 215522)
+- **Seen.** Only the loaded terrain tile is drawn, as a tilted green square, with place names floating in empty grey or blue around it. Samba circled a small blue globe floating below it. On the far view (193009, 221432) there are orange and red circles with no legend.
+- **Likely cause.** The near map renders live terrain tiles instead of map data. The globe is a small planet model that the map camera can also see.
+- **Fix.** Draw the map from stored world data (land, sea, rivers, roads, fog of war) at every zoom, never from loaded tiles. Put the globe model on a layer the map camera ignores. Give every marker a legend entry, or remove it.
+- **Test.** Zoom from 1 km to the whole planet: continuous land and sea, no square edge, no floating globe.
+
+### B32 · You can walk inside the shrine's altar, and the statue is a placeholder (222124, 222134, 222138)
+- **Fix.** Solid collider on the altar and the statue. Replace the plain capsule and box with a real statue and offering bowl.
+- **Test.** Walk into the altar from four sides: you stop.
+
+### B33 · When you kneel at the shrine, you cannot see your character (223514, 223520, 223740)
+- **Seen.** The panel says "3rd person", but the character is not in the picture.
+- **Likely cause.** The follow camera is pushed forward by the shrine's roof or pillars until it is inside or past the character, or the character is hidden during the kneel.
+- **Fix.** A fixed kneel camera in front and to one side, under the roof, with a clear line to the face. Fade pillars that block it.
+- **Test.** Kneel at every shrine: the whole character is visible, by day and by night.
+
+### B34 · The start screen is cut off on the right and shows removed choices (193616)
+- **Seen.** Buttons and arrows are cut at the right edge and there is a horizontal scroll bar. Spiritborn and Mage are still offered.
+- **Fix.** Fit the panel's content to its width, vertical scrolling only. Remove Spiritborn. Replace the classes by the power rules in `13-power-system.md`.
+- **Test.** At 1080p and at Samba's wide window, every control is visible and reachable with the controller.
+
+### B35 · Broken button names (194101, 213711, 234948 and others)
+- **Seen.** "It goes on a key from ( to _" on the skill panel. "none clothes · none nature book" in the controller help line.
+- **Fix.** Take key names from the Input System's display string for the current keyboard layout, one key at a time. Give clothes and the nature book a controller path (through the menu), and never print "none".
+
+### B36 · Small display faults
+- The labels XP, Health, Energy and Fed sit lower than their bars (221618 and all panels).
+- The weather line contradicts itself: "Sultry, storms later, 5°C" (223514). Choose the words from the temperature.
+- At night, unlit surfaces are pure black (223514, 234948). Add soft moon and sky light so shapes stay readable.
+
+### B37 · A small child looks like a shrunken adult (221618)
+- **Seen.** Age 3.5 and 0.93 m tall, with adult proportions.
+- **Fix.** Use the child proportions in the ageing design (bigger head, shorter limbs), or start play at age five with a child model.
+
+### B38 · Check the breakthrough odds (211809)
+- **Seen.** "Your chance of coming through: 88%", with no word on what failing means.
+- **Rule already agreed.** Death in a tribulation is at most 2% and shrinks with each realm; other failures are survivable. Check that the code follows it, and say on the panel what happens if you fail.
+
+## Which screenshot shows which bug
+
+Files are named `Screenshot 2026-12-21 <time>.png`. They stay in the project files and are not in this public repository.
+
+| Time | Shows | Bug |
+|---|---|---|
+| 193009 | far map, all towns on the east side | B30, B31 |
+| 193016, 193030 | square of land, small globe circled | B31 |
+| 193216 | rope art, "Nothing for the rope to catch", empty energy | B2, B19 |
+| 193341, 193416 | twisted meditation pose | B3 |
+| 193616 | start screen cut off | B34, B21 |
+| 193825 | talking to an elder, mic on | B4, B5, B8 |
+| 194101 | skill offer, three buttons | B6, B35 |
+| 194252, 194258 | bag panel | B7 |
+| 194548 | crouch-walk pose, as if sitting on air | B9 |
+| 194621 | lying down with the head up | B10 |
+| 195524 | fists up at night | B13, B14 |
+| 195802 | glowing strong beast behind the trees | B22 |
+| 195918 | climbing pose on a trunk | B11 |
+| 201152 | the mountain, a flat pale cone | B27 |
+| 211809 | breakthrough odds | B38 |
+| 213711 | "You fall... and come to yourself", energy and XP empty at level 10 | B18, B19, B20 |
+| 213716 | falling under the land: water below, the ground seen from underneath | B20 |
+| 213729, 213740, 215522 | where the fall happens: north of Dunmere, west of Ashmane. A second one is beside Bramcombe (221432) | B20, B31 |
+| 214010 | a long blue rope left on the ground through a tree, circled | B2 |
+| 221432 | far map after another fall | B20, B30, B31 |
+| 221618 | elf birth in a village of human houses, one tree house outside the wall | B28, B37 |
+| 222124, 222134, 222138 | the player inside the altar | B32 |
+| 223514, 223520, 223740 | kneeling, no character in view | B33, B36 |
+| 232201 | skill bar with old realm names | realm names in `10` and `13` |
+| 233833 | leaning back with one leg out while sliding | B13 |
+| 234948 | the shot goes left of the aim point on the tiger | B24, B25 |
+| 235027 | "Skinning... 5%" and "meditating" at the same time | B17 |
+
+After the fall, the player is put back at the same bad spot and falls again. The rescue in B20 must move them to safe ground some metres away.
 
 ## New features asked for in the same message (not bugs)
 

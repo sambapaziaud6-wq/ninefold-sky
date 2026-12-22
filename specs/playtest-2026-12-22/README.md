@@ -14,7 +14,7 @@ Each design names the well-known games it copies from, gives numbers, says how t
 | [06-wildlife.md](06-wildlife.md) | Birds and common animals you can see, hunts you can watch, which animals attack, friendly strong beasts, taming a horse, hunting that works |
 | [07-lands-and-villages.md](07-lands-and-villages.md) | Lands for each people including demon cities, villages that differ, signs on shrines and shops, surfaces that behave |
 | [08-combat-and-movement.md](08-combat-and-movement.md) | Footwork with no sliding, kicks, punching down, hits that damage trees and ground, aiming, crouch, prone and climbing |
-| [09-bugs.md](09-bugs.md) | All 30 reported bugs with likely cause, fix and test |
+| [09-bugs.md](09-bugs.md) | All 30 reported bugs plus 8 found in the screenshots (B31 to B38), with likely cause, fix and test, and which screenshot shows which bug |
 | [10-how-people-grow.md](10-how-people-grow.md) | What each realm unlocks, how people get stronger, why the strong leave for bigger worlds, the shape of a story chapter |
 | [11-fights-by-realm.md](11-fights-by-realm.md) | How fights look, the arts, their numbers and the damage to the world for the first six realms (draft for Samba to correct) |
 | [12-skills-to-level-60.md](12-skills-to-level-60.md) | How many skills exist at each level, how rare the great ones are, skill levels, cultivation methods and their limits, the first 30 to build |
