@@ -120,11 +120,11 @@ const NODE_SPOTS = [
 const PLANT_LOOK = { dewleaf: { leaf: 0x6fbf5a }, moonpetal: { leaf: 0x4f8f6a }, emberroot: { leaf: 0x8a4a2a }, silverfern: { leaf: 0x7aa898 } };
 function fixLife(l) { if (l.look === undefined) l.look = 0; l.outfit ||= 'village'; l.wardrobe ||= ['village']; l.inv ||= {}; l.tools ||= {}; l.skills ||= {}; l.quests ||= []; l.merit ||= 0; l.nodes ||= {}; l.chest ||= {}; l.gear ||= 0; l.liked ||= {}; l.sk ||= {}; l.rel ||= {}; l.keys ||= []; l.held ||= []; l.dead ||= []; l.found ||= {}; l.bounty ||= 0; l.charges ||= []; l.herd ||= [{ name: 'Bramble', sex: 'mare', born: l.age - 8 }, { name: 'Ash', sex: 'stallion', born: l.age - 6 }, { name: 'Pip', sex: 'foal', born: l.age - .4 }, { name: 'Clover', sex: 'mare', born: l.age - 5 }]; if (l.horse === true) l.horse = 'Clover'; if (l.weapon === undefined) { l.weapon = STARTER[l.cls]; } l.weapons ||= (l.weapon ? [l.weapon] : []); return l; }
 const REALMS = [
-  { name: 'Mortal Shell', min: 1, max: 9, bonus: 0 },
-  { name: 'Awakened Vein', min: 10, max: 19, bonus: 20 },
-  { name: 'Flowing Core', min: 20, max: 29, bonus: 50 },
-  { name: 'Radiant Soul', min: 30, max: 39, bonus: 100 },
-  { name: 'Sky Sovereign', min: 40, max: 50, bonus: 200 },
+  { name: 'Forged Body', min: 1, max: 9, bonus: 0 },
+  { name: 'First Breath', min: 10, max: 19, bonus: 20 },
+  { name: 'Rising Wind', min: 20, max: 29, bonus: 50 },
+  { name: 'Twin Path', min: 30, max: 39, bonus: 100 },
+  { name: 'Open Sky', min: 40, max: 50, bonus: 200 },
 ];
 const realmIdx = lv => REALMS.reduce((a, r, i) => lv >= r.min ? i : a, 0);
 const xpToNext = lv => Math.round(40 * Math.pow(lv, 1.45));
@@ -941,7 +941,7 @@ function headsTall(age) { for (let i = 1; i < HEADS.length; i++) if (age < HEADS
 // elders lose height, stoop, bend at the knee and take short steps; the very old shuffle with a cane. Our own system, built on bones.
 const AGE_ST = [[2, 'Infant'], [5, 'Toddler'], [10, 'Child'], [16, 'Adolescent'], [25, 'Young adult'], [40, 'In their prime'], [55, 'Middle-aged'], [70, 'Elder'], [1e9, 'Ancient']];
 const ageStage = v => AGE_ST.findIndex(s => v < s[0]);
-// how much a realm slows the years the body shows (index = realm: Mortal Shell, Awakened Vein, Flowing Core, Radiant Soul, Sky Sovereign, then higher skies)
+// how much a realm slows the years the body shows (index = realm: Forged Body, First Breath, Rising Wind, Twin Path, Open Sky, then higher skies)
 const REALM_AGE = [1, .5, .33, .2, .1, .05, .02, .005, 0];
 // each people ages on its own curve: the human age its body looks like at a real age
 function humanEq(race, a, life) { if (a <= 18) return a;
@@ -1211,7 +1211,7 @@ const DIALOGUE = {
   ],
   'Elder Varn': () => [
     { line: `You walk the ${REALMS[realmIdx(L.level)].name} realm, level ${L.level}. Do you wish to know about the path?`, opts: [['What are the realms?', 1], ['How do breakthroughs work?', 2], ['Is there a house for sale?', 3], ['Any trouble in the village?', 4], ['Not now, Elder.']] },
-    { line: 'Mortal Shell, Awakened Vein, Flowing Core, Radiant Soul, Sky Sovereign. Each realm adds years to your life. Without cultivation, a body withers at its natural age.', opts: [['I understand.', -1, () => gainXp(15, "the Elder's teaching")]] },
+    { line: 'Fifteen realms are known. The first five are Forged Body, First Breath, Rising Wind, Twin Path and Open Sky. Each realm adds years to your life. Without cultivation, a body withers at its natural age.', opts: [['I understand.', -1, () => gainXp(15, "the Elder's teaching")]] },
     { line: 'When you reach the peak of a realm, sit at the meditation stone and push through. If you fail, you lose some progress, but never your life.', opts: [['Thank you, Elder.']] },
     L.house ? { line: 'You already own the east cottage. Keep it tidy.', opts: [['I will.']] } : { line: `The east cottage stands empty, the one with the sign by the door. 800 coins and it is yours for this whole life. You have ${L.coins}.`, opts: L.coins >= 800 ? [['Buy it (800 coins)', -1, () => { L.coins -= 800; L.house = true; drawCottageSign(); banner('Your own home'); toast('The Elder hands you an iron key. The east cottage is yours: a bed, a closet and a storage chest.'); }], ['Not yet.']] : [['I will save up.']] },
     { line: "Goblins. They nest in Hollowroot Warren under the dead giant tree, west of the forest path. They've been stealing grain. The Lantern Road Guild pays for every one you put down. Don't go in below level 3.", opts: [['I will deal with them.', -1, () => gainXp(5, 'news of the goblins')]] },
@@ -1227,7 +1227,7 @@ const DIALOGUE = {
     { line: 'Copper, Iron, Silver, Gold, Jade. Finish jobs and grow stronger, and I stamp a better badge. Higher ranks get the goblin bounties and the Warren clearing.', opts: [['Understood.']] }],
   'Kaelen': () => L.sect || L.menial ? [{ line: `${SECT_RANKS[srank()].name} ${L.name}. The Mission Pavilion has work, and the sect rewards effort with merit. You have earned ${L.meritTotal || 0} merit for the sect.`, opts: [['Show me sect missions', -1, () => openBoard('sect')], ['Merit exchange', -1, meritShop], ...sectTalk(), ['Farewell.']] }]
     : L.level >= 10 ? [{ line: 'Your spirit veins have opened. The Azure Pine Sect on Skyreach Peak would take you as an outer disciple. Will you join?', opts: [['I will join the sect.', -1, () => { L.sect = true; L.srank = 1; giveRobe('sect'); banner('Azure Pine Sect'); toast('You are now an outer disciple of the Azure Pine Sect. Sect missions pay merit.'); }], ['Not yet.']] }]
-    : [{ line: `I look for children whose spirit veins have awakened. You are level ${L.level}. Reach level 10, the Awakened Vein realm, and I will test you.`, opts: [...(L.level >= 5 && L.age >= 10 ? [['Let me serve as a menial disciple until then.', -1, () => { L.menial = true; L.srank = 0; giveRobe('sect_menial'); banner('Menial disciple'); toast('Kaelen hands you a grey tunic. "Chores first. Merit earned now counts toward your rise."'); }]] : []), ['What does the sect offer?', 1], ['I will train.']] }, { line: 'Teaching, manuals, robes, and the road up Skyreach Peak. Disciples earn merit from sect missions, not coins.', opts: [['I understand.']] }],
+    : [{ line: `I look for children whose spirit veins have awakened. You are level ${L.level}. Reach level 10, the First Breath realm, and I will test you.`, opts: [...(L.level >= 5 && L.age >= 10 ? [['Let me serve as a menial disciple until then.', -1, () => { L.menial = true; L.srank = 0; giveRobe('sect_menial'); banner('Menial disciple'); toast('Kaelen hands you a grey tunic. "Chores first. Merit earned now counts toward your rise."'); }]] : []), ['What does the sect offer?', 1], ['I will train.']] }, { line: 'Teaching, manuals, robes, and the road up Skyreach Peak. Disciples earn merit from sect missions, not coins.', opts: [['I understand.']] }],
   'Tomo': () => [{ line: L.age < 12 ? 'Race you to the training yard! Last one there is a slime!' : "We're not kids anymore, huh? I'm going to join the Skyreach Sect one day.", opts: [["You're on!", -1, () => gainXp(5, 'playing with Tomo')], ['Maybe later.']] }],
 };
 function spawnNPCs() {
@@ -1425,7 +1425,7 @@ function meritShop() {
 
 // ================= ARTIFACTS: grades, the realm gate, forging, spirits and the natal bond =================
 // Our own ladder for the Ninefold Sky. Weapons and treasures share these names with materials and herbs, so rarity reads the same.
-const GRADES = ['Mortal', 'Dawn', 'Dusk', 'Earthbound', 'Skyward', 'Hallowed', 'Sovereign', 'Starfallen', 'Ninefold'];
+const GRADES = ['Ordinary', 'Earth', 'Heaven', 'Mysterious', 'Spirit', 'First Star', 'Star Sovereign', 'Falling Night', 'Silent Heaven'];
 const GRADE_MUL = [1, 1.15, 1.3, 1.5, 1.9, 2.5, 3.3, 4.4, 6];
 const GRADE_GATE = [0, 0, 1, 1, 2, 3, 4, 5, 5]; // the realm you need to wake its true power (realms 0-4 exist in chapter one)
 const SUBTIER = { 3: ['Low', 'Middle', 'High'], 4: ['Low', 'Middle', 'High'], 5: ['Low', 'Middle', 'High', 'Peak'], 7: ['Low', 'Middle', 'High'] };
@@ -1476,9 +1476,9 @@ function studyTech(t) { L.techs ||= {}; const key = 'study_' + t.id; if (L.liked
 function techRows() { const own = TECHS.filter(t => (L.techs || {})[t.id] !== undefined); return own.map(t => ({ label: `${t.name} (${GRADES[t.grade]} grade, ${t.el})`, sub: `${SKILLS[t.skill]} technique · ${L.techs[t.id] >= 100 ? `mastered: +${Math.round((t.mul - 1) * 100)}%` : `${L.techs[t.id]}% understood · one study a day`}`, btn: L.techs[t.id] >= 100 ? 'Mastered' : 'Study', off: L.techs[t.id] >= 100, act: () => studyTech(t) })); }
 // a weapon with Brakka: fold it more times (quench and refine) or reforge it in a better metal. Harder metals need a stronger smith.
 function forgeRows() { const rows = [], id = L.weapon; if (!id) return rows; const W = WEAPONS[id], a = art(id); if (a.ancient || W.wood || ['staff', 'focus', 'wand'].includes(W.kind)) return rows;
-  const smithRealm = Math.max(1, Math.floor(skill('smithing') / 30)); // Brakka is Awakened Vein; your own smithing can carry it further
+  const smithRealm = Math.max(1, Math.floor(skill('smithing') / 30)); // Brakka is First Breath; your own smithing can carry it further
   if ((a.q || 0) < 4) { const nq = (a.q || 0) + 1, need = nq >= 3 ? 1 : 0, cost = [0, 25, 60, 120, 220][nq], ore = nq >= 3 ? { iron: nq } : { copper: nq + 1 };
-    rows.push({ label: `Fold your ${W.name.toLowerCase()} ${QUENCH[nq][0]} times (${QUENCH[nq][1]})`, sub: `${cost} coins + ${costText(ore)} · quenched and refined again and again: harder and tougher (×${QUENCH[nq][2]})${need > smithRealm ? ' · needs a smith of the Awakened Vein realm' : ''}`, btn: 'Fold', off: L.coins < cost || !Object.entries(ore).every(([k, n]) => count(k) >= n) || need > smithRealm,
+    rows.push({ label: `Fold your ${W.name.toLowerCase()} ${QUENCH[nq][0]} times (${QUENCH[nq][1]})`, sub: `${cost} coins + ${costText(ore)} · quenched and refined again and again: harder and tougher (×${QUENCH[nq][2]})${need > smithRealm ? ' · needs a smith of the First Breath realm' : ''}`, btn: 'Fold', off: L.coins < cost || !Object.entries(ore).every(([k, n]) => count(k) >= n) || need > smithRealm,
       act: () => { L.coins -= cost; for (const [k, n] of Object.entries(ore)) take(k, n); a.q = nq; practice('smithing', 3 + nq); toast(`The hammer rings for hours. Your ${W.name.toLowerCase()} is now ${QUENCH[nq][1]}.`); } }); }
   for (const [m, ore, cost] of [['steel', { iron: 3 }, 60], ['pattern', { iron: 5 }, 140], ['starsilver', { starsilver: 3 }, 260]]) { if ((MATERIALS[a.m] || MATERIALS.iron)[1] >= MATERIALS[m][1]) continue; const M = MATERIALS[m];
     rows.push({ label: `Reforge it in ${M[0].toLowerCase()}`, sub: `${cost} coins + ${costText(ore)} · power ×${M[1]}${M[2] > smithRealm ? ` · too hard for this forge: needs a smith of the ${REALMS[M[2]].name} realm` : ''}${m === 'starsilver' ? ' · conducts qi: the blade can be raised a grade' : ''}`, btn: 'Reforge', off: L.coins < cost || !Object.entries(ore).every(([k, n]) => count(k) >= n) || M[2] > smithRealm,
@@ -1996,7 +1996,7 @@ function roleTalk(n) {
 }
 function mageShop() {
   openPanel("Sable's satchel", () => ({ head: `<div>You have <b>${L.coins}</b> coins.</div>`, rows: ['apprentice_staff', 'oak_staff', 'willow_wand', 'focus', 'spirit_focus', 'moon_mirror'].map(id => { const W = WEAPONS[id], own = L.weapons.includes(id);
-    return { label: W.name, sub: `${W.price} coins · ${W.kind} · power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); else toast(`You buy the ${W.name}. Equip it from your bag.`); } }; }).concat([{ label: 'Scroll: Azure Ward', sub: `90 coins · Dawn-grade art scroll · needs Spellcasting 5 · study it from your bag (Arts)`, btn: (L.scrolls || []).includes('azure_ward') ? 'Owned' : 'Buy', off: (L.scrolls || []).includes('azure_ward') || L.coins < 90, act: () => { L.coins -= 90; (L.scrolls ||= []).push('azure_ward'); toast('You buy the Azure Ward scroll. Open your bag, then Arts, to study it.'); } }]) }));
+    return { label: W.name, sub: `${W.price} coins · ${W.kind} · power ×${W.pow}${suits(L.cls, W.kind) ? ' · suits your path' : ''}`, btn: own ? 'Owned' : 'Buy', off: own || L.coins < W.price, act: () => { L.coins -= W.price; L.weapons.push(id); if (!L.weapon) equipWeapon(id); else toast(`You buy the ${W.name}. Equip it from your bag.`); } }; }).concat([{ label: 'Scroll: Azure Ward', sub: `90 coins · Earth-grade art scroll · needs Spellcasting 5 · study it from your bag (Arts)`, btn: (L.scrolls || []).includes('azure_ward') ? 'Owned' : 'Buy', off: (L.scrolls || []).includes('azure_ward') || L.coins < 90, act: () => { L.coins -= 90; (L.scrolls ||= []).push('azure_ward'); toast('You buy the Azure Ward scroll. Open your bag, then Arts, to study it.'); } }]) }));
 }
 function pimShop() {
   openPanel("Pim's pack", () => ({ head: `<div>You have <b>${L.coins}</b> coins. Pim buys anything.</div>`, rows: [
@@ -3773,7 +3773,7 @@ function frame() {
 // echo of the carver or of your ancestors performs it), then you train in timed sessions: the teacher repeats the form and your character copies
 // it a beat late and badly at first, the errors shrinking as the progress bar fills. Learned arts grow with use (mastery) and, once mastered, can
 // evolve through insight while meditating.
-var ART_GRADE = ['Mortal', 'Dawn', 'Dusk', 'Earthbound'], ART_GRADE_T = [1, 1.5, 2.2, 3], ART_SESSION = 20; // seconds of real drilling per session
+var ART_GRADE = ['Ordinary', 'Earth', 'Heaven', 'Mysterious'], ART_GRADE_T = [1, 1.5, 2.2, 3], ART_SESSION = 20; // seconds of real drilling per session
 var ART_COMBO = { jump_atk: 'Jump, then Attack in the air', roll_atk: 'Roll, then Attack as you rise', run_atk: 'Attack while running', crouch_atk: 'Crouch, then Attack', kneel_atk: 'Kneel, then Attack', spell_atk: 'Spell, then Attack at once',
   crouch_spell: 'Crouch, then Spell', kneel_spell: 'Kneel, then Spell', jump_spell: 'Jump, then Spell in the air', run_spell: 'Spell while running', roll_roll: 'Roll twice quickly' };
 var ARTS = {
@@ -4176,9 +4176,9 @@ var SECT_RANKS = [
   { name: 'Direct disciple', robe: 'sect_direct', lv: 30, merit: 2000, stip: 15, note: 'personal student of an elder; heir to a lineage' }];
 Object.assign(OUTFITS, {
   sect_menial: { name: 'Menial disciple tunic', tint: 0x9a9488, acc: 'sash', accCol: 0x5a5448, note: 'Sect rank: menial. Armour 5%.', armor: .05, rank: 0 },
-  sect_inner: { name: 'Inner disciple robe (white)', tint: 0xf0f2f8, acc: 'robe', accCol: 0xdfe8ff, note: 'Sect rank: inner. Dawn-grade robe, armour 15%.', armor: .15, rank: 2 },
-  sect_core: { name: 'Core disciple robe (white and gold)', tint: 0xf4f2ea, acc: 'robe', accCol: 0xe0b040, note: 'Sect rank: core. Dusk-grade robe, armour 22%.', armor: .22, rank: 3 },
-  sect_direct: { name: 'Direct disciple robe (white, azure sash)', tint: 0xf4f6fb, acc: 'sash', accCol: 0x3a7ae8, note: 'Sect rank: direct. Earthbound-grade robe, armour 30%.', armor: .3, rank: 4 } });
+  sect_inner: { name: 'Inner disciple robe (white)', tint: 0xf0f2f8, acc: 'robe', accCol: 0xdfe8ff, note: 'Sect rank: inner. Earth-grade robe, armour 15%.', armor: .15, rank: 2 },
+  sect_core: { name: 'Core disciple robe (white and gold)', tint: 0xf4f2ea, acc: 'robe', accCol: 0xe0b040, note: 'Sect rank: core. Heaven-grade robe, armour 22%.', armor: .22, rank: 3 },
+  sect_direct: { name: 'Direct disciple robe (white, azure sash)', tint: 0xf4f6fb, acc: 'sash', accCol: 0x3a7ae8, note: 'Sect rank: direct. Mysterious-grade robe, armour 30%.', armor: .3, rank: 4 } });
 OUTFITS.sect.armor = .08; OUTFITS.sect.rank = 1; OUTFITS.sect.note = 'Sect rank: outer. +10% XP from sect missions, armour 8%.';
 function srank() { return L.sect ? (L.srank ?? 1) : L.menial ? 0 : -1; }
 function robeArmor() { const o = OUTFITS[L.outfit]; return o && o.armor ? o.armor : 0; }
@@ -4229,7 +4229,7 @@ function societyTick(dt, t) { examTick(dt, t); suspT -= dt; if (suspT <= 0) { su
 
 // ---- the auction house (Varenhold): a hall for each realm, so wealth and strength meet their match. Bids are in coins or spirit stones ----
 var AUCTION = null;
-var HALLS = [{ name: 'Mortal Hall', realm: 0, cur: 'coins' }, { name: 'Awakened Vein Hall', realm: 1, cur: 'low' }, { name: 'Flowing Core Hall', realm: 2, cur: 'low' }];
+var HALLS = [{ name: 'Forged Body Hall', realm: 0, cur: 'coins' }, { name: 'First Breath Hall', realm: 1, cur: 'low' }, { name: 'Rising Wind Hall', realm: 2, cur: 'low' }];
 function lotsFor(h, day) { const r = (i) => fhash('lot' + day + h + i);
   const pool = [[{ k: 'w', id: 'iron_sword' }, 140], [{ k: 'w', id: 'moon_mirror' }, 320], [{ k: 'i', id: 'starsilver', n: 3 }, 160], [{ k: 'i', id: 'spiritpill', n: 1 }, 90], [{ k: 'i', id: 'healpill', n: 3 }, 70], [{ k: 'scroll', id: 'azure_ward' }, 120], [{ k: 'scroll', id: 'triple_volley' }, 150], [{ k: 'scroll', id: 'comet_thrust' }, 150], [{ k: 's', id: 'mid', n: 1 }, 10000]];
   const P2 = h ? pool.filter(x => x[1] >= 140) : pool.slice(0, -1), out = []; for (let i = 0; i < 3; i++) { const [L1, v] = P2[Math.floor(r(i) * P2.length)]; out.push({ ...L1, v: h === 0 ? v : Math.max(1, Math.round(v / STONE_COIN * (1 + h * .6))), i }); } return out; }
@@ -4515,7 +4515,7 @@ document.addEventListener('click', e => { const a = e.target.closest && e.target
 // prides of lions on the steppe, crystal tigers and armoured bears in the crags, Blighted beasts in the Ember Wastes,
 // and one Beast Monarch deep in the southern forest. Threat is readable before the fight: size, colour, glow, aura, shape.
 var WILDB = [], WILD_LAIRS = [];
-// a dragon's true body grows with its realm (our own ladder): Mortal Shell 1×, Awakened Vein 1.3×, Flowing Core 1.65×, Radiant Soul 2.1×, Sky Sovereign 2.7×
+// a dragon's true body grows with its realm (our own ladder): Forged Body 1×, First Breath 1.3×, Rising Wind 1.65×, Twin Path 2.1×, Open Sky 2.7×
 var DRAGON_GROW = [1, 1.3, 1.65, 2.1, 2.7];
 var WILD_KIND = { wolf: { hp: 45, dmg: 1, spd: 6.2, eco: 'wolf' }, tiger: { hp: 90, dmg: 1.35, spd: 6.6, eco: 'snowpard' }, lion: { hp: 100, dmg: 1.3, spd: 6, eco: 'steppelion' }, bear: { hp: 130, dmg: 1.5, spd: 5.2, eco: 'ironbear' } };
 var EL_DMG = { Ember: 'fire', Frost: 'cold', Storm: 'phys', Shade: 'dark', Dawn: 'phys', Stone: 'phys', Gale: 'phys', Tide: 'cold', Venom: 'poison' };
@@ -5768,7 +5768,7 @@ function showAge20() {
   <div id="a20s" style="overflow:auto;margin:12px 0;padding-right:6px;line-height:1.5;flex:1">
   <p>Until now your years passed only while you played: a minute for each year of early childhood, then ten minutes for each year of youth.</p>
   <p><b>From today, you live inside the world's own time.</b> The Azure Cradle keeps turning when you are away. 24 minutes of real life is one full day and night here, and your character grows one day older with every one of them, whether you are playing or not.</p>
-  <p><b>Cultivators age slower to the eye.</b> Your years still count, but once you reach a realm your body keeps the face it had then and shows the years more slowly: half as fast in the Awakened Vein, a third in the Flowing Core, a fifth in the Radiant Soul, a tenth as a Sky Sovereign. The old masters who look thirty may be two hundred.</p>
+  <p><b>Cultivators age slower to the eye.</b> Your years still count, but once you reach a realm your body keeps the face it had then and shows the years more slowly: half as fast in First Breath, a third in Rising Wind, a fifth in Twin Path, a tenth as a Open Sky. The old masters who look thirty may be two hundred.</p>
   <p>A year has 365 days, with the twelve months you know, January to December. Spring begins on 20 March, summer on 21 June, autumn on 22 September and winter on 21 December. Days grow long in summer and short in winter, and the moon waxes and wanes every 29 and a half days.</p>
   <p>The weather follows the seasons: spring showers, summer thunderstorms, autumn fog and falling leaves, winter snow that settles and melts. Deep cold and fierce heat sap your strength when you stay outside.</p>
   <p>When you return after time away, the world will tell you how long has passed. Villagers will have trained, travelled and grown older too.</p>
@@ -6102,10 +6102,10 @@ for (const [k, it] of Object.entries({ meat: { name: 'Raw meat', tier: 'Common',
 
 // ---- the world's own lore: how the heavens, gods and peoples of the Ninefold Sky work (original to this game) ----
 function worldLore() { openPanel('World lore · the Ninefold Sky', () => { const P = (t, b) => `<div class="small" style="margin-top:6px"><b>${t}.</b> ${b}</div>`;
-  const head = P('The nine skies', 'The world is nine heavens stacked like the rings of a tree. Azure Cradle is the first and lowest sky, where every life begins. Each sky above is thinner in matter and richer in qi. A soul climbs by cultivating: each realm (Mortal Shell, Awakened Vein, Flowing Core, Radiant Soul, Sky Sovereign) lets you touch a little more of the sky above.')
+  const head = P('The nine skies', 'The world is nine heavens stacked like the rings of a tree. Azure Cradle is the first and lowest sky, where every life begins. Each sky above is thinner in matter and richer in qi. A soul climbs by cultivating: each realm (the first five are Forged Body, First Breath, Rising Wind, Twin Path and Open Sky) lets you touch a little more of the sky above.')
    + P('The gods', 'Gods are not makers of the world. They are cultivators who reached the ninth sky long ago. They live on the qi that rises from the lower skies, so they need the living worlds below. They cannot rule directly; they act through omens, blessings at meditation stones, and the champions they favour.')
    + P('Power must be earned', 'Qi gathers in you as you live, fight and learn, but a realm\'s wall only opens after a real trial: a worthy victory. Grinding weak foes cannot do it. Rarely, defeating a king-class foe lets a cultivator break through twice at once.')
-   + P('The five peoples', 'Humans grow fastest and learn every skill quickly, but their lives are short. Elves were the first people of the forests: slow to grow, long-lived, pure against curses and venom; they eat little meat and hold to the truth. Beastkin carry the blood of great beasts, ranked from rabbit to dragon; the strongest bloodlines climb highest, and at the Flowing Core realm they learn to change shape. Dwarves were shaped in the mountain\'s heat: iron stomachs, fire-hard skin, the finest smiths, and an oath to a dwarf is as binding as law. Spiritborn are souls that fell from a higher sky into a body: they need little food and resist dark arts.')
+   + P('The five peoples', 'Humans grow fastest and learn every skill quickly, but their lives are short. Elves were the first people of the forests: slow to grow, long-lived, pure against curses and venom; they eat little meat and hold to the truth. Beastkin carry the blood of great beasts, ranked from rabbit to dragon; the strongest bloodlines climb highest, and at the Rising Wind realm they learn to change shape. Dwarves were shaped in the mountain\'s heat: iron stomachs, fire-hard skin, the finest smiths, and an oath to a dwarf is as binding as law. Spiritborn are souls that fell from a higher sky into a body: they need little food and resist dark arts.')
    + P('Beasts, monsters and people', 'Life sits on a ladder of mind. Animals (rabbits, deer, wolves) are mindless and never change shape. Monster peoples (goblins, orcs, trolls, ogres, minotaurs) think and organise in camps under chiefs and kings; left alone, a monster grows stronger with the years. Demons are a thinking, hostile people of the Ember Wastes. Beastkin are people whose bloodline lets them take beast shape.')
    + P('Lands and peoples', 'Each people keeps its own land: humans in the Kingdom of Varendell, elves in the Silverleaf forests, beastkin on the Ashmane Steppe under Aurelion the Dragon King, dwarves in Ironhold Deeps, demons in the Ember Wastes. Only Accord, the free city, lets every people live as equals.')
    + P('Diet', 'Beastkin thrive on meat. Elves eat fruit and leaves and seldom touch flesh. Dwarves can stomach anything. Spiritborn barely need to eat. Humans eat everything but can sicken on raw meat.');
