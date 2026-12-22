@@ -1,0 +1,139 @@
+# 09 · Bugs from the 2026-12-22 playtest
+
+Every bug Samba reported, with the most likely cause in Unity, how to confirm it, the fix, and the test that closes it.
+
+**Honest limit:** the current PC code lives on Samba's PC (`D:\NinefoldSky`) and is not in this repository, and the PC was offline when this was written. The causes below are the usual reasons for these exact symptoms. Confirm each one before changing code; if the cause is different, keep the fix's goal and the test.
+
+Order of work: group A first (they block play), then B, then C.
+
+## Group A · Blocks play
+
+### B1 · After opening and closing the map, the player cannot move
+- **Likely cause.** Opening the map switches the Input System to the UI action map, sets `Time.timeScale = 0`, or sets a `controlsLocked` flag; one of the ways to close it (Esc, M, gamepad B, clicking outside) does not undo it. A second cause: the map camera stays enabled and the player controller reads a disabled camera.
+- **Confirm.** Debug overlay showing: active action map, `timeScale`, cursor lock state, every lock flag. Open and close with each key and compare.
+- **Fix.** One `InputGate` with a stack: `Push("map")` on open, `Pop("map")` in `OnDisable` of the panel, so any way of closing restores control. No other script touches action maps, time scale or cursor lock. Same gate for bag, dialogue, skills, meditation.
+- **Test.** Open and close 20 times with M, Esc, and the controller, also while moving, while crouched and in water. Movement always returns. Energy regen also resumes (see `04-energy-and-xp.md`).
+
+### B20 · Falling out of the planet, losing health for it, and the invisible barrier that needed a crouch
+- **Likely cause.** Gaps between terrain tiles or at the old world edge; the terrain collider missing where a hole was cut for a cave or water; the fall-damage code counting the endless fall. The barrier: an old boundary box collider or "world edge" trigger whose bottom sits about 1.2 m above ground, so the crouched capsule fits under it.
+- **Confirm.** Go to the position in Samba's screenshot (in the PC thread). In Scene view turn on collider display; look for a box with no renderer along the old edge.
+- **Fix.** `01-planet-and-water.md` section 3: core collider, rescue to the surface with no damage, hole audit, delete boundary colliders. Long term the sphere has no edge.
+- **Test.** The audit tool reports zero holes. Walk the whole old boundary line: nothing blocks, nothing drops. Force the player under the terrain with a debug key: put back on the surface at full health.
+
+### B21 · Choosing beastkin loads the old world
+- **Likely cause.** The start screen maps each species to its own scene or spawn prefab, and the beastkin entry still points at an old scene; or an old terrain is enabled by the beastkin spawn script.
+- **Fix.** One world scene. Species data holds only a birth settlement id from the `WorldManifest`. Delete old scenes from Build Settings and from the project.
+- **Test.** Start as each of the five beings: same world, same map, different birth village.
+
+### B16 · Cannot hit animals; the player runs through them
+- **Likely cause.** Animals have no solid collider (only a NavMeshAgent, which does not block a CharacterController), no hurtbox, or sit on a layer the attack sweep ignores; the layer collision matrix has Player × Animal unticked.
+- **Fix.** Body capsule on layer `Creature` (collides with Player), hurtboxes on `Hurtbox`, attack sweep as in `08-combat-and-movement.md` section 4. Soft lock within 2.5 m.
+- **Test.** Walk into a deer: you stop against it and it moves away. Punch a rabbit, a deer and a tiger: hits register with sound, flinch and bar fill.
+
+### B17 · Dead tiger keeps moving; skinning flips to meditation
+- **Likely cause.** On death only health is set to 0: the NavMeshAgent, AI state machine and look-at IK keep running, or the idle animation keeps playing. The skinning problem: one interact button resolves to the wrong action because a meditation prompt is offered everywhere (or the nearest-interactable search picks the meditation spot), and the two states cancel each other.
+- **Fix.** A single `Die()` on every creature: stop AI, disable agent, stop root motion, play death clip or ragdoll, switch to a `Carcass` object after 3 s that cannot move. A single `InteractionResolver`: picks one target by priority (carcass in front > NPC > item > door > meditation spot) within 2 m and 60° of facing, shows one prompt. Meditation is offered only at meditation spots (existing rule). Skinning is a held action that cannot be interrupted by another prompt.
+- **Test.** Kill a tiger: it falls and stays still for 5 minutes. Hold interact: skinning completes, pelt and meat arrive.
+
+### B18 · No XP from kills, and the 3× rate is not visible
+- See `04-energy-and-xp.md` section 2.3 for causes and section 2.4 for tests.
+
+### B19 · Energy drains while standing, does not come back, "too tired to climb"
+- See `04-energy-and-xp.md` section 1.3 for causes and section 1.4 for tests.
+
+## Group B · Controls, voice and poses
+
+### B2 · A rope skill appears at the Awakened Vein stage
+- **What Samba said.** There is no rope skill in Martial Peak; remove it and give a fitting skill at that stage.
+- **Fix.** Remove the rope art from the skill list, the unlock table, the HUD slot, teacher dialogue and the save (anyone who has it gets the replacement). Replace it with **Qi Palm**: the first time true Qi leaves the body. A palm strike that sends a short blast: 4 m range, 1.4× damage, pushes the target back 2 m, 12 energy, 4 s cooldown. It grows with mastery (longer range, then a held charge). It follows the early-realm step in cultivation stories where energy is first released outside the body. The reach the rope gave (getting up to ledges) is covered by jump-to-grab climbing in `08-combat-and-movement.md`. Use the realm name from the agreed ladder for the stage.
+- **Test.** New character reaches that stage: Qi Palm is offered, no rope anywhere in menus.
+
+### B3 · Meditation pose faces backwards
+- **Likely cause.** The sit anchor's forward points into the shrine, or the code turns the player to look at the anchor instead of along it, or the model's forward axis is flipped against the anchor (a 180° offset).
+- **Fix.** The character sits at the anchor facing the anchor's forward, which points away from the stone or altar toward the open view. Where there is no anchor, keep the facing the player had. The camera starts in front of the character, slightly to one side, so the face is seen. An editor gizmo draws each anchor's forward arrow.
+- **Test.** Meditate at five spots: always facing outward, face visible.
+
+### B4 · Speaking should interrupt the NPC
+- **Fix.** While an NPC voice is playing, keep the mic listening. If speech is detected for 250 ms (voice activity above a threshold that is raised while the game is playing speech, to avoid hearing its own speakers), stop the NPC audio with a 100 ms fade, cancel any queued sentences and any reply still being generated, and start capturing the player. Add a note to the NPC's context: the player cut in after the words actually spoken. The NPC reacts by temperament: kind and shy ones give way ("Go on."), proud and gruff ones are annoyed ("Let me finish."), repeated cutting-in costs relationship −1 with proud people. On a controller, pressing the talk button does the same at once.
+- **Also** answers Samba's earlier report (two questions spoken on top of each other): only one NPC line may play at a time; a new player question replaces the pending one.
+- **Test.** Speak during a long answer: the NPC stops within 0.3 s and answers the new thing, sometimes with a remark.
+
+### B5 · Saying "bye" does not end the conversation or the mic
+- **Fix.** Check each transcript for a farewell before sending it to the NPC brain: bye, goodbye, see you, farewell, take care, I'm going, that's all, I have to go, later (and common French ones if the mic language allows). On a match: the NPC says a short goodbye in character, the conversation ends, the mic closes and the HUD mic icon goes grey. It reopens only when you start a talk again. The conversation also ends if you walk more than 5 m away or stay silent 20 s. A phrase like "say goodbye to your brother for me" must not match: only end when the farewell is the whole message or its last clause.
+- **Test.** Say "okay, bye": one short reply, mic icon grey, further speech is ignored until you press talk on someone.
+
+### B6 · The three skill choices cannot be picked with the controller
+- **Likely cause.** The panel opens with nothing selected in the EventSystem, the buttons have navigation set to None, or the UI input module has no gamepad bindings for Navigate and Submit.
+- **Fix.** On opening any panel: `EventSystem.SetSelectedGameObject(first option)`. Explicit left and right navigation between the three options. D-pad and left stick move, `A` confirms, `B` backs out. A clear highlight frame on the selected option. If selection is ever lost (a click elsewhere), the next stick move selects the first option again.
+- **Rule for every panel** from now on, with an automated test that opens each panel and checks that something is selected and every button is reachable by navigation.
+- **Test.** Learn a skill from a teacher using only the controller.
+
+### B7 · The bag panel does not scroll; the last button cannot be seen
+- **Likely cause.** The ScrollRect does not follow controller selection, the content's height is not fitted to its children, or the panel is taller than the screen at this resolution.
+- **Fix.** When selection moves, scroll so the selected item is fully visible. Right stick scrolls freely. Mouse wheel works. Content Size Fitter on the list. Panel height capped to the safe area with the action buttons pinned at the bottom outside the scroll area.
+- **Test.** With 60 items, reach the last item and every button by controller at 1080p and 720p.
+
+### B8 · Voices carry too far; tavern talk is heard from outside all the time
+- **Likely cause.** NPC voice sources are 2D (spatial blend 0) or have a large max distance and no wall check; too many play at once.
+- **Fix.**
+  - 3D sources. Normal speech: full volume to 1.5 m, fading to silence at `8 m × hearing` (race factors from `game-npc-life`). Whisper 2 m. Raised voice or crier 25 m. Shout or scream 60 m.
+  - Walls: a ray from listener to speaker. Through a closed door or one wall: −18 dB and muffled (low-pass at 800 Hz). Through two walls: silent. An open door or window lets sound out along that opening only.
+  - A busy room is heard from outside as a low murmur within 6 m of the door, not as words.
+  - At most 3 voices at once, nearest and those speaking to you first; others wait or are skipped.
+  - Words are only clear inside the listening range rules already agreed.
+  - Exception Samba asked for: someone meaning to harm you is felt through killing intent or beast sense (`game-aura`), by the warning cue, at the range of that sense. That is a feeling, not their voice.
+- **Test.** Stand 10 m outside the tavern: quiet murmur near the door only. Step in: voices. Walk 9 m from two villagers talking outdoors: silence.
+
+### B9 · Odd stance when crouch-walking · B10 · Head up when lying on the stomach · B11 · Odd climbing
+- Causes and fixes in `08-combat-and-movement.md` section 5.
+
+### B12 · Trees cannot be climbed since the climbing fix; no climb prompt when jumping at a tree
+- **Likely cause.** The fix for getting stuck in climb mode limited climbing to terrain by slope angle or to a layer that trees are not on; or it now requires being grounded to start, which blocks the jump-grab.
+- **Fix.** Climbable is decided by tag and collider on the object (cliffs, walls, trunks, thick branches), not by terrain slope alone. Jump-to-grab as in `08` section 5. Climb mode still ends by itself on flat ground, which was the point of the earlier fix.
+- **Test.** Jump at a trunk holding forward: grab. Climb to a branch. Walk off a cliff top: climb mode is off.
+
+### B13 · Sliding while boxing · B14 · No kick · B15 · Cannot punch downward · B24 · Shots do not go where aimed
+- Causes and fixes in `08-combat-and-movement.md` sections 1 to 3.
+
+### B25 · No way to know the tiger's health or strength
+- Fixed by the bar in `02-level-perception.md`.
+
+## Group C · World
+
+### B22 · The friendly strong beast spins on the spot
+- **Likely cause.** Its wander picks a point closer than the agent's stopping distance, or it stands off the NavMesh, so it never travels and only turns toward a new target every frame; or it is told to face the player each frame while its body also turns to its path.
+- **Fix.** The idle table in `06-wildlife.md` section 6. Wander targets at least 6 m away and validated with `NavMesh.SamplePosition`; if no path, lie down. Body turns only when moving or with a turn animation, with the rate limit given there. Head tracking is head and neck only.
+- **Test.** Watch it for 3 minutes: sits, looks, lies, walks; no spinning.
+
+### B23 · News about a village appears while standing in the wild
+- Fixed by `05-news-through-people.md`: remove global news messages.
+
+### B26 · Bird and animal sounds with no animal
+- Fixed by `06-wildlife.md` section 1.
+
+### B27 · Flat land, no river, the mountain never arrives, no sea, no beach
+- **Likely cause.** The terrain has almost no height variation; the mountains seen are a backdrop; only one river exists; the sea plane is outside the old boundary.
+- Fixed by `01-planet-and-water.md` sections 4 to 8.
+
+### B28 · The elf village is three wrong houses outside the wall; the same granny in every village; old villages still present
+- Fixed by `07-lands-and-villages.md` section 4 (manifest, cleanup check, variety, unique people).
+
+### B29 · Shrines, smiths and shops cannot be found
+- Fixed by `07-lands-and-villages.md` section 5 (signs) and the minimap icons in `03-minimap-compass-online.md`.
+
+### B30 · Cities only on one side of the continent; no demon cities
+- Fixed by `07-lands-and-villages.md` sections 2 and 3.
+
+## New features asked for in the same message (not bugs)
+
+| Request | Spec |
+|---|---|
+| Colour bar and level reading | `02-level-perception.md` |
+| Round rotating minimap with compass | `03-minimap-compass-online.md` |
+| Online / offline light | `03-minimap-compass-online.md` |
+| NPCs who come to tell you things | `05-news-through-people.md` |
+| Common animals, visible food chain | `06-wildlife.md` |
+| Friendly strong animals | `06-wildlife.md` |
+| Horse taming | `06-wildlife.md` |
+| Planet layers, sea zones, boats at level 50, around the world | `01-planet-and-water.md` |
+| Damage to nature when hitting | `08-combat-and-movement.md` |

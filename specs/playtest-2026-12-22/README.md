@@ -1,0 +1,44 @@
+# Playtest of 2026-12-22 · design specs for the PC game
+
+These files turn Samba's playtest message of 2026-12-22 into designs the PC build can follow directly. They were written while Samba's PC was offline, so nothing in the Unity project has been changed yet.
+
+Each design names the well-known games it copies from, gives numbers, says how to build it in Unity, and ends with tests written the way Samba would check them. Realm names come from the agreed ladder; every other name is our own.
+
+| File | Covers |
+|---|---|
+| [01-planet-and-water.md](01-planet-and-water.md) | A solid planet with real layers, a round world with no edge, never falling out, the sea and its depth zones, beaches, rivers from mountain to sea, real mountains, boats and crossing to other continents |
+| [02-level-perception.md](02-level-perception.md) | The colour bar above heads, when you see an exact level, soul power, Divine Sense, hiding your strength |
+| [03-minimap-compass-online.md](03-minimap-compass-online.md) | The round minimap that turns with you, the compass, the online/offline light |
+| [04-energy-and-xp.md](04-energy-and-xp.md) | Energy that basic punches do not drain and that refills fast, XP from kills by level gap |
+| [05-news-through-people.md](05-news-through-people.md) | News you only learn from someone or something in the world, NPCs who walk up to tell you |
+| [06-wildlife.md](06-wildlife.md) | Birds and common animals you can see, hunts you can watch, which animals attack, friendly strong beasts, taming a horse, hunting that works |
+| [07-lands-and-villages.md](07-lands-and-villages.md) | Lands for each people including demon cities, villages that differ, signs on shrines and shops, surfaces that behave |
+| [08-combat-and-movement.md](08-combat-and-movement.md) | Footwork with no sliding, kicks, punching down, hits that damage trees and ground, aiming, crouch, prone and climbing |
+| [09-bugs.md](09-bugs.md) | All 30 reported bugs with likely cause, fix and test |
+
+## Suggested order for the PC build
+
+This follows Samba's rule of 2026-12-20: basics and mechanics before looks.
+
+1. **Unblock play** (group A in `09-bugs.md`): movement after the map, sealing the world with no health loss, one world for all species, hitting animals, death and skinning, XP, energy.
+2. **Controls and voice** (group B): controller in skill and bag panels, interrupting NPCs, "bye", voice distance, the rope skill replaced.
+3. **See and know**: the level bar (`02`), the minimap and compass, the online light (`03`).
+4. **Fighting and poses** (`08`).
+5. **The planet** (`01`): this is the largest job. Its own steps are listed in section 10 of that file.
+6. **Life on it**: wildlife (`06`), news through people (`05`).
+7. **Lands and villages** (`07`), once the planet's surface exists to put them on.
+
+## Decisions made here that Samba may want to change
+
+- The planet's radius is set to 600 km (a full lap is about 3,770 km) instead of the Earth-size figure in the older geography notes. It is the size a well-known Unity game proved workable, and Samba said Earth sizes need not be copied.
+- Weaker or equal targets show their exact level unless their soul blocks you; stronger targets show only a colour from amber to dark red unless your soul beats theirs. Someone hiding their strength shows a false weak reading instead of "???".
+- People and beasts are not drawn on the minimap unless you revealed, track or own them.
+- The rope skill is replaced by Qi Palm.
+- Ocean ships take passengers from level 50, as Samba said.
+
+## What was looked at
+
+- Samba's four pictures (cut-away Earth models and an ocean depth model with five zones) shaped the layer and sea tables in `01`.
+- Samba's video could not be watched or heard here. Twelve still frames were taken from it: they show a TikTok clip of another game (a small furry character in forests, on a rope bridge, by a lake and diving underwater, with a compass strip at the top). Only those stills were seen.
+- Martial Peak details come from Samba's notes and from memory of the novel. The fan wiki pages refused automated reading on the day, so they are not cited as checked.
+- The Unity code in this repository is the first prototype, not the current PC build, so bug causes in `09-bugs.md` are the most likely ones and each has a "confirm" step.
