@@ -19,6 +19,7 @@ Each design names the well-known games it copies from, gives numbers, says how t
 | [11-fights-by-realm.md](11-fights-by-realm.md) | How fights look, the arts, their numbers and the damage to the world for the first six realms (draft for Samba to correct) |
 | [12-skills-to-level-60.md](12-skills-to-level-60.md) | How many skills exist at each level, how rare the great ones are, skill levels, cultivation methods and their limits, the first 30 to build |
 | [13-power-system.md](13-power-system.md) | **The reference for power**: Qi, realms, elements, grades, bodies and peoples, each rule marked with where it comes from |
+| [14-places-laws-and-sects.md](14-places-laws-and-sects.md) | The first continent: 12 lands, the law that decides who may enter each one, 58 named cities, towns and villages, 20 wild places and 19 sects |
 
 ## Suggested order for the PC build
 

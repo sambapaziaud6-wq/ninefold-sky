@@ -17,14 +17,17 @@ From Samba's notes and what is common in cultivation stories:
 
 ## 2. Our home continent
 
-The first continent is about 400 km across. Working name **the Hearthland** (keep whatever name the PC build already uses). The mountain spine runs north to south through the middle. Kingdoms from `game-lore`:
+The first continent is about 400 km across. Working name **the Hearthland** (keep whatever name the PC build already uses). The mountain spine runs north to south through the middle. The full list of lands, laws, towns, villages, wild places and sects is in `14-places-laws-and-sects.md`; where the two differ, `14` wins. Main lands:
 
 | Land | People | Where | Country | Size and settlements |
 |---|---|---|---|---|
 | Varendell | humans | west and centre-west, both banks of the great river down to the western sea | temperate plains, farmland, river valleys | the largest: capital, 4+ cities, 20+ villages, many hamlets; several duchies under one crown; the most sects |
+| Halvern | humans | cold northern hills, below the Wild Reaches | stone, pine and snow | small: a stone capital, a wall fort, villages |
+| The Tidemark League | humans | south-west coast | harbours, cliffs, beaches | free ports with no king |
+| The Reedlands | outcasts of every people | southern river marshes | reeds, channels, stilt houses | an outlaw town, hamlets, hideouts |
 | Silverleaf | elves | north-west old forest | giant trees, mist, lakes | small: one tree-city kingdom and 2 villages (as agreed) |
 | Ironhold | dwarves | inside the central spine | halls under the mountains, gates on high passes, mines | one kingdom: a mountain capital and 4 hold-towns joined by tunnels |
-| Accord | all peoples | the main pass through the spine, where the roads meet | walled free city, council of five | one great city and its waystations |
+| Accord | all peoples | the main pass through the spine, where the roads meet | walled free city, a council with one seat per people | one great city and its waystations |
 | Ashmane Steppe | beastkin | east of the spine | grassland, savanna, river woods, mesas | Dragon King's seat, 4+ clan-cities by bloodline (tiger, wolf, ox, serpent and others), 20+ villages and moving camps |
 | The Scarred March | nobody; contested | a band 20 to 30 km wide between Ashmane, Varendell's south-east and the Wastes | old battlefields, forts of three peoples, ruins, graves | forts, smugglers' town, hermits, bandits; the war frontier |
 | Ember Wastes | demons | the whole far east and south-east end of the continent to the eastern sea | black lava fields, ash plains, hot springs, red-rock canyons, fertile volcanic valleys | a full kingdom: capital, 5+ cities, 25+ villages; see section 3 |
@@ -44,7 +47,7 @@ Demons are a thinking people with their own order, not monsters in a wasteland.
 - **Cities** at hot-spring valleys, obsidian quarries, a harbour on the eastern sea, a canyon market, a fortress town facing the Scarred March. Each has districts, markets, an arena, forges, temples to their own ancestors, inns, a guild of their own kind.
 - **Villages** in fertile ash valleys: terraced fields of dark grain and fire-pepper, herds of horned cattle, mushroom caves, sulphur and ore mines, fishing villages on the black-sand coast.
 - **Daily life** as full as anywhere: farmers, smiths, children, taverns, storytellers, guards, laws on a rules board at every gate.
-- **Relations.** Hostile to humans and elves by default, cold trade with dwarves, shifting with beastkin clans. A human entering openly is seized or killed unless carrying a pass token, escorted by a demon patron, disguised, or strong enough that nobody dares. The relations matrix can change with events. Playing as a demon is not offered yet (five beings stay), but the land is ready for it.
+- **Relations.** Hostile to humans and elves by default, cold trade with dwarves, shifting with beastkin clans. A human entering openly is seized or killed unless carrying a pass token, escorted by a demon patron, disguised, or strong enough that nobody dares. The relations matrix can change with events. Playing as a demon is not offered yet (the four playable peoples stay), but the land is ready for it.
 
 ## 4. Villages that are not copies
 
