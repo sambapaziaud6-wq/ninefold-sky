@@ -1,6 +1,6 @@
 # 11 · How fights look and feel at each of the first six realms
 
-Source: Samba, 2026-12-22, wants fights to feel like the cultivation comics Samba reads. This is a first draft for Samba to correct.
+Source: Samba, 2026-12-22, wants fights to feel like the cultivation comics Samba reads. Section 6 is agreed with Samba; the rest is a first draft for Samba to correct.
 
 **Basis.** What each realm can do comes from `10-how-people-grow.md`. The moves, names and numbers here are our own. No Martial Peak chapter was read and no move is copied from it. Footwork, kicks and hit detection follow `08-combat-and-movement.md`. Energy costs follow `04-energy-and-xp.md`. Looks follow the aura and element rules in project memory: energy is shown through air, dust, heat, frost and pressure, never as a neon shell.
 
@@ -124,10 +124,44 @@ Tests:
 5. A failed Soul Needle against a stronger soul dazes the player.
 6. Twenty fighters using arts at once stay above 45 frames per second on the RTX 2060.
 
-## 6. Questions only Samba can answer
+## 6. How fights look and sound (agreed with Samba, 2026-12-22)
 
-1. Do fighters shout the name of a big move, or stay silent?
-2. Are flying fights fast blurs with sudden impacts, or slower exchanges you can follow?
-3. Are the big attacks giant shapes in the sky (a palm, a beast, a sword), or mostly force you feel?
+The rules are agreed. The exact numbers are first values to tune while playing.
 
-Until Samba answers, the build uses: silent for small arts and spoken for the strongest one; exchanges you can follow; force first, with giant shapes kept for realms above these six.
+**6.1 Move names**
+- The player's character never speaks a move's name.
+- Other characters stay silent too, unless their temperament is proud or talkative (`game-npc-life`). Those may boast and name a big move during its tell, which warns the player.
+- Cold or professional killers say nothing.
+
+**6.2 Fast but readable**
+- Movement between hits is fast; the hit itself is easy to see. A heavy hit holds for 0.08 s, the strongest art for 0.15 s.
+- The camera keeps both fighters in view and never spins on its own.
+- Every attack has a visible sign before it lands (the tells in section 2).
+- **Much stronger enemies are hard to follow.** The gap in realms decides it, and it fades as the player grows:
+
+| Enemy is above you by | What you see |
+|---|---|
+| 0 or 1 realm | everything, clearly |
+| 2 realms | dashes leave a smear; hits stay clear |
+| 3 realms or more | almost a blur; you follow them by dust, sound and moved air |
+
+- Your own character is always drawn clearly, whatever the gap.
+- Even at 3 realms, the sign before a strike stays (a sound and disturbed dust), so an attack is never invisible. Divine Sense lowers the gap by one realm for this rule.
+- An accessibility setting turns the blur off.
+
+**6.3 Big attacks: force and shapes, growing with the realm**
+
+| Realms | What a big attack looks like |
+|---|---|
+| Tempered Body to Qi Transformation | force only: dust, cracked ground, pushed air |
+| Separation and Reunion to Immortal Ascension | force, and a few special arts take a shape (palm, blade, beast), from body size up to a house, about 8 m |
+| Transcendent and above | shapes grow realm by realm up to the size of a mountain; the pressure is felt before they land |
+
+- Shapes are made of air, dust, water, fire, ice or stone, never a neon or glowing outline.
+- Only named special arts have a shape. Ordinary arts stay force only, so a shape means something.
+- Ground damage still follows the widths in section 1.
+
+**Tests**
+1. The player's character uses every art without speaking. A proud rival names a big move; a hired killer does not.
+2. Against an enemy 3 realms higher, a tester can still hear or see the sign before each strike. After two breakthroughs the same enemy is clearly easier to follow.
+3. No art below Separation and Reunion shows a shape.
