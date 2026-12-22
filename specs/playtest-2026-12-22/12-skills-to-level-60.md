@@ -1,12 +1,22 @@
 # 12 · Skills up to level 60: many small ones, few great ones
 
-Source: Samba, 2026-12-22, 13:46 Paris: for now focus on level 60; lower levels have a lot more skills; the higher you go, the bigger the skills, and the fewer, rarer and harder to find they are.
+Source: Samba, 2026-12-22, 13:46 and 13:50 Paris: for now focus on level 60; lower levels have a lot more skills; the higher you go, the bigger the skills, and the fewer, rarer and harder to find they are. Skills that help you cultivate have a limit to how far they take you; a very rare one has no limit, and it can be found at level 1, at level 50 or never. Every skill has levels, and your own level decides how much of its power you can use. Almost every skill can be used early, with little extra power. Real skills need awakened energy; before that there are only fighting moves.
 
 Read as: **build everything needed for levels 1 to 60 first.** Levels 61 to 100 stay planned and are not built yet.
 
-The rule is Samba's. The counts, chances and the first list below are proposals to tune. Every skill name is our own. Builds on `game-skills` (sources, learning, mastery), `game-weapons` (grades), `10-how-people-grow.md` and `11-fights-by-realm.md`.
+The rule is Samba's. The counts, chances, percentages and the first list below are proposals to tune. Every skill name is our own. Builds on `game-skills` (sources, learning, mastery), `game-weapons` (grades), `10-how-people-grow.md` and `11-fights-by-realm.md`.
 
-## 1. The pyramid
+## 0. Three kinds
+
+| Kind | From when | What it does |
+|---|---|---|
+| Fighting moves | birth | body only: punches, kicks, throws, weapon forms |
+| Arts | awakened energy: the Initial Element realm | real skills that use energy, in a fight or to move |
+| Cultivation methods | awakened energy; the manual can be found and kept earlier | how you absorb energy while meditating; sets your growth speed and how far it can carry you |
+
+"Awakened energy" is our reading of Samba's voice message; the starting realm is a proposal.
+
+## 1. The pyramid of moves and arts
 
 Realms are shown as if the 15 realms were spread evenly over 100 levels. The PC build's own level table wins where it differs.
 
@@ -40,13 +50,49 @@ Realms are shown as if the 15 realms were spread evenly over 100 levels. The PC 
 
 ## 3. Rules that keep it fair
 
-- **Found too early.** You may find a great skill at a low level. You can keep it, hide it or sell it. You cannot learn it before its realm, and people will come for it if they hear of it.
+- **Found early.** You may find a great art at a low level and use it as soon as your energy is awakened. It is then only a little stronger than an ordinary art (section 4). People will come for it if they hear of it.
+- **A few exceptions.** About 1 art in 10 of the bands from level 31 up cannot be used early at all, because it needs flight, Divine Sense or a body that survives it. Its manual says so.
 - **Small skills stay useful.** Mastery still improves and evolves a skill. A simple palm fully mastered beats a great art barely learned.
 - **Choice.** The player can know any number of skills and carries the agreed 4 slots into a fight.
 - **NPCs follow the same table.** A village guard never has a level 45 art.
 - **A great skill is a different thing to do, not only a bigger number.** Each one in the last two bands changes the fight: it takes a shape (section 6.3 of `11`), moves the ground, or changes how you move.
 
-## 4. First 30 to build, levels 1 to 20
+## 4. Every skill has levels, and your realm opens them
+
+- A skill grows by use and practice. Each skill level adds 15% power.
+- Small skills end sooner than great ones. At its top level, an insight may evolve a skill once and add one level (`game-skills`).
+
+| Skill's band | Top skill level |
+|---|---|
+| 1 to 10 | 3 |
+| 11 to 20 | 4 |
+| 21 to 30 | 5 |
+| 31 to 40 | 6 |
+| 41 to 50 | 8 |
+| 51 to 60 | 9 |
+
+- **Your realm sets the highest skill level you can use:** Initial Element 2, Qi Transformation 3, Separation and Reunion 4, True Element 5, Immortal Ascension 6, Transcendent 7, Saint 8, Saint King 9.
+- **Strength comes from you first.** Damage starts from your own realm. A better band adds only 3% per band. So a great art in weak hands is up to 15% better, and it keeps growing with you long after a small one has stopped.
+
+## 5. Cultivation methods
+
+One main method at a time. These are counted apart from the 134.
+
+| Kind | How many | Carries you to | Growth speed | Where |
+|---|---|---|---|---|
+| Common breathing | 10 | level 20 | 1.0 | villages, cheap manuals |
+| Sect method | 8 | level 35 | 1.2 | sects |
+| Secret method | 5 | level 50 | 1.4 | elders, ruins, secret realms |
+| Great method | 3 | level 75 | 1.6 | inheritances |
+| Limitless | 2 in each age | no limit | 1.0 at first, +0.1 with each new realm | anywhere, by pure luck |
+
+- **At the limit** meditation stops helping. You find the next volume, change to a better method, or, as a player only, push past it by insight, which is slow and hard. So every life can reach the top, with or without luck.
+- **Changing method** keeps your realm. Growth is 20% slower for one game month while the body adapts.
+- **Limitless methods** look like any worn manual. Nothing on screen says what you have; you notice when it does not stop.
+- **Luck, starting values:** about 2 lives in 100 meet one before level 10, about 30 in 100 by level 60, and the others never do.
+- **NPCs** still stop at the limit of their talent, whatever method they own.
+
+## 6. First 30 to build, levels 1 to 20
 
 Tempered Body skills use no energy and show no effects. Their price is a cooldown and a moment when you are open.
 
@@ -58,17 +104,21 @@ Tempered Body skills use no energy and show no effects. Their price is a cooldow
 
 **How to build many without copies.** Make about 30 base body motions first. A skill is a motion plus a weapon, an element, a range and one clear purpose. Two skills may share a motion only if they are used for different things.
 
-## 5. Order
+## 7. Order
 
 1. The 12 body skills, on the shared fight rules of `11` section 2.
 2. The next 18, which replace the rope skill on the way.
 3. The remaining skills of levels 1 to 30, in groups of 10.
-4. Levels 31 to 60, a few at a time, each one tested in a real fight.
+4. The common and sect cultivation methods, then one limitless method.
+5. Levels 31 to 60, a few at a time, each one tested in a real fight.
 
-## 6. Tests
+## 8. Tests
 
 1. A count of the skill list per band gives a smaller number at every step up.
 2. Ten test lives played by script to level 20 each find at least 12 skills. No two lives have the same list.
 3. In 100 simulated ages, a skill of levels 51 to 60 never has two sources at once.
-4. A level 10 player holding a level 45 manual cannot learn it, and can sell it.
-5. No NPC knows a skill above their realm.
+4. A level 10 player with awakened energy holding a level 45 manual can learn it, use it weakly, or sell it.
+5. No NPC knows a skill above their band, and no NPC grows past the limit of their talent, even with a limitless method.
+6. The same great art used at Initial Element and at Saint King: at most 15% stronger than an ordinary art the first time, clearly stronger the second.
+7. A player without energy awakened can use every fighting move they know and no art.
+8. In 1,000 simulated lives, about 20 meet a limitless method before level 10, and most never find one. Lives without one can still reach level 60.
