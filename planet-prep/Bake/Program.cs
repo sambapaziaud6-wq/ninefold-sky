@@ -23,6 +23,22 @@ namespace Ninefold.PlanetBake
                 Preview.CoverMap(args[5], Continent.Load(args[1]), double.Parse(args[2], ci), double.Parse(args[3], ci), double.Parse(args[4], ci), 1000);
                 return 0;
             }
+            if (args.Length >= 8 && args[0] == "trail")
+            {
+                // PlanetBake.dll trail <folder> <ax> <az> <bx> <bz> <road|path|stairway> <picture.png>: the way between two places.
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                Continent w = Continent.Load(args[1]);
+                double ax = double.Parse(args[2], ci), az = double.Parse(args[3], ci), bx = double.Parse(args[4], ci), bz = double.Parse(args[5], ci);
+                TrailRules rules = args[6] == "road" ? TrailRules.Road : args[6] == "stairway" ? TrailRules.Stairway : TrailRules.Path;
+                var sw = Stopwatch.StartNew();
+                Trail t = TrailFinder.Find(w, ax, az, bx, bz, rules);
+                Console.WriteLine($"found {t.Found} in {sw.Elapsed.TotalSeconds:F2} s: searched {t.Searched} places at {t.Cell:F0} m; {t.Length / 1000:F2} km against {Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) / 1000:F2} km straight, up {t.Climb:F0} m, down {t.Descent:F0} m, steepest {t.Steepest * 100:F0}%, steps {t.StepsLength:F0} m, bridges {t.Bridges}, fords {t.Fords}, highest fill {t.HighestFill:F1} m");
+                if (t.Found) Console.WriteLine($"from {w.Height(ax, az):F0} m to {w.Height(bx, bz):F0} m");
+                Preview.Ways.Add(t);
+                double span = Math.Max(Math.Abs(bx - ax), Math.Abs(bz - az)) * 1.5 + 1500;
+                Preview.CoverMap(args[7], w, 0.5 * (ax + bx), 0.5 * (az + bz), span, 1000);
+                return t.Found ? 0 : 1;
+            }
             int finest = args.Length > 0 ? int.Parse(args[0]) : 2048;
             string outDir = args.Length > 1 ? args[1] : "out";
             Directory.CreateDirectory(outDir);

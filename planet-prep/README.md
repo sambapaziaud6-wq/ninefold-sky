@@ -7,7 +7,7 @@ Everything here is plain C# 9 with no Unity types, so it runs in tests and in th
 | `Core/` | The code the game uses (namespace `Ninefold.PlanetCore`). Copy into the Unity project as is. |
 | `data/` | The baked world: `hearthland.dem` (heights), `hearthland.rivers`, `hearthland.lakes`, `hearthland.climate` (rain and volcanic ash), `hearthland.drawing` (how the drawn continent was laid on the map). About 10 MB. |
 | `Bake/` | The program that makes `data/` (`dotnet run -c Release -- 2048 ../data`, about two minutes). Not needed in the game. |
-| `Tests/` | `dotnet test`: the rules the world must keep (summit heights, no river uphill, Willowmere's river and falls, the bend, no flat land, ground cover). |
+| `Tests/` | `dotnet test`: the rules the world must keep (summit heights, no river uphill, Willowmere's river and falls, the bend, no flat land, ground cover, ways). |
 | `Preview/` | Pictures of the baked world, for the eye. |
 
 ## Coordinates
@@ -94,6 +94,43 @@ given day use `PlanetRules.SnowLineToday(meanTemperatureAtSeaLevelToday)` (in me
 
 `PlanetBake.dll cover <folder> <x> <z> <metres> <picture.png>` draws the cover of any square; `Preview/cover*.png`
 show the continent, the home region, Willowmere and Cloudspear.
+
+## Ways: paths, stairways and roads
+
+```csharp
+Trail way = TrailFinder.Find(world, ax, az, bx, bz, TrailRules.Path);   // or .Road, .Stairway, or your own rules
+foreach (TrailPoint p in way.Points) { /* p.X, p.Z, p.Altitude (walking surface), p.Ground, p.Kind */ }
+```
+
+Finds the way a road-builder would take: the cheapest in effort, where effort grows with the grade, with the
+steepness of the hillside a ledge must be cut into, with water to bridge and with snow. On a mountainside that is
+a zigzag, across a range it is the pass, over a river it is the narrow crossing near the line. A shortest-path
+search over a grid with 32 headings, costed along each step (the method of Galin and others for roads on terrain).
+
+| Rules | Would rather keep | Never steeper than | For |
+| --- | --- | --- | --- |
+| `TrailRules.Road` | 6% | 13% | cart roads between towns |
+| `TrailRules.Path` | 14% | 38% | foot and mule paths, mountain trails |
+| `TrailRules.Stairway` | 30% | 62% | stone stairways to mountain sects (mostly steps) |
+
+* `way.Found` is false when there is no way (an island, the sea, a wall of cliffs all round).
+* Points come every five metres. `Kind` is `Path`, `Steps` (steeper than `StepsGrade`, 22%), `Bridge` (over water
+  that cannot be waded, with a level deck 0.8 m above it, or a span over a gully) or `Ford`.
+* `Altitude` is the walking surface: never below the ground and never steeper than the rules allow, so hollows are
+  filled (a causeway, a wall under a flight of steps) and nothing is dug. A mesh is not the exact ground, so
+  whoever lays a way on a mesh should take the mesh's own heights along the points and pass them through
+  `TrailFinder.Deck(heights, runs, rules.MaxGrade)`: the same rule.
+* `way.Length`, `Climb`, `Descent`, `Steepest`, `StepsLength`, `Bridges`, `Fords`, `HighestFill` describe it.
+* To make ways join instead of running side by side, keep one `HashSet<long>` for the network, call
+  `way.Mark(used)` after each find, and pass `used` to the next. Find the important ways first. All ways of one
+  network must use the same `TrailRules.Cell`.
+* Cost here: a 3 km walk 0.04 s, a 25 km mountain path 1 s, a 60 km way 3.5 s (the search coarsens by itself
+  when the two ends are far apart). Run it on a worker thread and keep the result.
+* `PlanetBake.dll trail <folder> <ax> <az> <bx> <bz> <road|path|stairway> <picture.png>` finds and draws one.
+
+`world.FindSiteBetween(x, z, radius, minAltitude, maxAltitude)` finds a place for a hall on a mountain: the nearest
+sound shoulder of the peak in that band of altitude. Mountain ground is rarely level, so it takes ground up to 20
+degrees: build on terraces there, not on one wide levelled pad.
 
 ## Places written against the drawing
 

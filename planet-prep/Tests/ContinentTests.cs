@@ -351,6 +351,149 @@ namespace Ninefold.PlanetCore.Tests
             }
         }
 
+        private static void CheckWay(Continent w, Trail t, TrailRules rules, double ax, double az, double bx, double bz, string what)
+        {
+            Assert.That(t.Found, Is.True, what + ": no way found");
+            var p = t.Points;
+            Assert.That(Math.Abs(p[0].X - ax) + Math.Abs(p[0].Z - az), Is.LessThan(0.01), what + " does not start where asked");
+            Assert.That(Math.Abs(p[p.Count - 1].X - bx) + Math.Abs(p[p.Count - 1].Z - bz), Is.LessThan(0.01), what + " does not end where asked");
+            for (int i = 0; i < p.Count; i++)
+            {
+                GroundSample g = w.Sample(p[i].X, p[i].Z);
+                Assert.That(g.Kind != WaterKind.Sea && g.Kind != WaterKind.Lake && g.Kind != WaterKind.Lava || !g.Wet, what + $" goes through standing water at ({p[i].X:F0}, {p[i].Z:F0})");
+                Assert.That(p[i].Altitude, Is.GreaterThanOrEqualTo(p[i].Ground - 1e-6), what + " is dug below the ground");
+                if (g.Wet && p[i].Kind == TrailKind.Bridge) Assert.That(p[i].Altitude, Is.GreaterThan(g.Water + 0.5), what + ": a bridge deck in the water");
+                if (g.Wet) Assert.That(p[i].Kind == TrailKind.Bridge || p[i].Kind == TrailKind.Ford, what + ": water crossed without a bridge or a ford");
+                if (i == 0) continue;
+                double run = Math.Sqrt(Math.Pow(p[i].X - p[i - 1].X, 2) + Math.Pow(p[i].Z - p[i - 1].Z, 2));
+                Assert.That(run, Is.LessThan(6.0), what + " has a gap");
+                Assert.That(Math.Abs(p[i].Altitude - p[i - 1].Altitude), Is.LessThanOrEqualTo(rules.MaxGrade * run + 1e-6), what + $" is too steep at ({p[i].X:F0}, {p[i].Z:F0})");
+            }
+        }
+
+        [Test]
+        public void AWayIsFoundAcrossTheHomeValleyAndOverItsRiver()
+        {
+            Continent w = World();
+            TrailRules rules = TrailRules.Path;
+            // From the green to the head of the valley: an easy walk, hardly longer than the straight line.
+            Trail walk = TrailFinder.Find(w, 0, 0, 1500, 2600, rules);
+            CheckWay(w, walk, rules, 0, 0, 1500, 2600, "the walk up the valley");
+            Assert.That(walk.Length, Is.InRange(3000.0, 3900.0));
+            // From one bank of the Silverrun to the other: it must cross once, by a bridge or a ford.
+            GroundSample west = w.Sample(300, 800), east = w.Sample(1300, 800);
+            Assert.That(west.Wet || east.Wet, Is.False, "the test's two banks should be dry land");
+            Trail across = TrailFinder.Find(w, 300, 800, 1300, 800, rules);
+            CheckWay(w, across, rules, 300, 800, 1300, 800, "the way over the Silverrun");
+            Assert.That(across.Bridges + across.Fords, Is.InRange(1, 3));
+            // A cart road is gentler than a footpath, whatever the land.
+            Trail road = TrailFinder.Find(w, 0, 0, 1500, 2600, TrailRules.Road);
+            CheckWay(w, road, TrailRules.Road, 0, 0, 1500, 2600, "the cart road up the valley");
+            Assert.That(road.Steepest, Is.LessThanOrEqualTo(0.13 + 1e-6));
+            // No way leads into the sea.
+            double sx = double.NaN, sz = 0;
+            for (double x = -60000; x > -230000 && double.IsNaN(sx); x -= 2000) { GroundSample g = w.Sample(x, -62000); if (g.Kind == WaterKind.Sea && g.Depth > 20) { sx = x; sz = -62000; } }
+            Assert.That(double.IsNaN(sx), Is.False, "no sea found to the west");
+            Assert.That(TrailFinder.Find(w, sx + 9000, sz, sx, sz, rules).Found, Is.False, "a way was found into the sea");
+        }
+
+        [Test]
+        public void AMountainPathZigzagsAndAStairwayGoesStraighter()
+        {
+            Continent w = World();
+            // A gentle shoulder about 3,000 m up near Skyreach Peak, and the lowest gentle ground within 9 km of it.
+            double px = 0, pz = 0;
+            foreach (string line in File.ReadAllLines(Path.Combine(Folder(), "hearthland.places.tsv")))
+            {
+                string[] f = line.Split('\t');
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (f.Length >= 5 && f[1] == "Skyreach Peak") { px = double.Parse(f[2], inv); pz = double.Parse(f[3], inv); }
+            }
+            double bx = 0, bz = 0, best = 1e9;
+            for (double x = px - 9000; x <= px + 9000; x += 150)
+                for (double z = pz - 9000; z <= pz + 9000; z += 150)
+                {
+                    GroundSample g = w.Sample(x, z);
+                    if (g.Wet || g.BroadSlope > 0.25) continue;
+                    double off = Math.Abs(g.Ground - 3000);
+                    if (off < best) { best = off; bx = x; bz = z; }
+                }
+            double ax = 0, az = 0, low = 1e9;
+            for (double x = bx - 9000; x <= bx + 9000; x += 150)
+                for (double z = bz - 9000; z <= bz + 9000; z += 150)
+                {
+                    GroundSample g = w.Sample(x, z);
+                    if (g.Wet || g.BroadSlope > 0.15) continue;
+                    if (g.Ground < low) { low = g.Ground; ax = x; az = z; }
+                }
+            double rise = w.Height(bx, bz) - low, straight = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+            Assert.That(rise, Is.GreaterThan(1500), "the test wants a real climb");
+
+            TrailRules path = TrailRules.Path, stairs = TrailRules.Stairway;
+            Trail way = TrailFinder.Find(w, ax, az, bx, bz, path);
+            CheckWay(w, way, path, ax, az, bx, bz, "the mountain path");
+            Assert.That(way.Climb, Is.GreaterThanOrEqualTo(rise - 1));
+            Assert.That(way.Climb - way.Descent, Is.EqualTo(rise).Within(2.0));
+            Assert.That(way.Length, Is.GreaterThan(1.2 * straight), "a path up a mountain should wind");
+            Assert.That(way.Length, Is.GreaterThan(rise / path.MaxGrade));
+            Assert.That(way.Bridges + way.Fords, Is.LessThan(25), "a path should not keep crossing the streams it follows");
+
+            Trail flight = TrailFinder.Find(w, ax, az, bx, bz, stairs);
+            CheckWay(w, flight, stairs, ax, az, bx, bz, "the stairway");
+            Assert.That(flight.Length, Is.LessThan(way.Length), "a stairway should be the shorter way up");
+            Assert.That(flight.StepsLength, Is.GreaterThan(1000));
+
+            // A second way from nearby to the same place joins the first instead of running beside it.
+            var used = new System.Collections.Generic.HashSet<long>();
+            way.Mark(used);
+            Trail second = TrailFinder.Find(w, ax + 900, az - 500, bx, bz, path, used);
+            Assert.That(second.Found, Is.True);
+            var near = new System.Collections.Generic.HashSet<long>();
+            foreach (TrailPoint p in way.Points) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) near.Add(TrailFinder.Key(p.X + dx * 20, p.Z + dz * 20, 20));
+            int shared = 0;
+            foreach (TrailPoint p in second.Points) if (near.Contains(TrailFinder.Key(p.X, p.Z, 20))) shared++;
+            Assert.That(shared, Is.GreaterThan(second.Points.Count * 0.6), "the second way should join the first for most of its length");
+        }
+
+        [Test]
+        public void AMountainSectFindsALedgeAndAStairwayReachesIt()
+        {
+            Continent w = World();
+            double px = 0, pz = 0;
+            foreach (string line in File.ReadAllLines(Path.Combine(Folder(), "hearthland.places.tsv")))
+            {
+                string[] f = line.Split('\t');
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (f.Length >= 5 && f[1] == "Cloudspear") { px = double.Parse(f[2], inv); pz = double.Parse(f[3], inv); }
+            }
+            // A shoulder for a hall of 60 m radius on the Cloudspear, above the forest and below the snow.
+            Continent.Site ledge = w.FindSiteBetween(px, pz, 60, 2400, 3300);
+            Assert.That(ledge.Found, Is.True, "no ledge on the Cloudspear");
+            Assert.That(ledge.Altitude, Is.InRange(2400.0, 3300.0));
+            Assert.That(ledge.SlopeDegrees, Is.LessThanOrEqualTo(20.0));
+            Assert.That(Math.Sqrt(Math.Pow(ledge.X - px, 2) + Math.Pow(ledge.Z - pz, 2)), Is.LessThan(12000));
+            Assert.That(w.Sample(ledge.X, ledge.Z).Wet, Is.False);
+            // And a stairway climbs to it from the green country below: here, from the first sound village
+            // site on the way down toward Willowmere.
+            double t = 0.35; Continent.Site below = default;
+            for (; t < 0.95 && !below.Found; t += 0.05) below = w.FindSite(ledge.X * (1 - t), ledge.Z * (1 - t), 60, 1500);
+            Assert.That(below.Found, Is.True, "no village site below the Cloudspear");
+            Assert.That(below.Altitude, Is.LessThan(ledge.Altitude - 800));
+            TrailRules stairs = TrailRules.Stairway;
+            Trail flight = TrailFinder.Find(w, below.X, below.Z, ledge.X, ledge.Z, stairs);
+            CheckWay(w, flight, stairs, below.X, below.Z, ledge.X, ledge.Z, "the stairway to the sect");
+            Assert.That(flight.Climb, Is.GreaterThan(800));
+            TestContext.WriteLine($"ledge at ({ledge.X:F0}, {ledge.Z:F0}) {ledge.Altitude:F0} m, slope {ledge.SlopeDegrees:F1} deg, water {ledge.WaterDistance:F0} m; stairway {flight.Length / 1000:F1} km from {below.Altitude:F0} m, steps {flight.StepsLength / 1000:F1} km, bridges {flight.Bridges}, searched {flight.Searched} at {flight.Cell:F0} m");
+        }
+
+        [Test]
+        public void AWalkingSurfaceIsNeverDugAndNeverTooSteep()
+        {
+            double[] deck = { 0, 0, 10, 0, 0, 3, 3.5 }, run = { 0, 5, 5, 5, 5, 5, 5 };
+            TrailFinder.Deck(deck, run, 0.5);
+            Assert.That(deck, Is.EqualTo(new[] { 5, 7.5, 10, 7.5, 5, 3, 3.5 }).Within(1e-9));
+        }
+
         [Test]
         public void NoRiverRunsUphillAndEveryRiverEndsInWater()
         {

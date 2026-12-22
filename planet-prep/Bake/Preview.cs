@@ -152,6 +152,29 @@ namespace Ninefold.PlanetBake
         };
 
         /// <summary>The land coloured by what covers it (snow, rock, forest, meadow, dry grass, desert, sand, ash), lit from the north-west.</summary>
+        /// <summary>Ways to draw over the next cover picture: paths dark brown, steps red, bridges and fords white.</summary>
+        public static readonly System.Collections.Generic.List<Ninefold.PlanetCore.Trail> Ways = new System.Collections.Generic.List<Ninefold.PlanetCore.Trail>();
+
+        private static void Draw(byte[] rgb, int outSize, double cx, double cz, double metres)
+        {
+            double step = metres / outSize; int fat = 1;
+            foreach (Ninefold.PlanetCore.Trail way in Ways)
+                foreach (Ninefold.PlanetCore.TrailPoint p in way.Points)
+                {
+                    int px = (int)((p.X - (cx - metres / 2)) / step), py = (int)(((cz + metres / 2) - p.Z) / step);
+                    byte r = 0x1C, g = 0x0C, b = 0x04;
+                    if (p.Kind == Ninefold.PlanetCore.TrailKind.Steps) { r = 0xD0; g = 0x20; b = 0x20; }
+                    else if (p.Kind != Ninefold.PlanetCore.TrailKind.Path) { r = 0xFF; g = 0xFF; b = 0xFF; }
+                    for (int dy = -fat; dy <= fat; dy++)
+                        for (int dx = -fat; dx <= fat; dx++)
+                        {
+                            int x = px + dx, y = py + dy;
+                            if (x < 0 || y < 0 || x >= outSize || y >= outSize) continue;
+                            int o = (y * outSize + x) * 3; rgb[o] = r; rgb[o + 1] = g; rgb[o + 2] = b;
+                        }
+                }
+        }
+
         public static void CoverMap(string path, Ninefold.PlanetCore.Continent world, double cx, double cz, double metres, int outSize)
         {
             double step = metres / outSize;
@@ -188,6 +211,7 @@ namespace Ninefold.PlanetBake
                     rgb[o] = (byte)Field.Clamp(r, 0, 255); rgb[o + 1] = (byte)Field.Clamp(gr, 0, 255); rgb[o + 2] = (byte)Field.Clamp(b, 0, 255);
                 }
             });
+            Draw(rgb, outSize, cx, cz, metres);
             Png.Save(path, rgb, outSize, outSize);
         }
     }

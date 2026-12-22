@@ -471,6 +471,37 @@ namespace Ninefold.PlanetCore
             return best;
         }
 
+        /// <summary>
+        /// Finds a sound place for a hall on a mountain: like <see cref="FindSite"/>, but only on ground between
+        /// two altitudes, and looking much farther (a sect that belongs on a peak takes the nearest ledge or
+        /// shoulder of that peak at the height wanted). Mountain ground is rarely level (on the Cloudspear
+        /// between 2,400 and 3,300 m only one place in forty is under 14 degrees), so ground up to 20 degrees
+        /// is taken: build such a hall on terraces, not on one levelled pad. Water may be a longer walk.
+        /// </summary>
+        public Site FindSiteBetween(double x, double z, double radius, double minAltitude, double maxAltitude,
+            double search = 12000.0, double maxSlopeDegrees = 20.0, double waterWithin = 600.0)
+        {
+            var best = new Site(); double bestScore = double.MaxValue;
+            double step = Math.Max(60.0, radius * 0.75);
+            for (double r = 0; r <= search; r += step)
+            {
+                int around = r <= 0 ? 1 : Math.Max(6, (int)(2 * Math.PI * r / step));
+                for (int k = 0; k < around; k++)
+                {
+                    double a = 2 * Math.PI * k / around + r * 0.013, cx = x + Math.Cos(a) * r, cz = z + Math.Sin(a) * r;
+                    // The cheap question first: is the land here in the band at all?
+                    double broad = HeightBroad(cx, cz);
+                    if (broad < minAltitude - 40.0 || broad > maxAltitude + 40.0) continue;
+                    if (!TrySite(cx, cz, radius, maxSlopeDegrees, waterWithin, out Site site)) continue;
+                    if (site.Altitude < minAltitude || site.Altitude > maxAltitude) continue;
+                    double score = r + 40.0 * site.SlopeDegrees;
+                    if (score < bestScore) { bestScore = score; best = site; }
+                }
+                if (best.Found && r >= bestScore) break;
+            }
+            return best;
+        }
+
         private bool TrySite(double cx, double cz, double radius, double maxSlopeDegrees, double waterWithin, out Site site)
         {
             site = new Site { X = cx, Z = cz };
