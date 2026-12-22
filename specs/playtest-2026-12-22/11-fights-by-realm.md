@@ -126,7 +126,7 @@ Tests:
 
 ## 6. How fights look and sound (agreed with Samba, 2026-12-22)
 
-The rules are agreed. The exact numbers are first values to tune while playing.
+The rules are agreed. The exact numbers are first values to tune while playing. Everything here applies to fights on the ground and in the air alike; most fights happen on the ground.
 
 **6.1 Move names**
 - The player's character never speaks a move's name.
@@ -163,5 +163,5 @@ The rules are agreed. The exact numbers are first values to tune while playing.
 
 **Tests**
 1. The player's character uses every art without speaking. A proud rival names a big move; a hired killer does not.
-2. Against an enemy 3 realms higher, a tester can still hear or see the sign before each strike. After two breakthroughs the same enemy is clearly easier to follow.
+2. On the ground and again in the air: against an enemy 3 realms higher, a tester can still hear or see the sign before each strike. After two breakthroughs the same enemy is clearly easier to follow.
 3. No art below Separation and Reunion shows a shape.
