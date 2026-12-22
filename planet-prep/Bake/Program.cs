@@ -9,6 +9,13 @@ namespace Ninefold.PlanetBake
     {
         public static int Main(string[] args)
         {
+            // "view <folder> <x> <z> <metres across> <picture.png>": draw the finished ground of a baked world.
+            if (args.Length >= 6 && args[0] == "view")
+            {
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                Preview.Ground(args[5], Continent.Load(args[1]), double.Parse(args[2], ci), double.Parse(args[3], ci), double.Parse(args[4], ci), 1000);
+                return 0;
+            }
             int finest = args.Length > 0 ? int.Parse(args[0]) : 2048;
             string outDir = args.Length > 1 ? args[1] : "out";
             Directory.CreateDirectory(outDir);
@@ -157,7 +164,7 @@ namespace Ninefold.PlanetBake
             Check.Run(world, log);
             Preview.Ground(Path.Combine(outDir, "walk_willowmere.png"), world, 0, 0, 3000, 1000);
             Preview.Ground(Path.Combine(outDir, "walk_river.png"), world, -5000, -11000, 4000, 1000);
-            Preview.Ground(Path.Combine(outDir, "walk_coast.png"), world, -39000, -50000, 6000, 1000);
+            Preview.Ground(Path.Combine(outDir, "walk_coast.png"), world, -53000, -56000, 6000, 1000);
             Preview.Ground(Path.Combine(outDir, "walk_peak.png"), world, 24000, -32000, 12000, 1000);
             log("walking-scale pictures written");
             return 0;

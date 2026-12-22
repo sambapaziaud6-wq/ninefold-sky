@@ -328,7 +328,18 @@ namespace Ninefold.PlanetCore
                 if (surf < level && lake == null) surf = level;                          // tidal reach: never below the sea
                 double depth = rs.Dry ? Math.Min(rs.Depth, 0.8) : rs.Depth;
                 double top = surf + free;
-                if (rs.Distance <= half)
+                // Where the river has run out into the sea or a lake there are no banks left to build:
+                // its channel only deepens the bed a little way out, and the water there is the sea's or the lake's.
+                bool drowned = (lake != null || seaNear) && natural < level && surf <= level + 0.05;
+                if (drowned)
+                {
+                    if (rs.Distance <= half)
+                    {
+                        double u = rs.Distance / half;
+                        ground = Math.Min(surf - depth * (1 - u * u * u), natural);
+                    }
+                }
+                else if (rs.Distance <= half)
                 {
                     double u = rs.Distance / half;
                     double bed = surf - depth * (1 - u * u * u);
@@ -347,7 +358,7 @@ namespace Ninefold.PlanetCore
                     ground = top + (natural - top) * t;
                 }
                 bool channel = rs.Distance <= half + 0.35 * bankRun;
-                if (channel && !rs.Dry && ground < surf)
+                if (channel && !rs.Dry && !drowned && ground < surf)
                 {
                     g.Water = surf; g.Kind = WaterKind.River;
                     g.FlowX = rs.FlowX; g.FlowZ = rs.FlowZ; g.Speed = rs.Speed;
