@@ -14,14 +14,14 @@ The rule is Samba's. The counts, chances, percentages and the first list below a
 | Arts | awakened energy: the Initial Element realm | real skills that use energy, in a fight or to move |
 | Cultivation methods | awakened energy; the manual can be found and kept earlier | how you absorb energy while meditating; sets your growth speed and how far it can carry you |
 
-"Awakened energy" means Qi. Samba confirmed on 2026-12-22 that wielding the elements needs Qi, and asked to follow Martial Peak for when it starts. Two realm summaries agree on the Qi steps ([one](https://www.webnovel.com/book/martial-peak-the-star-emperor_29248323300992905/martial-realms_78653526577830326), [two](https://www.webnovel.com/book/martial-peak---rise-of-the-human-emperor-(rewrite)_32292255700703705/cultivation-medicinal-herbs-alchemy_86738492603815933); both are introductions to fan stories, not the chapters). They do not say when elements start in skills, so the last column is our own rule.
+"Awakened energy" means Qi. Samba confirmed on 2026-12-22 that wielding the elements needs Qi, and asked to follow Martial Peak for when it starts. Two realm summaries agree on the Qi steps ([one](https://www.webnovel.com/book/martial-peak-the-star-emperor_29248323300992905/martial-realms_78653526577830326), [two](https://www.webnovel.com/book/martial-peak---rise-of-the-human-emperor-(rewrite)_32292255700703705/cultivation-medicinal-herbs-alchemy_86738492603815933); both are introductions to fan stories, not the chapters). They do not say when elements start in skills. In the official chapter 97, an Initial Element swordsman already carries lightning on the blade and the hero answers with a burning palm, so the last column starts there; the rest of it is our own rule.
 
 | Realm | Qi | Elements (our rule) |
 |---|---|---|
 | Tempered Body, stages 1 to 3 | none | none |
 | Tempered Body, stage 4 | first sensed in the air | none |
 | Tempered Body, stage 7 | absorbed and slowly stored, not yet enough for skills | none |
-| Initial Element | used in skills, stays inside the body | inside the body only: a hot or freezing fist that works on touch |
+| Initial Element | used in skills, stays inside the body | on the body or a held weapon: a hot or freezing fist, a blade that carries lightning; works on touch |
 | Qi Transformation | leaves the body to attack and defend | first fire, ice or wind thrown outside the body, small |
 | Separation and Reunion | stronger, more of it | the element fully changes how a skill behaves (`11`, section 3.4) |
 
