@@ -5,9 +5,9 @@ Everything here is plain C# 9 with no Unity types, so it runs in tests and in th
 | Folder | What it is |
 | --- | --- |
 | `Core/` | The code the game uses (namespace `Ninefold.PlanetCore`). Copy into the Unity project as is. |
-| `data/` | The baked world: `hearthland.dem` (heights), `hearthland.rivers`, `hearthland.lakes`. About 10 MB. |
+| `data/` | The baked world: `hearthland.dem` (heights), `hearthland.rivers`, `hearthland.lakes`, `hearthland.climate` (rain and volcanic ash). About 10 MB. |
 | `Bake/` | The program that makes `data/` (`dotnet run -c Release -- 2048 ../data`, about two minutes). Not needed in the game. |
-| `Tests/` | `dotnet test`: the rules the world must keep (summit heights, no river uphill, Willowmere's river and falls, the bend, no flat land). |
+| `Tests/` | `dotnet test`: the rules the world must keep (summit heights, no river uphill, Willowmere's river and falls, the bend, no flat land, ground cover). |
 | `Preview/` | Pictures of the baked world, for the eye. |
 
 ## Coordinates
@@ -38,12 +38,61 @@ Mono is several times slower, so read whole tiles on worker threads.
 * `g.Kind` is `Sea`, `Lake`, `River`, `Lava` or `None`. Rivers give `FlowX`, `FlowZ` (unit direction) and `Speed` (m/s).
 * `g.Beach` (0..1) marks wave-built sand. `g.Reach >= 0` with `g.RiverDistance <= g.RiverHalfWidth` is a river bed;
   `g.DryWash` marks a desert wash that holds no water.
-* `g.BroadSlope` is the slope of the land without fine relief: use it for rock, scree and snow rules.
+* `g.BroadSlope` is the slope of the land without fine relief; `g.SlopeEast` and `g.SlopeNorth` are the same
+  slope as rise per metre east and north (a face that looks north has a negative `SlopeNorth`).
 * Pass the mesh spacing as `grid`, so that brooks narrower than two mesh cells are widened enough to exist in the mesh.
 
 Pads are levelled building sites (flat to `Inner`, eased back to natural ground by `Outer`). Register them all
 while loading, before any thread reads the ground. A river still cuts its channel through a pad.
 `world.SiteAltitude(x, z, radius)` gives the natural height a new site would stand at.
+
+## What covers the ground
+
+```csharp
+Cover c = world.CoverAt(x, z, g);                  // g = world.Sample(x, z, grid) of the same place
+float snow = c.Snow;  CoverKind main = c.Main;     // twelve shares that add up to 1
+```
+
+One rule for the whole world, near and far, so the mountain on the horizon has the colours it has underfoot.
+It costs less than the `Sample` it is given (0.4 millionths of a second here) and is safe from any thread. `Continent.Load(folder)` reads
+`hearthland.climate` when it is there; without it the rain is taken as average everywhere and there is no ash.
+
+| Share | What it is | Where |
+| --- | --- | --- |
+| `Grass` | meadow and pasture | damp lowlands and hills |
+| `Forest` | forest floor: leaf litter, moss, roots | damper land, in a mosaic with meadow; none on slopes over about 35 degrees. Plant trees where this is high |
+| `Steppe` | thin dry grass | half-dry lands |
+| `Desert` | bare dry earth and sand | lands whose streams run dry |
+| `Tundra` | low turf, moss, lichen | above the tree line |
+| `Rock` | bare rock | slopes from about 36 degrees (27 up high), and what shows on snowless walls |
+| `Scree` | loose stones | below the rock, mostly up high |
+| `Snow` | snow and ice that never melt | above the snow line, except on walls over 50 to 64 degrees |
+| `Sand` | beach and dune sand | where `g.Beach` says so, shallow sea bed, lake shores, desert washes |
+| `Gravel` | river gravel and cobbles | river beds and bars |
+| `Mud` | silt | slow river beds, lake beds, the deeper sea bed |
+| `Ash` | volcanic ash and cinder | around the volcanoes |
+
+Under water the shares describe the bed. The rules behind them:
+
+* **Temperature.** The yearly mean at sea level is 17.5 degrees at Willowmere, a twentieth of a degree colder
+  for every kilometre north and warmer for every kilometre south (`Continent.SeaLevelTemperature(z)`), and 6.5
+  degrees colder for every 1,000 m climbed (`Continent.Temperature(z, altitude)`).
+* **Snow line and tree line.** `Continent.SnowLine(z)` is 3,500 m at Willowmere and `Continent.TreeLine(z)` 2,600 m;
+  both drop 7.7 m for every kilometre north (about 1,960 m and 1,060 m on the north coast) and rise as much
+  southward. A steep north face holds snow about 220 m lower than level ground and a south face loses it
+  220 m higher, and both lines wobble by a hundred metres or so, so they never follow a contour.
+* **Rain.** `world.RainAt(x, z)` is the yearly rain relative to the continent's average: about 0.7 at Willowmere,
+  2 and more in the south and on windward mountain flanks, 0.2 to 0.3 in the dry lands east of the Ironspine.
+  What counts is the rain the sun leaves behind: each degree colder than Willowmere makes the same rain go 3% further.
+* **Rivers.** A running river keeps a green strip along its banks even across dry country (25 m for a brook,
+  up to 160 m for a great river). A dry wash does not.
+
+Seasons belong to the game, not to this rule: `CoverAt` gives the snow that never melts. For the snow of a
+given day use `PlanetRules.SnowLineToday(meanTemperatureAtSeaLevelToday)` (in metres above the sea, so subtract
+60 for game height) and draw it on top.
+
+`PlanetBake.dll cover <folder> <x> <z> <metres> <picture.png>` draws the cover of any square; `Preview/cover*.png`
+show the continent, the home region, Willowmere and Cloudspear.
 
 ## Where to build, and where the water is
 
@@ -143,4 +192,6 @@ together (a waterfall) cannot make the channel loop.
 3. Adds table-lands, volcano craters, dammed lakes, exact summit heights, and Willowmere's home valley.
 4. Traces every stream (0.75 km2 of land makes one) from spring to sea, smooths the lowland courses, opens flood
    plains along the big rivers, and sets each water surface just below its own valley floor.
-5. Writes the three files and checks them by reading them back exactly as the game will.
+5. Writes the files and checks them by reading them back exactly as the game will. The climate file keeps the
+   rain the land was shaped with (so the dry lands are the ones whose streams run dry) and the ash fields of
+   the volcanoes, in 1 km cells.

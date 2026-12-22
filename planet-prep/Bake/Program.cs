@@ -16,6 +16,13 @@ namespace Ninefold.PlanetBake
                 Preview.Ground(args[5], Continent.Load(args[1]), double.Parse(args[2], ci), double.Parse(args[3], ci), double.Parse(args[4], ci), 1000);
                 return 0;
             }
+            if (args.Length >= 6 && args[0] == "cover")
+            {
+                // PlanetBake.dll cover <folder> <x> <z> <metres> <picture.png>: the ground cover of any square of the world.
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                Preview.CoverMap(args[5], Continent.Load(args[1]), double.Parse(args[2], ci), double.Parse(args[3], ci), double.Parse(args[4], ci), 1000);
+                return 0;
+            }
             int finest = args.Length > 0 ? int.Parse(args[0]) : 2048;
             string outDir = args.Length > 1 ? args[1] : "out";
             Directory.CreateDirectory(outDir);
@@ -100,6 +107,27 @@ namespace Ninefold.PlanetBake
             using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.dem"))) dem.Save(f);
             using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.rivers"))) rivers.Net.Save(f);
             using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.lakes"))) lakeMap.Save(f);
+            // Rain as the land's shaping saw it, and ash around the volcanoes: what the ground cover is decided from.
+            {
+                var ash = new double[len];
+                foreach (Finish.Volcano v in Finish.Volcanoes)
+                {
+                    double reach = v.OnPeak ? (v.Caldera ? 12.0 : 9.0) : v.Radius * 1.5;       // km
+                    int span = (int)Math.Ceiling(reach * 1000.0 / land.Cell) + 1;
+                    int ci = (int)((v.X * 1000 - Hearthland.X0) / land.Cell), cj = (int)((v.Z * 1000 - Hearthland.Z0) / land.Cell);
+                    for (int j = Math.Max(0, cj - span); j <= Math.Min(land.N - 1, cj + span); j++)
+                        for (int i = Math.Max(0, ci - span); i <= Math.Min(land.N - 1, ci + span); i++)
+                        {
+                            double dx = land.Xkm(i) - v.X, dz = land.Zkm(j) - v.Z, d = Math.Sqrt(dx * dx + dz * dz);
+                            // Ash lies thick near the vent and thins out in tongues, not in a clean ring.
+                            double tongues = 1.0 + 0.35 * Hearthland.N2(land.Xkm(i), land.Zkm(j), 2.5, 3, 97);
+                            double a = Field.Smooth(reach * tongues, reach * 0.3 * tongues, d);
+                            if (a > ash[j * land.N + i]) ash[j * land.N + i] = a;
+                        }
+                }
+                ClimateMap climate = ClimateMap.FromFine(land.Rain, ash, land.Land, land.N, Hearthland.X0, Hearthland.Z0, land.Cell, 4);
+                using (FileStream f = File.Create(Path.Combine(outDir, "hearthland.climate"))) climate.Save(f);
+            }
             log($"files written: heights {new FileInfo(Path.Combine(outDir, "hearthland.dem")).Length / 1024} KB, rivers {new FileInfo(Path.Combine(outDir, "hearthland.rivers")).Length / 1024} KB, lakes {new FileInfo(Path.Combine(outDir, "hearthland.lakes")).Length / 1024} KB");
 
             // ---- read the files back exactly as the game will ----
@@ -166,7 +194,10 @@ namespace Ninefold.PlanetBake
             Preview.Ground(Path.Combine(outDir, "walk_river.png"), world, -5000, -11000, 4000, 1000);
             Preview.Ground(Path.Combine(outDir, "walk_coast.png"), world, -53000, -56000, 6000, 1000);
             Preview.Ground(Path.Combine(outDir, "walk_peak.png"), world, 24000, -32000, 12000, 1000);
-            log("walking-scale pictures written");
+            Preview.CoverMap(Path.Combine(outDir, "cover.png"), world, Hearthland.X0 + 0.5 * land.N * land.Cell, Hearthland.Z0 + 0.5 * land.N * land.Cell, land.N * land.Cell, 1024);
+            Preview.CoverMap(Path.Combine(outDir, "cover_home.png"), world, 0, 0, 120_000, 960);
+            Preview.CoverMap(Path.Combine(outDir, "cover_willowmere.png"), world, 0, 0, 6000, 1000);
+            log("walking-scale and ground-cover pictures written");
             return 0;
         }
     }

@@ -53,8 +53,20 @@ namespace Ninefold.PlanetCore
         /// <summary>Air temperature change with height: 6.5 °C colder per 1,000 m, levelling off above 11 km.</summary>
         public static double AltitudeCooling(double altitude) => -6.5 * Math.Min(Math.Max(altitude, 0), 11_000.0) / 1000.0;
 
+        /// <summary>Where trees stop and where snow never melts, at Willowmere's latitude (metres above the sea).</summary>
         public const double TreeLine = 2600.0;
         public const double SnowLine = 3500.0;
+
+        /// <summary>Degrees lost for each metre climbed.</summary>
+        public const double CoolingPerMetre = 0.0065;
+
+        /// <summary>
+        /// Today's snow line: the altitude above which fallen snow lies today, from today's mean temperature
+        /// at sea level (take the village's temperature and add 0.0065 for each metre the village stands above
+        /// the sea). Snow lies where the day's mean is below about half a degree. In a hard frost the answer is
+        /// 0: snow down to the shore. Permanent snow (the cover's Snow) is a different, fixed line.
+        /// </summary>
+        public static double SnowLineToday(double seaLevelMeanToday) => Math.Max(0.0, (seaLevelMeanToday - 0.5) / CoolingPerMetre);
 
         // ---- under the ground ----
 

@@ -502,6 +502,120 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void TheClimateMapSurvivesSavingAndBlendsBetweenItsCells()
+        {
+            int n = 16;
+            var rain = new double[n * n]; var ash = new double[n * n]; var land = new bool[n * n];
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    land[j * n + i] = i >= 4;                         // sea along the western edge
+                    rain[j * n + i] = i >= 4 ? 0.3 + 0.1 * i : 0;
+                    ash[j * n + i] = (i >= 12 && j >= 12) ? 1 : 0;
+                }
+            ClimateMap map = ClimateMap.FromFine(rain, ash, land, n, 0, 0, 250, 4);
+            Assert.That(map.W, Is.EqualTo(4)); Assert.That(map.Cell, Is.EqualTo(1000));
+            var ms = new MemoryStream(); map.Save(ms); ms.Position = 0;
+            ClimateMap back = ClimateMap.Load(ms);
+            Assert.That(back.Rain, Is.EqualTo(map.Rain)); Assert.That(back.Ash, Is.EqualTo(map.Ash));
+            // The middle of a coarse cell holds the mean of its land.
+            Assert.That(back.RainAt(1500, 500), Is.EqualTo(0.3 + 0.1 * 5.5).Within(0.02));
+            // Out at sea the rain is the coast's, not a desert's.
+            Assert.That(back.RainAt(500, 500), Is.GreaterThan(0.6));
+            // Between two cells it lies between them.
+            double between = back.RainAt(2000, 500);
+            Assert.That(between, Is.GreaterThan(back.RainAt(1500, 500)).And.LessThan(back.RainAt(2500, 500)));
+            Assert.That(back.AshAt(3500, 3500), Is.EqualTo(1).Within(0.01));
+            Assert.That(back.AshAt(500, 500), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TheGroundIsCoveredAsItsClimateAndShapeDecide()
+        {
+            Continent w = World();
+            Assert.That(w.Climate, Is.Not.Null, "the baked world should come with its climate map");
+
+            // Every share is sound everywhere: none negative, and they add up to one.
+            var seen = new int[Cover.Kinds];
+            int highSnow = 0, high = 0, lowSnow = 0, low = 0, steep = 0, steepBare = 0, dry = 0, dryBare = 0, wetLow = 0, wetGreen = 0, beach = 0, beachSand = 0;
+            for (int s = 0; s < 60000; s++)
+            {
+                double x = -210000 + Noise.Random01(s, 1, 0, 59) * 460000, z = -240000 + Noise.Random01(s, 2, 0, 59) * 480000;
+                GroundSample g = w.Sample(x, z);
+                Cover c = w.CoverAt(x, z, g);
+                Assert.That(c.Sum, Is.EqualTo(1f).Within(1e-4f), $"shares do not add up at ({x:F0}, {z:F0})");
+                for (int k = 0; k < Cover.Kinds; k++) Assert.That(c[(CoverKind)k], Is.GreaterThanOrEqualTo(0f));
+                if (g.Wet) continue;
+                seen[(int)c.Main]++;
+                double degrees = Math.Atan(g.BroadSlope) * 180 / Math.PI;
+                double line = Continent.SnowLine(z);
+                if (g.Ground > line + 600 && degrees < 40) { high++; if (c.Snow > 0.7f) highSnow++; }
+                if (g.Ground < line - 700) { low++; if (c.Snow > 0.05f) lowSnow++; }
+                if (degrees > 52) { steep++; if (c.Rock + c.Snow > 0.75f) steepBare++; }
+                double rain = w.RainAt(x, z);
+                w.ToBaked(x, z, out double bu, out double bv);
+                double ashHere = w.Climate.AshAt(bu, bv);
+                if (rain < 0.2 && degrees < 15 && g.Ground < Continent.TreeLine(z) - 400 && g.Beach < 0.05 && g.Reach < 0 && ashHere < 0.01) { dry++; if (c.Desert + c.Steppe > 0.85f && c.Forest < 0.01f) dryBare++; }
+                if (rain > 1.1 && degrees < 15 && g.Ground < Continent.TreeLine(z) - 400 && g.Beach < 0.05 && g.Reach < 0 && ashHere < 0.01) { wetLow++; if (c.Grass + c.Forest > 0.85f) wetGreen++; }
+                if (g.Beach > 0.9) { beach++; if (c.Sand > 0.6f) beachSand++; }
+            }
+            Assert.That(high, Is.GreaterThan(30), "no high ground was tried");
+            Assert.That(highSnow, Is.GreaterThan(high * 0.97), "high gentle ground should lie under snow");
+            Assert.That(lowSnow, Is.EqualTo(0), "snow far below the snow line");
+            Assert.That(steep, Is.GreaterThan(30)); Assert.That(steepBare, Is.GreaterThan(steep * 0.97), "cliffs should be bare rock");
+            Assert.That(dry, Is.GreaterThan(30), "no dry land was tried"); Assert.That(dryBare, Is.GreaterThan(dry * 0.97), "the driest lands should be desert and dry grass");
+            Assert.That(wetLow, Is.GreaterThan(300)); Assert.That(wetGreen, Is.GreaterThan(wetLow * 0.97), "well-watered lowlands should be meadow and forest");
+            Assert.That(beach, Is.GreaterThan(5)); Assert.That(beachSand, Is.EqualTo(beach), "a beach should be sand");
+            // The continent has all its kinds of land.
+            foreach (CoverKind kind in new[] { CoverKind.Grass, CoverKind.Forest, CoverKind.Steppe, CoverKind.Desert, CoverKind.Tundra, CoverKind.Rock, CoverKind.Snow })
+                Assert.That(seen[(int)kind], Is.GreaterThan(40), $"hardly any {kind} on the whole continent");
+
+            // Willowmere's green is green.
+            GroundSample green = w.Sample(40, -30);
+            Cover home = w.CoverAt(40, -30, green);
+            Assert.That(home.Grass + home.Forest, Is.GreaterThan(0.9f));
+            // The bed of the Silverrun is stones and silt, not grass.
+            GroundSample bed = w.Sample(600, 1500);
+            if (bed.Wet) { Cover b = w.CoverAt(600, 1500, bed); Assert.That(b.Gravel + b.Mud + b.Rock, Is.EqualTo(1f).Within(1e-4f)); }
+
+            // A river that crosses dry country keeps a green strip along its banks.
+            int banks = 0, greenBanks = 0;
+            foreach (Reach r in w.Rivers.Reaches)
+            {
+                if (r.Dry || r.Count < 8) continue;
+                int i = r.Count / 2;
+                if (RiverNet.Width(r.AreaKm2[i]) < 6) continue;
+                w.ToWorld(r.X[i], r.Z[i], out double mx, out double mz);
+                if (w.RainAt(mx, mz) > 0.24) continue;
+                GroundSample mid = w.Sample(mx, mz);
+                if (mid.Reach < 0 || mid.DryWash) continue;
+                // Step off the water to the bank, across the current.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    double bx = mx - mid.FlowZ * side * (mid.RiverHalfWidth + 6), bz = mz + mid.FlowX * side * (mid.RiverHalfWidth + 6);
+                    GroundSample bank = w.Sample(bx, bz);
+                    if (bank.Wet || bank.Reach < 0 || bank.DryWash || bank.Ground > Continent.TreeLine(bz) - 400 || Math.Atan(bank.BroadSlope) * 180 / Math.PI > 20) continue;
+                    if (bank.RiverDistance < bank.RiverHalfWidth + 3) continue;                     // still on the gravel
+                    Cover c = w.CoverAt(bx, bz, bank);
+                    w.ToBaked(bx, bz, out double cu, out double cv);
+                    if (w.Climate.AshAt(cu, cv) > 0.01 || bank.Beach > 0.05) continue;
+                    banks++; if (c.Grass + c.Forest > c.Desert + c.Steppe) greenBanks++;
+                }
+            }
+            Assert.That(banks, Is.GreaterThan(20), "no river banks in dry country were tried");
+            Assert.That(greenBanks, Is.GreaterThan(banks * 0.9), "the banks of a running river should be green even in dry country");
+
+            // The lines themselves: 3,500 m and 2,600 m at home, lower in the north, higher in the south.
+            Assert.That(Continent.SnowLine(0), Is.EqualTo(3500).Within(1));
+            Assert.That(Continent.TreeLine(0), Is.EqualTo(2600).Within(1));
+            Assert.That(Continent.SnowLine(200000), Is.LessThan(2100));
+            Assert.That(Continent.SnowLine(-200000), Is.GreaterThan(4900));
+            // A summer day of 22 degrees at the shore leaves snow only above 3,300 m; a frosty day brings it to the shore.
+            Assert.That(PlanetRules.SnowLineToday(22.0), Is.EqualTo(3307.7).Within(1));
+            Assert.That(PlanetRules.SnowLineToday(-3.0), Is.EqualTo(0));
+        }
+
+        [Test]
         public void AVillageSiteIsDryGentleAndNearFreshWater()
         {
             Continent w = World();

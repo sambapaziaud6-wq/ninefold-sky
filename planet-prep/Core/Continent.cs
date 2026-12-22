@@ -26,6 +26,9 @@ namespace Ninefold.PlanetCore
         public double Beach;
         /// <summary>Slope of the broad land here (rise over run), before fine detail.</summary>
         public double BroadSlope;
+        /// <summary>The same slope as rise per metre travelled east and per metre travelled north (so a
+        /// face that looks north has a negative SlopeNorth).</summary>
+        public double SlopeEast, SlopeNorth;
 
         public double Depth => double.IsNaN(Water) ? 0.0 : Math.Max(0.0, Water - Ground);
         public bool Wet => !double.IsNaN(Water) && Water > Ground;
@@ -47,12 +50,15 @@ namespace Ninefold.PlanetCore
     /// Built from the baked height map (broad shape, 250 m cells) plus fine relief, river channels with
     /// banks, lake basins and wave-built beaches. Safe to call from several threads at once.
     /// </summary>
-    public sealed class Continent
+    public sealed partial class Continent
     {
         public readonly Dem Dem;
         public readonly RiverNet Rivers;
         public readonly LakeMap Lakes;
         public readonly int Seed;
+        /// <summary>Rain and volcanic ash over the continent, or null when the world was loaded without them
+        /// (then the climate is taken as average everywhere).</summary>
+        public ClimateMap Climate;
 
         public Continent(Dem dem, RiverNet rivers, LakeMap lakes, int seed = 9137)
         {
@@ -62,10 +68,15 @@ namespace Ninefold.PlanetCore
         /// <summary>Loads hearthland.dem, hearthland.rivers and hearthland.lakes from a folder.</summary>
         public static Continent Load(string folder)
         {
+            Continent world;
             using (FileStream d = File.OpenRead(Path.Combine(folder, "hearthland.dem")))
             using (FileStream r = File.OpenRead(Path.Combine(folder, "hearthland.rivers")))
             using (FileStream l = File.OpenRead(Path.Combine(folder, "hearthland.lakes")))
-                return Load(d, r, l);
+                world = Load(d, r, l);
+            string climate = Path.Combine(folder, "hearthland.climate");
+            if (File.Exists(climate))
+                using (FileStream c = File.OpenRead(climate)) world.Climate = ClimateMap.Load(c);
+            return world;
         }
 
         public static Continent Load(Stream dem, Stream rivers, Stream lakes)
@@ -547,7 +558,7 @@ namespace Ninefold.PlanetCore
             ToBaked(x, z, out double u0, out double v0);                                   // where this place lies on the baked map
             double h = Dem.At(u0, v0, out double gx, out double gz, out double low);
             double slope = Math.Sqrt(gx * gx + gz * gz);
-            g.BroadSlope = slope;
+            g.BroadSlope = slope; g.SlopeEast = gx; g.SlopeNorth = gz;
             var p = new Vec3d(x, 0, z);
             bool seaNear = low < 0;
 

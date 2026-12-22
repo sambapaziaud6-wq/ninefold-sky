@@ -133,5 +133,62 @@ namespace Ninefold.PlanetBake
                 }
             Png.Save(path, rgb, outSize, outSize);
         }
+
+        // One colour for each kind of ground cover, in the order of CoverKind.
+        private static readonly int[] CoverColours =
+        {
+            0x6E9A4C,   // grass
+            0x345F2E,   // forest
+            0xB9AE6A,   // steppe
+            0xD9BF8C,   // desert
+            0x8C8E68,   // tundra
+            0x77706A,   // rock
+            0x9C958C,   // scree
+            0xF5F8FC,   // snow
+            0xE8DAA6,   // sand
+            0xA39C8E,   // gravel
+            0x6B5A44,   // mud
+            0x3A3432,   // ash
+        };
+
+        /// <summary>The land coloured by what covers it (snow, rock, forest, meadow, dry grass, desert, sand, ash), lit from the north-west.</summary>
+        public static void CoverMap(string path, Ninefold.PlanetCore.Continent world, double cx, double cz, double metres, int outSize)
+        {
+            double step = metres / outSize;
+            var rgb = new byte[outSize * outSize * 3];
+            System.Threading.Tasks.Parallel.For(0, outSize, py =>
+            {
+                for (int px = 0; px < outSize; px++)
+                {
+                    double x = cx - metres / 2 + (px + 0.5) * step, z = cz + metres / 2 - (py + 0.5) * step;
+                    var g = world.Sample(x, z);
+                    int o = (py * outSize + px) * 3;
+                    double r, gr, b;
+                    if (g.Wet)
+                    {
+                        if (g.Kind == Ninefold.PlanetCore.WaterKind.Lava) { r = 0xE8; gr = 0x5A; b = 0x1E; }
+                        else if (g.Kind == Ninefold.PlanetCore.WaterKind.Sea) Ramp(g.Depth, SeaStops, SeaColours, out r, out gr, out b);
+                        else { double t = Field.Clamp(g.Depth / 6.0, 0, 1); r = Field.Lerp(0x8C, 0x2E, t); gr = Field.Lerp(0xC4, 0x74, t); b = Field.Lerp(0xD8, 0xB4, t); }
+                    }
+                    else
+                    {
+                        Ninefold.PlanetCore.Cover c = world.CoverAt(x, z, g);
+                        r = gr = b = 0;
+                        for (int k = 0; k < Ninefold.PlanetCore.Cover.Kinds; k++)
+                        {
+                            double w = c[(Ninefold.PlanetCore.CoverKind)k]; int col = CoverColours[k];
+                            r += w * ((col >> 16) & 255); gr += w * ((col >> 8) & 255); b += w * (col & 255);
+                        }
+                        // Light from the north-west, with the relief drawn a little stronger than life.
+                        double nx = -g.SlopeEast * 1.6, ny = 1, nz = -g.SlopeNorth * 1.6, nl = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                        double lit = (nx * -0.5 + ny * 0.7071 + nz * 0.5) / nl;
+                        double shade = Field.Clamp(0.42 + 0.82 * lit, 0.25, 1.25);
+                        r *= shade; gr *= shade; b *= shade;
+                    }
+                    rgb[o] = (byte)Field.Clamp(r, 0, 255); rgb[o + 1] = (byte)Field.Clamp(gr, 0, 255); rgb[o + 2] = (byte)Field.Clamp(b, 0, 255);
+                }
+            });
+            Png.Save(path, rgb, outSize, outSize);
+        }
     }
 }
