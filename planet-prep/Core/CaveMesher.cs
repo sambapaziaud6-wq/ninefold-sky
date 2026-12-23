@@ -35,6 +35,22 @@ namespace Ninefold.PlanetCore
         // diagonal from corner 0 to corner 7. The same split in every cube, so neighbours agree on every face.
         private static readonly int[] Tets = { 0, 1, 3, 7, 0, 3, 2, 7, 0, 2, 6, 7, 0, 6, 4, 7, 0, 4, 5, 7, 0, 5, 1, 7 };
 
+        /// <summary>The least rock, in metres, that stays over a cave as a roof; anything thinner is open to the sky.</summary>
+        public const double Lintel = 1.6;
+        private const int Scan = 26; private const double ScanStep = 0.25;   // how far under the ground a thin roof is looked for
+        private const double Rim = 1.5;                                 // metres over which ground and cave wall round into each other
+
+        // True when every land square that meets at corner column (i, k) is an open one. Asked of the world, not
+        // of the block, so that two blocks give the same answer along the face they share.
+        private static bool AllOpen(CaveNet caves, int q0, int r0, int i, int k, int per)
+        {
+            int a0 = q0 + (int)Math.Floor((i - 1) / (double)per), a1 = q0 + (int)Math.Floor(i / (double)per);
+            int b0 = r0 + (int)Math.Floor((k - 1) / (double)per), b1 = r0 + (int)Math.Floor(k / (double)per);
+            if (i % per != 0) a0 = a1;
+            if (k % per != 0) b0 = b1;
+            return caves.OpensLand(a0, b0) && caves.OpensLand(a1, b0) && caves.OpensLand(a0, b1) && caves.OpensLand(a1, b1);
+        }
+
         /// <summary>
         /// The mesh of one block: its corner (x0, y0, z0), <paramref name="nx"/> by <paramref name="ny"/> by
         /// <paramref name="nz"/> cubes of <paramref name="cube"/> metres. x0 and z0 must be whole multiples of
@@ -68,12 +84,37 @@ namespace Ninefold.PlanetCore
             // The rock at every corner: how far inside rock (cave walls), and how far under the ground.
             var rock = new float[px * py * pz];
             float[] soil = anyOpen ? new float[px * py * pz] : null;
+            bool[] round = anyOpen ? new bool[px * pz] : null;
             bool air = false;
+            var under = new double[Scan];
             for (int k = 0; k < pz; k++)
                 for (int i = 0; i < px; i++)
                 {
                     double x = x0 + i * cube, z = z0 + k * cube;
                     double land = anyOpen ? landHeight(x, z) : 0.0;
+                    // A roof thinner than a lintel does not stand: where the cave comes that close under the
+                    // ground the rock over it is gone and the passage lies open to the sky as a cutting with
+                    // upright walls (the cave's own width carried straight up), ending at a rock face with the
+                    // arch in it, instead of a skin of turf thinning to nothing. Measured down from the ground,
+                    // so every block finds the same. Never on the edge of a land square that is kept: there the
+                    // ground must end on the land mesh.
+                    double top = double.NaN, spare = 0.0;
+                    if (anyOpen && AllOpen(caves, q0, r0, i, k, per))
+                    {
+                        round[k * px + i] = true;
+                        double last = 1.0;
+                        for (int step = 0; step < Scan; step++)
+                        {
+                            double depth = step * ScanStep, d = 50.0;
+                            var p = new Vec3d(x, land - depth, z);
+                            for (int s = 0; s < near.Count; s++) d = Math.Min(d, caves.Distance(near[s], p));
+                            under[step] = d;
+                            if (d < 0 && double.IsNaN(top) && step > 0) { double cover = depth - ScanStep * (-d) / (last - d); top = land - cover; spare = Math.Max(0.0, cover - Lintel) * 4.0; }
+                            last = d;
+                        }
+                        for (int step = Scan - 2; step >= 0; step--) if (under[step + 1] < under[step]) under[step] = under[step + 1];
+                        if (land - top > Lintel + 1.0) top = double.NaN;
+                    }
                     for (int j = 0; j < py; j++)
                     {
                         double y = y0 + j * cube;
@@ -83,7 +124,17 @@ namespace Ninefold.PlanetCore
                         int o = (k * py + j) * px + i;
                         rock[o] = (float)d;
                         if (d < 0) air = true;
-                        if (soil != null) soil[o] = (float)(land - y);
+                        if (soil != null)
+                        {
+                            double g = land - y;
+                            if (y > top && g > -ScanStep)
+                            {
+                                // The deepest air under this point, as the cutting's wall; kept shut by the lintel.
+                                double cut = under[Math.Min(Scan - 1, Math.Max(0, (int)(g / ScanStep)))] + spare;
+                                if (cut < g) g = cut;
+                            }
+                            soil[o] = (float)g;
+                        }
                     }
                 }
             if (!air && !anyOpen) return mesh;
@@ -102,7 +153,19 @@ namespace Ninefold.PlanetCore
                             int ii = i + (c & 1), jj = j + ((c >> 1) & 1), kk = k + (c >> 2);
                             int o = (kk * py + jj) * px + ii;
                             double v = rock[o];
-                            if (ground && soil[o] < v) v = soil[o];
+                            if (ground)
+                            {
+                                // Ground and cave wall meet in a rounded, weathered rim (a sharp one comes out
+                                // of the cubes as saw teeth); on the edge of a kept land square the ground is
+                                // left exactly as the land mesh has it.
+                                double g = soil[o];
+                                if (round[kk * px + ii])
+                                {
+                                    double h = Math.Max(Rim - Math.Abs(v - g), 0.0) / Rim;
+                                    v = Math.Min(v, g) - h * h * Rim * 0.25;
+                                }
+                                else if (g < v) v = g;
+                            }
                             if (v == 0) v = 1e-7;
                             f[c] = v; id[c] = o;
                             cx[c] = x0 + ii * cube; cy[c] = y0 + jj * cube; cz[c] = z0 + kk * cube;

@@ -177,25 +177,26 @@ leads to it from the parent (`CaveStretch`):
 `Chamber` marks a hall (10 to 26 m wide, 5 to 12 m high; one every 80 to 170 m, and often where a passage
 ends). `Mouth` marks the mouth and, in about one cave in twenty, a second mouth where a passage came out
 again. `Length`, `Depth`, `Mouths` and the box `MinX..MaxZ` describe the whole cave; `InX`, `InZ` point
-from the mouth into the hill. Within 20 km of Willowmere there are 158 caves with 53 km of passages: a
-sixth are shorter than 100 m, half are 100 to 300 m, eight run more than a kilometre (longest 2.4 km),
-the deepest goes 171 m below its mouth.
+from the mouth into the hill. Within 20 km of Willowmere there are 158 caves with 52 km of passages: a
+sixth are shorter than 100 m, half are 100 to 300 m, seven run more than a kilometre (longest 2.4 km),
+the deepest goes 262 m below its mouth.
 
 **Where they are.** A mouth needs a hillside or valley side (slope 0.27 to 1.1 over 16 m) with the ground
 rising behind it, at least 10 m beyond a stream's bank, off building sites (`world.NearASite`) and outside
 the boxes in `NoCaves` (the home valley is in it from the start; add a box for any ground that must stay
-solid before the first query). Passages keep 8 m of rock over their roof once 33 m in, 25 m under any
+solid before the first query). The way in goes down at 20 to 28% for its first steps, so the roof closes
+within about ten metres. Passages keep 8 m of rock over their roof once 38 m in, 25 m under any
 water, stay above 3 m altitude and within 1,500 m (`Reach`) of the mouth. They keep 5 m of rock from
 every other passage, and a passage never runs under or over the one it leaves, so a hall cannot open a
 pit under its neighbour. Squares within 4 km of Willowmere are searched harder, so four caves lie 3 to
-5 km from the green (the nearest at (-1733, -2516), 1.7 km of passages, two mouths).
+5 km from the green (the nearest at (-1733, -2516), 1.3 km of passages).
 
 **Asking.** `InCell(cx, cz)` gives the caves of one square (cached); `Near(x, z, radius, list)` those
 whose box comes within `radius`. `Distance(p)` is the signed distance from a point to the nearest cave
 wall, negative in the air of a cave, with the walls' roughness (up to 0.6 m) included;
 `Inside(p)` is `Distance(p) < 0`. `Distance(system, p)` is the same for one cave. The floor of a `Walk`
 or `Crawl` stretch is flat over three quarters of its width, at the height of the line between its two
-nodes; where a hall or a lower passage joins there can be a step of up to 2 m (43 of 2,355 checked
+nodes; where a hall or a lower passage joins there can be a step of up to 2 m (40 of 1,915 checked
 places).
 
 **The mouth and the land.** The land tiles are a height field and cannot have a hole, so the squares of
@@ -212,6 +213,11 @@ the land mesh that a cave breaks through are left out and the cave draws them it
   exact ground), so that the ground the block draws inside an opened square ends exactly on the cut edge
   of the land mesh. Tested: the mouth block is one closed skin with the land around it, no gap and no
   loose edge.
+- A roof thinner than `CaveMesher.Lintel` (1.6 m) does not stand: there the passage lies open to the sky
+  as a cutting with upright rock walls, which ends at a rock face with the arch in it. Ground and rock meet
+  in a rim rounded over 1.5 m. (The first version, a plain cut of ground against cave, drew a hole in a
+  lawn with a turf skin thinning to nothing and saw teeth round it. Look at a picture after any change
+  here; numbers do not show this.)
 
 **What the game has to do.** Stream cave blocks around the player like land tiles (a 32 m block of
 0.9375 m cubes is 39,000 cubes and takes a few milliseconds off the main thread); use each block's mesh

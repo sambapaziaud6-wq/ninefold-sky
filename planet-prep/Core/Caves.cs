@@ -247,6 +247,7 @@ namespace Ninefold.PlanetCore
                     CaveStretch way = CaveStretch.Walk;
                     double angle = -(0.03 + 0.13 * rng.Next());                         // falling gently into the hill
                     if (rng.Next() < 0.12) angle = 0.05 * rng.Next();                   // or level, or rising a little
+                    if (along < 12 && br.From == 0) angle = -(0.20 + 0.08 * rng.Next()); // the way in goes down under the hillside, so the roof closes within a few steps
                     double run = StepLength;
                     if (pitchLeft > 0) { way = CaveStretch.Pitch; angle = pitchAngle; pitchLeft -= run; }
                     else if (along > 25 && rng.Next() < shaftOdds) { way = CaveStretch.Shaft; angle = -1.45; run = rng.Range(10, 34); }
@@ -278,7 +279,7 @@ namespace Ninefold.PlanetCore
                         double far = (p.X - mx) * (p.X - mx) + (p.Z - mz) * (p.Z - mz);
                         if (far > (Reach - 40) * (Reach - 40) || p.Y < 3.0) continue;
                         if (Barred(p.X, p.Z, 40.0)) continue;
-                        double need = Math.Min(8.0, 0.3 * (along + run) - 2.0);
+                        double need = Math.Min(8.0, 0.3 * (along + run) - 3.5);
                         double cover = Cover(p.X, p.Z, h, half, p.Y + height, out bool water);
                         if (water && cover < 25.0) continue;
                         if (cover < need)

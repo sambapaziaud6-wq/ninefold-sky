@@ -80,7 +80,7 @@ namespace Ninefold.PlanetCore.Tests
                     if (a.Mouth) continue;
                     GroundSample g = w.Sample(a.Floor.X, a.Floor.Z, Square);
                     double cover = g.Ground - (a.Floor.Y + a.Height);
-                    double need = a.Chamber && a.Way == CaveStretch.Walk && a.Along > 40 ? 0 : Math.Min(8.0, 0.3 * a.Along - 2.0);
+                    double need = a.Chamber && a.Way == CaveStretch.Walk && a.Along > 40 ? 0 : Math.Min(8.0, 0.3 * a.Along - 3.5);
                     Assert.That(cover, Is.GreaterThanOrEqualTo(need - 0.01), $"rock over the passage {a.Along:F0} m into cave {s.Id}");
                     if (g.Wet) Assert.That(cover, Is.GreaterThanOrEqualTo(25.0 - 0.01), "25 m of rock under water");
                 }
@@ -141,7 +141,7 @@ namespace Ninefold.PlanetCore.Tests
                 Assert.That(net.Inside(new Vec3d(s.Mouth.X + s.InX * 2, s.Mouth.Y + 1.2, s.Mouth.Z + s.InZ * 2)), Is.True, "just inside the mouth is cave");
                 Assert.That(net.Inside(new Vec3d(s.Mouth.X - s.InX * 30, s.Mouth.Y + 1.2, s.Mouth.Z - s.InZ * 30)), Is.False, "30 m outside it is not");
             }
-            Assert.That(checkedPoints, Is.GreaterThan(2000));
+            Assert.That(checkedPoints, Is.GreaterThan(1500));
             TestContext.Out.WriteLine($"{checkedPoints} places along passages, {steps} with a step down beside them");
             Assert.That(steps, Is.LessThan(checkedPoints / 25), "steps in the floor are the exception");
         }
