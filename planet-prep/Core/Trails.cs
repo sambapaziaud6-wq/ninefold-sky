@@ -20,6 +20,12 @@ namespace Ninefold.PlanetCore
     {
         /// <summary>Spacing of the search, in metres. Long ways are searched more coarsely by themselves.</summary>
         public double Cell = 20.0;
+        /// <summary>
+        /// Spacing of the ground mesh the way will be laid on (0 = the exact ground). A mesh widens every brook
+        /// and its banks to hold them, so beside a brook its ground lies lower than the exact ground; a way
+        /// found with the mesh's spacing follows the ground the player will see.
+        /// </summary>
+        public double Grid = 0.0;
         /// <summary>The grade it would rather keep: steeper costs more and more, so it zigzags instead.</summary>
         public double EasyGrade = 0.14;
         /// <summary>Steeper than this it is built as steps.</summary>
@@ -247,10 +253,10 @@ namespace Ninefold.PlanetCore
                 double len = Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
                 if (len < 1e-6) continue;
                 double d = carry;
-                for (; d < len; d += spacing) pts.Add(At(world, x0 + (x1 - x0) * d / len, z0 + (z1 - z0) * d / len));
+                for (; d < len; d += spacing) pts.Add(At(world, rules.Grid, x0 + (x1 - x0) * d / len, z0 + (z1 - z0) * d / len));
                 carry = d - len;
             }
-            pts.Add(At(world, line[line.Count - 2], line[line.Count - 1]));
+            pts.Add(At(world, rules.Grid, line[line.Count - 2], line[line.Count - 1]));
 
             // A run of water is one crossing: a bridge with a level deck from bank to bank, unless all of it can be waded.
             for (int i = 0; i < pts.Count; i++)
@@ -336,9 +342,9 @@ namespace Ninefold.PlanetCore
             for (int i = altitude.Length - 2; i >= 0; i--) altitude[i] = Math.Max(altitude[i], altitude[i + 1] - maxGrade * run[i + 1]);
         }
 
-        private static TrailPoint At(Continent world, double x, double z)
+        private static TrailPoint At(Continent world, double grid, double x, double z)
         {
-            GroundSample s = world.Sample(x, z);
+            GroundSample s = world.Sample(x, z, grid);
             var p = new TrailPoint { X = x, Z = z, Ground = s.Ground, Altitude = s.Ground, Kind = TrailKind.Path };
             if (s.Wet)
             {
@@ -373,7 +379,7 @@ namespace Ninefold.PlanetCore
                 if (_flag[k] != Unknown) return;
                 double x = (_gx0 + cx) * _cell, z = (_gz0 + cz) * _cell;
                 if (!_world.Covers(x, z, 500)) { _flag[k] = Blocked; return; }
-                GroundSample s = _world.Sample(x, z);
+                GroundSample s = _world.Sample(x, z, _rules.Grid);
                 bool used = _used != null && Near(_used, x, z, 0.5 * _cell);
                 byte flag;
                 double height = s.Ground;

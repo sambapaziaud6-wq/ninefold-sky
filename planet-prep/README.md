@@ -187,6 +187,13 @@ and the valley side of the stream beside it forms between the hall's edge and th
 `world.StreamWithin(x, z, max)` measures the distance to the nearest channel. A village on a levelled pad may
 still have a brook through it.
 
+Mesh spacing. With `grid` above zero a channel and its banks are widened to hold them in the mesh, and the land
+is eased to the widened banks; so within about 30 m of a brook the mesh's ground lies below the exact ground (by
+the height of the valley side there, 20 m in a deep valley). Beyond that the two agree: the valley's floor and
+sides and the stilling of the fine relief are measured from the stream's true banks, whatever the grid. Anything
+laid on a mesh beside a brook (a way, a wall, a hut) must read the ground with the mesh's spacing;
+`TrailRules.Grid` does that for ways.
+
 A reading looks only at the stretches that can matter where it stands: each square kilometre keeps a short list
 for every 125 m cell (built the first time the square is read, for grids up to 12 m; coarser readings look at
 the whole square).

@@ -507,7 +507,10 @@ namespace Ninefold.PlanetCore
         /// <summary>How far beyond a stream's banks it can still shape the ground or still its fine relief.</summary>
         public const double BesideReach = 250.0;
 
-        [ThreadStatic] private static double[] _near;                 // per stream piece near the last place asked: beyond, bank top, strip, depth of cut, floor strip, reach
+        // Per stream piece near the last place asked: beyond its (grid-widened) banks, bank top, strip, depth of cut,
+        // floor strip, reach, beyond its true banks.
+        private const int Stride = 7;
+        [ThreadStatic] private static double[] _near;
         [ThreadStatic] private static int _nearCount;
         [ThreadStatic] private static RiverNet _nearOwner;
         [ThreadStatic] private static double _nearX, _nearZ, _nearGrid;
@@ -623,15 +626,18 @@ namespace Ninefold.PlanetCore
                     double free = Continent.Freeboard(DepthOf(area));
                     double beyond = Math.Sqrt(d2) - half - Math.Max(1.6 * free, 0.8 * grid);
                     if (beyond >= reach) continue;
-                    if (n + 6 > near.Length) { Array.Resize(ref near, near.Length * 2); _near = near; }
+                    if (n + Stride > near.Length) { Array.Resize(ref near, near.Length * 2); _near = near; }
                     near[n] = beyond < 0 ? 0 : beyond;
                     near[n + 1] = Math.Max(0.0, s0 + (s1 - s0) * u) + free;
                     // The strip beside the banks over which the land is eased to the bank top: wider by a bigger river.
                     near[n + 2] = Math.Min(120.0, Math.Max(14.0, 10.0 + 4.0 * width)) + grid;
                     near[n + 3] = c != null ? c[k] + (c[k + 1] - c[k]) * t : 0.0;
-                    near[n + 4] = Math.Min(60.0, 4.0 + 1.5 * half);
+                    // The valley is measured from the stream's true banks, whatever the grid: a mesh needs the
+                    // channel and its banks widened to hold them, but the valley's sides stand where they stand.
+                    near[n + 4] = Math.Min(60.0, 4.0 + 1.5 * width);
                     near[n + 5] = reach;
-                    n += 6;
+                    near[n + 6] = Math.Max(0.0, Math.Sqrt(d2) - width - 1.6 * free);
+                    n += Stride;
                 }
             }
             return _nearCount = n;
@@ -647,9 +653,11 @@ namespace Ninefold.PlanetCore
             int n = Gather(x, z, grid);
             double[] near = _near;
             double calm = 1.0;
-            for (int j = 0; j < n; j += 6)
+            for (int j = 0; j < n; j += Stride)
             {
-                double e = near[j] / Math.Min(2.5 * near[j + 2], BesideReach);
+                // From the stream's true banks and with its true strip, whatever the grid: the fine relief of a
+                // hillside must not change with the mesh that draws it.
+                double e = near[j + 6] / Math.Min(2.5 * (near[j + 2] - grid), BesideReach);
                 if (e >= 1) continue;
                 double s = e * e * (3 - 2 * e);
                 if (s < calm) calm = s;
@@ -683,7 +691,7 @@ namespace Ninefold.PlanetCore
             double[] near = _near;
             const double Shoulder = 1.2;                              // how steeply the ground may fall away below a high stream's bank
             double lowered = natural, raise = 0.0, under = double.MaxValue, floor = double.MinValue;
-            for (int j = 0; j < n; j += 6)
+            for (int j = 0; j < n; j += Stride)
             {
                 double beyond = near[j], top = near[j + 1], strip = near[j + 2];
                 double e = beyond / strip, ease = e >= 1 ? 1.0 : e * e * (3 - 2 * e);
@@ -699,7 +707,7 @@ namespace Ninefold.PlanetCore
                         // site: the side then only grows gentler towards the site.)
                         double wide = Math.Min(near[j + 5] - near[j + 4], Math.Max(1.5 * full / side, strip));
                         // A strip of valley floor beside the banks before the sides rise.
-                        double w = (beyond - near[j + 4]) / wide;
+                        double w = (near[j + 6] - near[j + 4]) / wide;
                         if (w < 1)
                         {
                             if (w < 0) w = 0;

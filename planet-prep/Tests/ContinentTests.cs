@@ -610,6 +610,38 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void AWayFoundForAMeshFollowsTheMeshGround()
+        {
+            // A mesh of 9.4 m widens every brook and its banks to hold them, so beside a brook the mesh's ground
+            // lies below the exact ground. A way found with the mesh's spacing must stand on what the mesh
+            // shows; and away from the widened banks the two grounds must agree, whatever the spacing.
+            Continent w = World();
+            TrailRules rules = TrailRules.Stairway; rules.Grid = 9.4;
+            Trail way = TrailFinder.Find(w, -12000, 8000, -17869, 19197, rules);
+            Assert.That(way.Found, Is.True);
+            int high = 0;
+            foreach (TrailPoint p in way.Points)
+            {
+                double mesh = w.Sample(p.X, p.Z, 9.4).Ground;
+                Assert.That(p.Altitude, Is.GreaterThanOrEqualTo(mesh - 0.01), "the way is dug into the mesh's ground");
+                if (p.Kind != TrailKind.Bridge && p.Altitude - mesh > 4.0) high++;
+            }
+            Assert.That(high, Is.EqualTo(0), "the way stands high above the mesh's ground");
+
+            var rnd = new Random(3); int far = 0, apart = 0;
+            for (int k = 0; k < 400000; k++)
+            {
+                double x = -30000 + rnd.NextDouble() * 60000, z = -45000 + rnd.NextDouble() * 85000;
+                GroundSample exact = w.Sample(x, z);
+                if (exact.Reach < 0 || exact.Wet || exact.RiverDistance - exact.RiverHalfWidth < 45) continue;
+                far++;
+                if (Math.Abs(exact.Ground - w.Sample(x, z, 9.4).Ground) > 3.0) apart++;
+            }
+            Assert.That(far, Is.GreaterThan(20000));
+            Assert.That(apart, Is.LessThan(far / 100), "the mesh's ground and the exact ground differ away from the banks");
+        }
+
+        [Test]
         public void AWalkingSurfaceIsNeverDugAndNeverTooSteep()
         {
             double[] deck = { 0, 0, 10, 0, 0, 3, 3.5 }, run = { 0, 5, 5, 5, 5, 5, 5 };
