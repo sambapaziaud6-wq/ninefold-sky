@@ -44,6 +44,7 @@ namespace Ninefold.PlanetCore
         internal float[] Swing;       // how far the river winds to each side at each point (m)
         internal double[] Phase;      // where each point is in the rhythm of the bends
         internal float[] Wander;      // 0..1: how freely the channel strays from the drawn line at each point
+        internal float[] Flare;       // for a river that ends in the sea: how many times its plain width the channel is at each point (1 inland, more towards the mouth); else null
     }
 
     /// <summary>
@@ -62,6 +63,44 @@ namespace Ninefold.PlanetCore
 
         // ---- sizes from the area of land a river drains (spec 01, section 7.2) ----
         public static double Width(double areaKm2) => Math.Min(300.0, 1.5 + 1.1 * Math.Sqrt(Math.Max(0, areaKm2)));
+
+        /// <summary>
+        /// Half the channel's width at a place along a stretch (point <paramref name="i"/> to the next,
+        /// <paramref name="u"/> from 0 to 1): <see cref="Width"/> of what drains here, and, on the last
+        /// kilometre or two of a river that ends in the sea, widened as an estuary.
+        /// </summary>
+        internal static double HalfAt(Reach r, int i, double u)
+        {
+            double half = Width(r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u) * 0.5;
+            float[] flare = r.Flare;
+            return flare == null ? half : half * (flare[i] + (flare[i + 1] - flare[i]) * u);
+        }
+
+        // A river does not meet the sea as a canal: over its last stretch the tide and the slack water widen it
+        // into a funnel, the more the bigger the river. The line the channel follows is left as it is.
+        private static void Estuary(Reach r)
+        {
+            int last = r.Count - 1;
+            if (r.Parent >= 0 || r.ParentIndex >= 0 || r.Dry || last < 1 || r.Lake[last] != 0 || r.Surface[last] > 0.5f) return;
+            double w = Width(r.AreaKm2[last]);
+            double length = Math.Min(2500.0, Math.Max(250.0, 14.0 * w));
+            double t = (w - 3.0) / 57.0; if (t < 0) t = 0; else if (t > 1) t = 1;
+            double most = 1.25 + 1.4 * t * t * (3 - 2 * t);
+            var flare = new float[r.Count];
+            double along = 0; bool any = false;
+            for (int i = last; i >= 0; i--)
+            {
+                if (i < last) { double dx = r.X[i + 1] - r.X[i], dz = r.Z[i + 1] - r.Z[i]; along += Math.Sqrt(dx * dx + dz * dz); }
+                double s = along / length;
+                // No funnel through a lake on the way down, and none above the reach of the tide.
+                if (s >= 1 || r.Lake[i] != 0 || r.Surface[i] > 6.0f) { for (int k = i; k >= 0; k--) flare[k] = 1f; break; }
+                flare[i] = (float)(1.0 + (most - 1.0) * (1 - s) * (1 - s));
+                any = true;
+            }
+            if (any) r.Flare = flare;
+        }
+
+        private static double FlareMost(Reach r, int i) => r.Flare == null ? 1.0 : Math.Max(r.Flare[i], r.Flare[i + 1]);
         public static double DepthOf(double areaKm2) => Math.Min(12.0, 0.25 + 0.13 * Math.Sqrt(Math.Max(0, areaKm2)));
 
         public static double SpeedOf(double slope, double depth)
@@ -194,7 +233,7 @@ namespace Ninefold.PlanetCore
         /// <summary>Sorts every stretch into 1 km squares so a lookup only reads the few that are close.</summary>
         public void Index()
         {
-            for (int ri = 0; ri < Reaches.Count; ri++) Prepare(Reaches[ri]);
+            for (int ri = 0; ri < Reaches.Count; ri++) { Prepare(Reaches[ri]); Estuary(Reaches[ri]); }
             double minX = double.MaxValue, minZ = double.MaxValue, maxX = double.MinValue, maxZ = double.MinValue;
             foreach (Reach r in Reaches)
                 for (int i = 0; i < r.Count; i++)
@@ -216,7 +255,7 @@ namespace Ninefold.PlanetCore
                     float[] margin = margins[ri];
                     for (int i = 0; i + 1 < r.Count; i++)
                     {
-                        if (pass == 0) margin[i] = (float)(Margin(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1])) + 0.01);
+                        if (pass == 0) margin[i] = (float)(Margin(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1])) + (FlareMost(r, i) - 1.0) * Width(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1])) * 0.5 + 0.01);
                         double m = margin[i];
                         int bx0 = (int)((Math.Min(r.X[i], r.X[i + 1]) - m - _x0) / Block), bx1 = (int)((Math.Max(r.X[i], r.X[i + 1]) + m - _x0) / Block);
                         int bz0 = (int)((Math.Min(r.Z[i], r.Z[i + 1]) - m - _z0) / Block), bz1 = (int)((Math.Max(r.Z[i], r.Z[i + 1]) + m - _z0) / Block);
@@ -391,7 +430,7 @@ namespace Ninefold.PlanetCore
             }
             float[] ring = r.Ring; int o = i * 4;
             ring[o] = cx; ring[o + 1] = cz; ring[o + 2] = (float)(Math.Sqrt(far2) + 0.02);
-            ring[o + 3] = (float)(Width(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1])) * 0.5 + 0.002);
+            ring[o + 3] = (float)(Width(Math.Max(r.AreaKm2[i], r.AreaKm2[i + 1])) * 0.5 * FlareMost(r, i) + 0.002);
             // A second thread may build the same curve at once; both results are identical. The ring is
             // written first, so whoever sees the curve also sees its ring.
             System.Threading.Volatile.Write(ref r.Fine[i], f);
@@ -460,7 +499,7 @@ namespace Ninefold.PlanetCore
                             double cx = ax + vx * t, cz = az + vz * t;
                             if ((cx - x) * (cx - x) + (cz - z) * (cz - z) > need * need) continue;
                             double u = (k + t) / Sub;
-                            double half = Width(r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u) * 0.5;
+                            double half = HalfAt(r, i, u);
                             double d = Math.Max(0.0, Math.Sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z)) - half);
                             if (d < distance) { distance = d; px = cx; pz = cz; }
                         }
@@ -625,7 +664,7 @@ namespace Ninefold.PlanetCore
                     if (d2 >= most) continue;
                     double u = (k + t) / Sub;
                     double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u;
-                    double width = Width(area) * 0.5, half = Math.Max(width, 0.75 * grid);
+                    double width = HalfAt(r, i, u), half = Math.Max(width, 0.75 * grid);
                     double free = Continent.Freeboard(DepthOf(area));
                     double beyond = Math.Sqrt(d2) - half - Math.Max(1.6 * free, 0.8 * grid);
                     if (beyond >= reach) continue;
@@ -783,7 +822,7 @@ namespace Ninefold.PlanetCore
                     if (d2 >= need * need) continue;                    // too far to win whatever its width here
                     double d = Math.Sqrt(d2);
                     double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * ((k + t) / Sub);
-                    double half = Width(area) * 0.5;
+                    double half = HalfAt(r, i, (k + t) / Sub);
                     // The bigger river wins where two run side by side: compare distance from the bank, not the middle.
                     double score = d - half;
                     if (score >= bestScore) continue;

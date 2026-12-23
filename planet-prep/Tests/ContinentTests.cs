@@ -1135,6 +1135,59 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void ARiverEndsAtTheShoreAndWidensIntoTheSea()
+        {
+            Continent w = World();
+            int mouths = 0, flared = 0, lines = 0, sunkEnds = 0; double widest = 0;
+            foreach (Reach r in w.Rivers.Reaches)
+            {
+                if (r.Parent >= 0 || r.Dry) continue;
+                int e = r.Count - 1;
+                if (e < 2 || r.Lake[e] != 0 || r.Surface[e] > 0.5f) continue;
+                mouths++;
+                // An estuary: wider at the mouth than the same river a few kilometres up, and never narrower downstream.
+                if (r.Flare != null)
+                {
+                    flared++;
+                    Assert.That(r.Flare[e], Is.GreaterThanOrEqualTo(1.2f).And.LessThanOrEqualTo(2.7f));
+                    for (int i = 1; i <= e; i++) Assert.That(r.Flare[i], Is.GreaterThanOrEqualTo(r.Flare[i - 1]), "an estuary narrows towards the sea");
+                    widest = Math.Max(widest, 2 * RiverNet.HalfAt(r, e - 1, 1.0));
+                }
+                // Its water strip goes under the sea's sheet at the end, and lies at or above the sea inland.
+                float[] end = w.Ribbon(w.Rivers.Reaches.IndexOf(r), e - 1, 0);
+                if (w.Sample(end[end.Length - 5] * 0.5 + end[end.Length - 3] * 0.5, end[end.Length - 4] * 0.5 + end[end.Length - 2] * 0.5).Kind == WaterKind.Sea)
+                { sunkEnds++; Assert.That(end[end.Length - 1], Is.EqualTo((float)Continent.SunkRibbon)); }
+                float[] up = w.Ribbon(w.Rivers.Reaches.IndexOf(r), 0, 0);
+                Assert.That(up[4], Is.GreaterThanOrEqualTo(0f));
+                // Out where the sea lies on both sides of it, a stream is the sea: no banks, no strip of land.
+                for (int back = 0; back < Math.Min(6, e); back++)
+                {
+                    int i = e - back;
+                    double tx = r.X[i] - r.X[i - 1], tz = r.Z[i] - r.Z[i - 1], tl = Math.Sqrt(tx * tx + tz * tz);
+                    if (tl < 1) continue;
+                    w.ToWorld(r.X[i], r.Z[i], out double cx, out double cz);
+                    double nx = -tz / tl, nz = tx / tl, side = RiverNet.HalfAt(r, i - 1, 1.0) + 40;
+                    GroundSample left = w.Sample(cx + nx * side, cz + nz * side), right = w.Sample(cx - nx * side, cz - nz * side);
+                    if (left.Kind != WaterKind.Sea || right.Kind != WaterKind.Sea || left.Ground > -1 || right.Ground > -1) continue;
+                    lines++;
+                    for (double t = -side; t <= side; t += 1.0)
+                    {
+                        GroundSample g = w.Sample(cx + nx * t, cz + nz * t);
+                        Assert.That(g.Ground, Is.LessThan(0.0), $"land stands in the sea along a stream at ({cx + nx * t:F0}, {cz + nz * t:F0})");
+                        Assert.That(g.Kind, Is.EqualTo(WaterKind.Sea));
+                        Assert.That(g.Salt, Is.EqualTo(1.0));
+                    }
+                }
+            }
+            Assert.That(mouths, Is.GreaterThan(500));
+            Assert.That(flared, Is.GreaterThan(mouths * 9 / 10));
+            Assert.That(lines, Is.GreaterThan(300), "too few places looked at");
+            Assert.That(widest, Is.GreaterThan(250).And.LessThan(820));
+            Assert.That(sunkEnds, Is.GreaterThan(mouths / 2), "few rivers' water strips end under the sea");
+            TestContext.WriteLine($"{mouths} mouths, {flared} with an estuary, widest {widest:F0} m, {lines} lines across streams out at sea, {sunkEnds} water strips ending under the sea");
+        }
+
+        [Test]
         public void AVillageSiteIsDryGentleAndNearFreshWater()
         {
             Continent w = World();
@@ -1165,7 +1218,7 @@ namespace Ninefold.PlanetCore.Tests
                 Assert.That(far, Is.LessThanOrEqualTo(400.0));
                 // The spot it names really is water, and really is about that far.
                 GroundSample water = w.Sample(wx, wz);
-                Assert.That(water.Wet && (water.Kind == WaterKind.River || water.Kind == WaterKind.Lake), Is.True, "the fresh water named for a site is not water");
+                Assert.That(water.Wet && (water.Kind == WaterKind.River || water.Kind == WaterKind.Lake), Is.True, $"the fresh water named for a site is not water: site ({site.X:F0},{site.Z:F0}) water ({wx:F0},{wz:F0}) wet {water.Wet} kind {water.Kind} ground {water.Ground:F2} surface {water.Water:F2} reach {water.Reach} dist {water.RiverDistance:F1} half {water.RiverHalfWidth:F1} salt {water.Salt:F2}");
                 Assert.That(Math.Sqrt((wx - site.X) * (wx - site.X) + (wz - site.Z) * (wz - site.Z)), Is.LessThanOrEqualTo(400.0 + 160.0));
             }
             Assert.That(asked, Is.EqualTo(60));

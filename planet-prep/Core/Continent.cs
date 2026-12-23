@@ -296,6 +296,9 @@ namespace Ninefold.PlanetCore
         /// pushed outward by <paramref name="extra"/> metres so that the bank hides it. Neighbouring stretches
         /// of one reach share their end points exactly.
         /// </summary>
+        /// <summary>The altitude <see cref="Ribbon"/> gives a river's water where the river has run out into the sea: under the sea's sheet.</summary>
+        public const double SunkRibbon = -0.5;
+
         public float[] Ribbon(int reach, int i, double grid = 0, double extra = 1.5)
         {
             Reach r = Rivers.Reaches[reach];
@@ -316,7 +319,7 @@ namespace Ninefold.PlanetCore
                 double tx = qx - px, tz = qz - pz, tl = Math.Sqrt(tx * tx + tz * tz);
                 if (tl < 1e-9) { tx = 1; tz = 0; } else { tx /= tl; tz /= tl; }
                 double t = (double)k / last;
-                double half = Math.Max(RiverNet.Width(r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * t) * 0.5, 0.75 * grid);
+                double half = Math.Max(RiverNet.HalfAt(r, i, t), 0.75 * grid);
                 double surface = r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * t;
                 if (!inLake && surface < 0) surface = 0;                                   // the tidal reach never lies below the sea
                 // Middle, then both edges, each found from its neighbour.
@@ -327,6 +330,9 @@ namespace Ninefold.PlanetCore
                 double ll = Math.Sqrt((lx - wx) * (lx - wx) + (lz - wz) * (lz - wz)), rl = Math.Sqrt((rx - wx) * (rx - wx) + (rz - wz) * (rz - wz));
                 if (ll > 1e-6) { lx += (lx - wx) / ll * extra; lz += (lz - wz) / ll * extra; }
                 if (rl > 1e-6) { rx += (rx - wx) / rl * extra; rz += (rz - wz) / rl * extra; }
+                // Where the stream has run out into the sea its water is the sea's: the strip dips under the sea's
+                // sheet there, so no band of river water lies out across the sea.
+                if (!inLake && surface < 8.0 && Sample(wx, wz, grid).Kind == WaterKind.Sea) surface = SunkRibbon;
                 int o = k * 5;
                 ribbon[o] = (float)lx; ribbon[o + 1] = (float)lz; ribbon[o + 2] = (float)rx; ribbon[o + 3] = (float)rz; ribbon[o + 4] = (float)surface;
             }
@@ -429,7 +435,8 @@ namespace Ninefold.PlanetCore
                 ToWorld(pu, pv, out double rx, out double rz);
                 double middle = Math.Sqrt((pu - u) * (pu - u) + (pv - v) * (pv - v));
                 double d = Math.Max(0.0, Math.Sqrt((rx - x) * (rx - x) + (rz - z) * (rz - z)) - (middle - bank));
-                if (d <= reach) { distance = d; wx = rx; wz = rz; }
+                // Not the tidal mouth of a river: that water is the sea's, and nobody drinks it.
+                if (d <= reach && Sample(rx, rz).Salt < 0.3) { distance = d; wx = rx; wz = rz; }
             }
             int span = (int)Math.Ceiling(wide / Lakes.Cell) + 1;
             int ci = (int)Math.Floor((u - Lakes.X0) / Lakes.Cell), cj = (int)Math.Floor((v - Lakes.Z0) / Lakes.Cell);
@@ -786,15 +793,25 @@ namespace Ninefold.PlanetCore
                 double depth = rs.Dry ? Math.Min(rs.Depth, 0.8) : rs.Depth;
                 // Where the river has run out into the sea or a lake there are no banks left to build:
                 // its channel only deepens the bed a little way out, and the water there is the sea's or the lake's.
-                bool drowned = (lake != null || seaNear) && natural < level && surf <= level + 0.05;
-                if (drowned)
+                // That holds wherever the land without the stream lies under that still water, not only where the
+                // stream's own surface has come down to it: a brook drawn a hand above the sea across the sea bed
+                // stood there between banks of its own, a spit of land with a ditch along it. (`sunk`: 0 a stream
+                // on land, 1 one that has run out into still water; between, near the water's edge, a mix.)
+                double sunk = 0.0, sunkGround = natural;
+                if ((lake != null || seaNear) && natural < level)
                 {
-                    shaped = true;
+                    sunk = Math.Max(1 - Smooth(0.05, 0.35, surf - level), Smooth(0.0, 0.8, level - natural));
                     if (rs.Distance <= half)
                     {
                         double u = rs.Distance / half;
-                        ground = Math.Min(surf - depth * (1 - u * u * u), natural);
+                        sunkGround = Math.Min(surf - depth * (1 - u * u * u), natural);
                     }
+                }
+                bool drowned = sunk >= 0.5;
+                if (sunk >= 1)
+                {
+                    shaped = true;
+                    ground = sunkGround;
                 }
                 else if (rs.Distance <= half)
                 {
@@ -814,6 +831,7 @@ namespace Ninefold.PlanetCore
                     double t = (rs.Distance - half) / bankRun;
                     ground = surf + free * t * t * (3 - 2 * t);
                 }
+                if (shaped && sunk > 0 && sunk < 1) ground += (sunkGround - ground) * sunk;
                 bool channel = rs.Distance <= half + 0.35 * bankRun;
                 if (channel && !rs.Dry && !drowned && ground < surf)
                 {
@@ -845,6 +863,8 @@ namespace Ninefold.PlanetCore
                 if (Rivers.Beside(u0, v0, sideGrade, cutting, grid, natural, out double beside))
                 {
                     if (beside < natural) g.Cut = natural - beside;
+                    // No levee stands up out of the sea or a lake.
+                    else if ((lake != null || seaNear) && natural < level) beside = natural + (beside - natural) * (1 - Smooth(0.0, 0.8, level - natural));
                     ground = beside;
                 }
             }

@@ -343,6 +343,18 @@ with room to go far round, so `Found` is false only when there is truly no way.
   dunes; plant marram tufts where `Dune` is high and `Sand` is not 1.
 * `GroundSample.Salt`: 1 in the sea, up to 0.6 in a river's tidal mouth (surface within 0.6 m of the sea), 0 in
   all other water. Drinking should only quench thirst where it is 0.
+* **River mouths.** A river that ends in the sea widens over its last stretch into an estuary (`Reach.Flare`,
+  made when the rivers are loaded: up to 2.65 times the plain width for the biggest rivers, over 250 m to 2.5 km;
+  the widest mouth is about 400 m). Everything that asks for a channel's width gets it through
+  `RiverNet.HalfAt(reach, i, u)`: the ground, `Ribbon`, `RiverSample.HalfWidth`, the ways' bridges. The line the
+  channel follows is unchanged.
+* A stream ends where the land under it goes below the sea (or a lake): from there on it has no banks and no
+  levee, only a slightly deeper bed, and the water is the sea's (`Kind` Sea, `Salt` 1). Before, a brook whose
+  drawn surface was a hand above the sea kept its banks across the sea bed: a strip of land with a ditch along
+  it, at 879 of 10,000 lines looked at near river mouths. `Ribbon` gives `Continent.SunkRibbon` (-0.5) as the
+  water's altitude there, so the river's strip dips under the sea's sheet instead of lying on it. Still open: a
+  few brooks reach a steep coast some metres above the sea on an embankment and stop short at the beach.
+* `FreshWaterNear` no longer names a salty river mouth as fresh water.
 * How far inland the shore rules reach fades out smoothly (`Dem.SeaNearness`). Before, they switched along the
   height map's cell edges and left a step of up to 4.6 m across low coast land.
 
