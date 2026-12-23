@@ -214,13 +214,15 @@ namespace Ninefold.PlanetCore
             double treeLine = TreeLine(z) + 110.0 * wobble - 120.0 * shade;
 
             double left = 1.0;
-            // Snow that never melts, except on walls too steep to hold it.
-            double snow = Smooth(snowLine - 90.0, snowLine + 130.0, altitude) * (1 - Smooth(50, 64, slope));
+            // Snow that never melts lies on ground gentle enough to hold it. From about forty degrees it slides
+            // off in more and more places, and a face steeper than the mid fifties is dark rock with snow only
+            // in its cracks: that is what gives a great peak its ribs and walls.
+            double rough = 4.0 * Noise.Fbm(p, 90.0, 2, 0.5, Seed + 85);
+            double snow = Smooth(snowLine - 90.0, snowLine + 130.0, altitude) * (1 - Smooth(40, 56, slope + rough));
             c.Snow = (float)snow; left -= snow;
 
             // Rock and scree: steep ground is bare, and up high the frost bares gentler ground too.
             double high = Smooth(treeLine - 250.0, treeLine + 350.0, altitude);
-            double rough = 4.0 * Noise.Fbm(p, 90.0, 2, 0.5, Seed + 85);
             double rockFrom = 36.0 - 9.0 * high;
             double rock = Smooth(rockFrom, rockFrom + 11.0, slope + rough);
             double scree = Smooth(rockFrom - 10.0, rockFrom - 2.0, slope + rough) * (1 - rock) * (0.25 + 0.75 * high);
