@@ -170,7 +170,10 @@ gives every stream its due instead (`RiverNet.Beside`, `RiverNet.Calm`):
 
 * the land comes down to a stream's bank top over a strip beside it (14 m by a brook, up to 120 m by a great river);
 * a stream that lies deep in the broad land has a valley: a strip of floor beside the banks, then sides that
-  rise 23 to 42 degrees steeper than the land itself at most, up to 250 m out;
+  rise 23 to 42 degrees steeper than the land itself at most, up to 250 m out. The floor is a shallow bowl, not
+  a table: it rises 5% from the bank and curves upward (the square of the distance over 500 m), and meets the
+  side in a curve. A dead-flat floor showed as pale lobes with hard edges wherever the stream lies beside the
+  land's own low line;
 * a stream above the land beside it has a levee, and its bed is its own bed, never the lower land;
 * no valley cuts the ground from under another stream's banks: below a higher stream the ground falls away no
   faster than a steep shoulder.
