@@ -124,6 +124,39 @@ Weather knows it; midwinter is about 1.5, midsummer about 20.5).
   `CoverOn`, where trees and grass grow: a forest stays a forest in winter.
 - `PlanetBake.dll cover <folder> <x> <z> <metres> <png> [degrees]` draws any square as it looks on such a day.
 
+## Snow that falls and rain that stands (`GroundWeather`)
+
+`CoverOn` paints the snow a day's mean temperature would hold. `GroundWeather` replaces it with snow that has
+really fallen: keep ONE instance for the world, step it from the game's weather, save it with the world.
+
+```csharp
+var weather = GroundWeather.Load(savedBytes) ?? new GroundWeather();   // a new world: weather.SettleTo(meanToday)
+weather.Step(hoursPassed, homeSeaLevelTemperatureNow, millimetresPerHourAtWillowmere, sun01);
+GroundState s = world.WeatherAt(x, z, sample, weather);     // SnowWater, SnowDepth, Standing, StandingTight, Damp, Temperature, Frozen
+Cover c = world.CoverUnder(x, z, sample, weather, inWoods); // CoverAt + the snow that lies now (dusting, then white, patches as it thins)
+double snow = world.SnowDepthAt(x, z, sample, s);           // metres at this very spot: drifted, shed by steep ground
+double puddle = world.PuddleAt(x, z, sample, cover, s, trodden); // metres of water at this very spot, 0 = none
+byte[] keep = weather.Save();
+```
+
+- Pass the temperature of the hour, not the day's mean: snow melts by day and holds by night. Precipitation is
+  water per hour at Willowmere (0.5 drizzle or light snow, 2 steady rain, 8 a downpour); every place scales it by
+  its own climate (`RainAgainstHome`) and decides rain or snow by its own temperature (`GroundWeather.Warmth`:
+  height, latitude, sunny or shady slope). One storm is rain in the valley and snow on the hill.
+- Draw flakes where `GroundWeather.SnowShare(s.Temperature)` is high and rain where it is low (sleet between).
+- Snow: all snow at freezing and below, none above 2 degrees; 1 mm of water is 1 cm of fresh snow, settling to
+  a third of that over a week or two; melt is 3.5 to 6 mm of water a day per degree above freezing (more under a
+  clear sky), plus what warm rain brings. 30 cm goes in a few days of thaw. The state is kept per degree of
+  warmth and for three amounts of rain (291 numbers), so stepping costs nothing and a month away from the game
+  is caught up in a loop of hourly steps.
+- Standing water: open soil and grass drink about 2 mm an hour (less when soaked), tight ground (mud, trodden
+  paths, rock) a tenth of that, and the sun dries both. `PuddleAt` fills the small hollows of level ground,
+  deepest first (`PuddleHollow`, spread evenly 0..1, so "0.1" means the lowest tenth of the ground): a meadow
+  shows nothing after a shower and about a tenth of its ground under water after five hours of rain; a path
+  (`trodden` 1) keeps puddles from a shower for days. None on sand, gravel, scree, ground over 7 degrees, or
+  under snow. `Damp` (0..1) is for dark wet earth and mud. `Frozen` means the puddle is ice.
+- Not safe to step from two threads at once; reading between steps is safe from any thread.
+
 ## Ways: paths, stairways and roads
 
 ```csharp
