@@ -101,10 +101,11 @@ show the continent, the home region, Willowmere and Cloudspear.
 Pass the mean temperature of the day at sea level at Willowmere, averaged over a week or so (the game's
 Weather knows it; midwinter is about 1.5, midsummer about 20.5).
 
-- Snow lies where the day is colder than about half a degree at that height and latitude, with a soft edge
-  some 450 m of height wide (`Continent.LyingSnow`). In midwinter at home that is patches in the valley and all
-  white from about 400 m up, so the mountains are white from their foot; in midsummer nothing below about
-  2,850 m and all white above about 3,300 m, close to the snow that is always there (3,500 m).
+- Snow that stays needs real cold: none where the day's mean at that height and latitude is above -0.5 degrees,
+  all white below -4 (`Continent.LyingSnow`), as in the Alps, where valleys at 500 m are bare or patchy most of
+  the winter and the cover holds from about 1,000 m. In midwinter (1.5 degrees at sea level at home): at home
+  none below about 300 m and all white from about 850 m; at the north edge of the continent white to the shore;
+  at the south edge nothing below about 2,300 m. In midsummer at home nothing below about 3,200 m.
 - It does not hold on steep ground: all of it below 38 degrees, none above 55. Rock faces stay dark in winter.
 - Forest turns white only in part: `inWoods` 0.35 for land seen from far (trees hide the ground), 0.75 for the
   forest floor where the trees are drawn standing on it.

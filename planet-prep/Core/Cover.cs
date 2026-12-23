@@ -130,14 +130,17 @@ namespace Ninefold.PlanetCore
         /// <summary>
         /// How much of the ground lies under snow on a day (0..1), for the look of the land in its season.
         /// Pass the mean temperature at sea level at Willowmere (average it over a week or so, or the snow comes
-        /// and goes by the day). Snow lies where that day is colder than about half a degree, with a soft edge
-        /// some 450 m of height wide, and it does not hold on steep rock: nothing above 55 degrees, all of it
+        /// and goes by the day). Snow that stays needs real cold: none where the day's mean is above about half a
+        /// degree of frost, all white below four degrees of frost (as in the Alps, where the valleys at 500 m are
+        /// bare or patchy most of the winter and the cover holds from about 1,000 m). So in a midwinter the
+        /// far north is white to the shore, the middle lands are white from the hills up, and the far south has
+        /// snow only on its high mountains. And it does not hold on steep rock: nothing above 55 degrees, all of it
         /// below 38. In a hard frost it lies down to the shore; in summer only the high tops keep any.
         /// </summary>
         public static double LyingSnow(double z, double altitude, double slopeDegrees, double homeSeaLevelMeanToday)
         {
             double t = homeSeaLevelMeanToday - 0.05 * (z / 1000.0) + PlanetRules.AltitudeCooling(altitude);
-            double cold = 1.0 - Smooth(-1.0, 2.0, t);
+            double cold = 1.0 - Smooth(-4.0, -0.5, t);
             return cold <= 0 ? 0.0 : cold * (1.0 - Smooth(38.0, 55.0, slopeDegrees));
         }
 

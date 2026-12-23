@@ -512,6 +512,10 @@ namespace Ninefold.PlanetCore.Tests
             double winter = 1.5, summer = 20.5, frost = -6.0;
             Assert.That(Continent.LyingSnow(0, 60, 5, summer), Is.EqualTo(0));
             Assert.That(Continent.LyingSnow(0, 60, 5, frost), Is.EqualTo(1).Within(1e-9), "in a hard frost snow lies in the valley");
+            Assert.That(Continent.LyingSnow(0, 60, 5, winter), Is.EqualTo(0), "an ordinary midwinter leaves the home valley bare");
+            Assert.That(Continent.LyingSnow(250000, 0, 5, winter), Is.EqualTo(1).Within(1e-9), "the far north is white to the shore");
+            Assert.That(Continent.LyingSnow(-250000, 2000, 5, winter), Is.EqualTo(0), "the far south has snow only on high mountains");
+            Assert.That(Continent.LyingSnow(-250000, 3500, 5, winter), Is.EqualTo(1).Within(1e-9));
             Assert.That(Continent.LyingSnow(0, 1500, 5, winter), Is.EqualTo(1).Within(1e-9));
             Assert.That(Continent.LyingSnow(0, 1500, 60, winter), Is.EqualTo(0), "snow does not hold on a rock face");
             Assert.That(Continent.LyingSnow(0, 2500, 5, summer), Is.EqualTo(0));
@@ -525,7 +529,7 @@ namespace Ninefold.PlanetCore.Tests
             {
                 double x = -60000 + Noise.Random01(s, 1, 0, 83) * 120000, z = -60000 + Noise.Random01(s, 2, 0, 83) * 120000;
                 GroundSample g = w.Sample(x, z);
-                if (g.Wet || g.Ground < 900 || g.Ground > 2300) continue;
+                if (g.Wet || g.Ground < 1400 || g.Ground > 2300) continue;
                 Cover bare = w.CoverAt(x, z, g), day = w.CoverOn(x, z, g, winter), warm = w.CoverOn(x, z, g, summer);
                 Assert.That(day.Sum, Is.EqualTo(1f).Within(1e-4f));
                 Assert.That(day.Snow, Is.GreaterThanOrEqualTo(bare.Snow - 1e-5f));
@@ -540,7 +544,7 @@ namespace Ninefold.PlanetCore.Tests
                 if (bare.Grass > 0.8f && fine < 30) { meadows++; if (day.Snow > 0.99f - 0.65f * bare.Forest) whiteMeadows++; }
                 if (fine > 56) { faces++; if (day.Snow < 0.02f + bare.Snow) darkFaces++; }
             }
-            Assert.That(woods, Is.GreaterThan(200)); Assert.That(meadows, Is.GreaterThan(50)); Assert.That(faces, Is.GreaterThan(20));
+            Assert.That(woods, Is.GreaterThan(200)); Assert.That(meadows, Is.GreaterThan(30)); Assert.That(faces, Is.GreaterThan(20));
             Assert.That(darkWoods, Is.EqualTo(woods), "winter woods stay dark from far, with more snow on the forest floor itself");
             Assert.That(whiteMeadows, Is.EqualTo(meadows), "winter meadows on the heights are white");
             Assert.That(darkFaces, Is.EqualTo(faces), "rock faces stay bare");
