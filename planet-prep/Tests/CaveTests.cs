@@ -162,6 +162,16 @@ namespace Ninefold.PlanetCore.Tests
                 double x0 = q * Square, z0 = r * Square, y0 = Math.Floor(s.Mouth.Y) - 14.0;
                 int nx = 48, ny = 56, nz = 48;
                 Assert.That(net.OpensLand(q + 2, r + 2), Is.True, "the land square at the mouth is left out");
+                var squares = new List<int>();
+                net.OpenSquares(s, squares);
+                Assert.That(squares.Count, Is.GreaterThanOrEqualTo(2));
+                bool mouthListed = false;
+                for (int k = 0; k < squares.Count; k += 2)
+                {
+                    Assert.That(net.OpensLand(squares[k], squares[k + 1]), Is.True);
+                    if (squares[k] == q + 2 && squares[k + 1] == r + 2) mouthListed = true;
+                }
+                Assert.That(mouthListed, Is.True, "the mouth's square is among the cave's open squares");
                 Assert.That(net.OpensLand(q + 40, r - 40), Is.False);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 CaveMesh mesh = CaveMesher.Build(net, x0, y0, z0, nx, ny, nz, cube, (x, z) => LandMesh(w, x, z));

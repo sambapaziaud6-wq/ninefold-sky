@@ -55,9 +55,10 @@ namespace Ninefold.PlanetCore
         /// The mesh of one block: its corner (x0, y0, z0), <paramref name="nx"/> by <paramref name="ny"/> by
         /// <paramref name="nz"/> cubes of <paramref name="cube"/> metres. x0 and z0 must be whole multiples of
         /// the land square and the square a whole number of cubes. <paramref name="landHeight"/>: altitude of
-        /// the land mesh at (x, z).
+        /// the land mesh at (x, z). <paramref name="relative"/>: give the corners from the block's corner
+        /// (x0, y0, z0) instead of in world metres.
         /// </summary>
-        public static CaveMesh Build(CaveNet caves, double x0, double y0, double z0, int nx, int ny, int nz, double cube, Func<double, double, double> landHeight)
+        public static CaveMesh Build(CaveNet caves, double x0, double y0, double z0, int nx, int ny, int nz, double cube, Func<double, double, double> landHeight, bool relative = false)
         {
             var near = new List<CaveSystem>();
             double midX = x0 + nx * cube * 0.5, midZ = z0 + nz * cube * 0.5, reach = Math.Max(nx, nz) * cube * 0.75 + 4.0;
@@ -142,6 +143,9 @@ namespace Ninefold.PlanetCore
                 }
             if (!air && !anyOpen) return mesh;
 
+            // Corners are given in world metres, or (relative) from the block's own corner, which keeps them exact
+            // in single precision however far from the middle of the world the block lies.
+            double ox = relative ? -cube : ex, oy = relative ? -cube : ey, oz = relative ? -cube : ez;
             var positions = new List<float>(4096); var triangles = new List<int>(8192); var apron = new List<int>(2048);
             var seen = new Dictionary<long, int>(4096);
             var f = new double[8]; var cx = new double[8]; var cy = new double[8]; var cz = new double[8]; var id = new int[8]; var moved = new bool[8];
@@ -175,7 +179,7 @@ namespace Ninefold.PlanetCore
                             moved[c] = v != rock[o];
                             if (v == 0) v = 1e-7;
                             f[c] = v; id[c] = o;
-                            cx[c] = ex + ii * cube; cy[c] = ey + jj * cube; cz[c] = ez + kk * cube;
+                            cx[c] = ox + ii * cube; cy[c] = oy + jj * cube; cz[c] = oz + kk * cube;
                             if (v < 0) below++;
                         }
                         if (below == 0 || below == 8) continue;

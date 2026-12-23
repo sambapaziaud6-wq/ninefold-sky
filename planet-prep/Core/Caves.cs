@@ -146,8 +146,7 @@ namespace Ninefold.PlanetCore
             if (_cells.TryGetValue(key, out CaveSystem[] have)) return have;
             CaveSystem made = Grow(cx, cz);
             CaveSystem[] list = made == null ? None : new[] { made };
-            _cells[key] = list;
-            return list;
+            return _cells.GetOrAdd(key, list);                          // two threads may grow the same square; both get the one that was kept
         }
 
         /// <summary>Adds every cave whose empty space comes within <paramref name="radius"/> metres of a place (on the map) to <paramref name="into"/>.</summary>
@@ -453,6 +452,16 @@ namespace Ninefold.PlanetCore
             for (int k = 0; k < near.Count && !open; k++) open = near[k].Open.Contains(key);
             near.Clear();
             return open;
+        }
+
+        /// <summary>
+        /// The land squares one cave opens, as pairs (qx, qz) added to <paramref name="into"/>. A game loads the
+        /// ground of these from farther off than the rest of the cave: where they are left out of the land and
+        /// not yet drawn by the cave there is nothing to stand on.
+        /// </summary>
+        public void OpenSquares(CaveSystem s, List<int> into)
+        {
+            foreach (long key in s.Open) { into.Add((int)(key >> 32)); into.Add(unchecked((int)key)); }
         }
 
         /// <summary>
