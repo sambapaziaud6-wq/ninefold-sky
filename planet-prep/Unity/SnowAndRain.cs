@@ -22,6 +22,8 @@ public sealed class SnowAndRain : MonoBehaviour
 
     /// <summary>At the viewer, now: degrees, millimetres of water an hour falling, and the share of it that is snow.</summary>
     public static double TemperatureHere, FallHere, SnowShareHere;
+    /// <summary>At the viewer, now: the sun (0 night or thick cloud to 1 clear midday) and the wind's speed, metres a second. For whoever dries in them (Wetness).</summary>
+    public static double SunHere, WindHere;
     /// <summary>0..1 strengths for whoever draws them: rain (the game's rain, PuddleField.Raining) and snow (the flakes here).</summary>
     public static float RainStrength, SnowStrength;
 
@@ -112,6 +114,9 @@ public sealed class SnowAndRain : MonoBehaviour
         TemperatureHere = _homeTemperature() + HomeGreenToSeaLevel + GroundWeather.Warmth(p.z, altitude);
         FallHere = _fall() * (_world != null ? _world.RainAgainstHome(p.x, p.z) : 1.0);
         SnowShareHere = GroundWeather.SnowShare(TemperatureHere);
+        SunHere = _sun != null ? _sun() : 0.0;
+        Vector3 blowing = _wind != null ? _wind() : new Vector3(0, 0, 0);
+        WindHere = Math.Sqrt(blowing.x * blowing.x + blowing.z * blowing.z);
         bool under = CaveStreamer.ViewerInside;                                     // WIRE: and indoors, as the game's rain already knows
         double strength = under ? 0.0 : Math.Min(1.0, FallHere / 8.0);
         RainStrength = (float)(strength * (1 - SnowShareHere));

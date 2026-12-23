@@ -90,6 +90,30 @@ still to wire by hand:
    `groundAltitude` is the ground the player walks on (the terrain's own height round Willowmere, the land
    tile's mesh elsewhere), safe to call from a worker thread.
 
+## Wet bodies
+
+`Wetness.cs` and `NfWet.cginc`. The rules are Core's `BodyWetness` (README, "A wet body").
+
+1. **Replace** the `Wetness` component inside World/WorldMagic.cs with `Wetness.cs` (same class name, same
+   `Soak(who, seconds)` and `IsWet(go)`, so water magic and PhotoTour keep working). The old one restarted
+   a 60 second timer every frame in water and dripped at full strength for 48 of them; its property block
+   also wiped HumanBody's cloth and age blocks.
+2. **Water**: in PlayerController's water step call `Wetness.InWater(gameObject, wy)` every frame `wy` is
+   a number (the body is at water), with no depth test. Remove the old `Wetness.Soak(gameObject, 60f)`.
+3. **The player** gets the component at start: `Wetness w = Wetness.On(player); w.Viewer = true;` and
+   `w.Feet`, `w.Head` (the head bone), `w.BodyHeight` (the controller's height). Then rain wets them.
+4. **Clock**: `Wetness.GameHoursPerSecond = 24f / GameData.RealSecondsPerDay`.
+5. **Roofs and fires**: `Wetness.UnderARoof` and `Wetness.FireNear` from what the game knows.
+6. **Shaders**: Cloth, Skin and Hair include `NfWet.cginc` and call `NfWet(worldPos, porosity, albedo,
+   smoothness)`: cloth 1.0, hair 0.7, skin 0.12 (Pelt 0.8, the animal thread's file). The values arrive in
+   each renderer's property block, added to HumanBody's (`GetPropertyBlock`, set, `SetPropertyBlock`).
+7. **Drops**: keep the old Drips system's material and ground collision; the component lets every drop go
+   itself (`Emit`), from the wet part of the body.
+8. **Save** (bug thread): `Wetness.On(player).Body.Save()` and `.Load(bytes)`.
+9. **Test** (a Unity turn): wade to the knees and step out (only the legs dark, a short drip from the
+   legs); swim and climb out (heavy drip for some seconds, then fewer drops, none after two minutes; the
+   clothes dark to the neck); stand in the sun for three real minutes (dry); the same in rain (stays wet).
+
 ## Water
 
 **One water.** Samba, 2026-12-23: water colour comes from depth, a river must never look like a small river

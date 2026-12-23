@@ -381,6 +381,30 @@ with room to go far round, so `Found` is false only when there is truly no way.
 * How far inland the shore rules reach fades out smoothly (`Dem.SeaNearness`). Before, they switched along the
   height map's cell edges and left a step of up to 4.6 m across low coast land.
 
+### A wet body: drops that stop and cloth that dries
+
+`BodyWetness` (Core/BodyWetness.cs) is one body's wetness. A body leaving a river does not drip for ever:
+
+- **streaming** water pours out of cloth and hair, gone in about ten seconds;
+- a **trickle** of drops follows, fewer and fewer; the last falls after about a minute and a half
+  (about 400 drops in all from a soaked body: 22 a second after 5 s, 3 after 20 s, one every two seconds
+  after a minute);
+- the **soak** held in the cloth does not drip. It dries in game hours: about two in sun and wind or by a
+  fire, six in the shade at 20 degrees, most of a day near freezing, not at all in rain. Cloth that still
+  drips does not dry yet (a game hour is a real minute).
+
+The body is kept in eight bands from the feet to the head, so only what went under is wet: wading to the
+knees wets the legs, a swimmer with the head out keeps dry hair, rain wets everything, shoulders first, and
+soaked cloth drips for as long as it rains.
+
+- `Step(realSeconds, gameHours, air)` with a `WetAir`: `FeetUnder` and `HeadUnder` (metres under the water's
+  surface, negative above it; the body may stand, lie or swim), `Rain` (mm an hour reaching the body),
+  `Temperature`, `Sun`, `Wind`, `Fire`, `Effort` (running shakes water out).
+- `DripsPerSecond`, `DripHeight(random)`: how many drops to let go and from where up the body.
+- `SoakAt(h)`, `Darkness(h)`, `Sheen(h)`, `Band(i)`, `BandSheen(i)`: the look. `Line`, `Mean`, `Word`
+  ("Dry", "Damp", "Wet", "Soaked"): for cold, weight and the HUD.
+- `Douse(amount, from, to)`: water thrown over the body. `Save()` / `Load(bytes)`: 25 bytes.
+
 ## Places written against the drawing
 
 The continent is drawn with a ruler (ranges as lines, regions as ovals) and then laid on the map through a slow
