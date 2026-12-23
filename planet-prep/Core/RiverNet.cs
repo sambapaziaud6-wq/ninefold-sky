@@ -470,6 +470,8 @@ namespace Ninefold.PlanetCore
         }
 
         /// <summary>How far out from a stream's banks its valley sides can reach, in metres.</summary>
+        private const double FloorRise = 0.05, FloorSoft = 2.0;        // a valley floor's rise away from its stream; how softly it meets the side (m)
+
         /// <summary>The gentlest a valley side is asked to be (as a grade on top of the land's own slope).</summary>
         public const double SideLeast = 0.42;
 
@@ -711,7 +713,10 @@ namespace Ninefold.PlanetCore
                         if (w < 1)
                         {
                             if (w < 0) w = 0;
-                            here = Math.Max(natural - deep * (1 - w * w * (3 - 2 * w)), top);
+                            // The floor is not a table: it rises a little away from the stream and meets the
+                            // valley side in a curve, not a crease.
+                            double side0 = natural - deep * (1 - w * w * (3 - 2 * w)), floor0 = top + FloorRise * beyond, apart = side0 - floor0;
+                            here = Math.Min(natural, 0.5 * (side0 + floor0 + Math.Sqrt(apart * apart + FloorSoft * FloorSoft)));
                             if (here < lowered) lowered = here;
                         }
                     }
