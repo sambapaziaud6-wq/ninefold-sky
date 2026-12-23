@@ -12,9 +12,10 @@ Shader "Ninefold/Water"
 {
     Properties
     {
-        _Absorb ("Light lost per metre (red, green, blue)", Vector) = (0.42, 0.075, 0.045, 0)
-        _Scatter ("Colour deep water sends back", Color) = (0.030, 0.150, 0.170, 1)
-        _Clarity ("Clarity (1 clear lake, 0.3 muddy, 1.6 island sea)", Range(0.1, 3)) = 1
+        // The colour comes from ONE rule for every water (PlanetCore's WaterColour): how deep it is, and what it
+        // carries, which the mesh gives as vertex colour (red silt, green glacier milk, blue peat, alpha the
+        // share of sea water). No kind of water has a colour of its own. A mesh without vertex colours reads
+        // as white, which is all sea water: clear. WaterLook sets these numbers for every material at once.
         _WaveScale ("Ripple size, metres", Float) = 2.2
         _WaveStrength ("Ripple strength (0 glass)", Range(0, 1)) = 0.16
         _WaveSpeed ("Ripple speed", Float) = 0.35
@@ -45,7 +46,7 @@ Shader "Ninefold/Water"
 
             sampler2D _NinefoldWaterBehind;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
-            float4 _Absorb; fixed4 _Scatter; float _Clarity;
+            float4 _NinefoldWaterClear, _NinefoldWaterClearBody, _NinefoldWaterSiltBody, _NinefoldWaterMilkBody, _NinefoldWaterPeatBody, _NinefoldWaterSiltDims, _NinefoldWaterMilkDims, _NinefoldWaterPeatDims;
             float _WaveScale, _WaveStrength, _WaveSpeed; float4 _Flow;
             float _Refraction, _FoamDepth, _Foam, _EdgeFade, _SunGloss;
 
@@ -56,11 +57,13 @@ Shader "Ninefold/Water"
                 float4 screen : TEXCOORD1;      // xy/w: screen place; z: eye depth of the surface
                 float4 grab : TEXCOORD2;
                 UNITY_FOG_COORDS(3)
+                fixed4 tone : COLOR;            // silt, milk, peat, share of sea water
             };
 
-            v2f vert(appdata_base v)
+            v2f vert(appdata_full v)
             {
                 v2f o;
+                o.tone = v.color;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.screen = ComputeScreenPos(o.pos);
@@ -140,8 +143,12 @@ Shader "Ninefold/Water"
                 else
                 {
                     // Twice the path: light goes down to the bed and comes back up to the eye.
-                    float3 through = exp(-_Absorb.rgb * (along + deep) / _Clarity);
-                    float3 body = behind * through + _Scatter.rgb * daylight * (1.0 - through);
+                    float3 carried = i.tone.rgb * (1.0 - saturate(i.tone.a));
+                    float sum = carried.r + carried.g + carried.b, load = min(1.0, sum), share = sum > 1e-5 ? load / sum : 0.0;
+                    float3 dims = _NinefoldWaterClear.rgb + carried.r * _NinefoldWaterSiltDims.rgb + carried.g * _NinefoldWaterMilkDims.rgb + carried.b * _NinefoldWaterPeatDims.rgb;
+                    float3 own = _NinefoldWaterClearBody.rgb * (1.0 - load) + (carried.r * _NinefoldWaterSiltBody.rgb + carried.g * _NinefoldWaterMilkBody.rgb + carried.b * _NinefoldWaterPeatBody.rgb) * share;
+                    float3 through = exp(-dims * (along + deep));
+                    float3 body = behind * through + own * daylight * (1.0 - through);
 
                     float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(N, V)), 5.0);
                     float3 R = reflect(-V, N); R.y = abs(R.y);

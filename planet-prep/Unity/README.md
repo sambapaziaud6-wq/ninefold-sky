@@ -87,6 +87,14 @@ still to wire by hand:
 
 ## Water
 
+**One water.** Samba, 2026-12-23: water colour comes from depth, a river must never look like a small river
+inside a bigger water, and where rivers join their colours mix. So no kind of water has a colour of its own:
+`NinefoldWater.shader` colours every water by PlanetCore's `WaterColour` rule (depth from the depth texture,
+numbers set once by `WaterLook`), and what the water carries comes with the mesh as vertex colour:
+`WaterLook.Tone(...)` of `world.RibbonTone(reach, i)` for each point of a river's ribbon (both edges the same),
+of the lake's `LakeInfo.Silt/.Milk/.Peat` for a lake's sheet, none for the sea. `WaterLook.For(kind)` only
+changes how the surface moves. Remove any flat river, brook, lake or sea colour the game has now.
+
 `WaterLook.Prepare(camera)` once for the world camera; `WaterStreamer` gives its tiles
 `WaterLook.For(kind)` when `WaterLook.Available`, else its present material. Check the frame time before
 and after: the shader reads the camera's depth texture, which the game most likely renders already for

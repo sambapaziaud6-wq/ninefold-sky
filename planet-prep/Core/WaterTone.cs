@@ -242,6 +242,22 @@ namespace Ninefold.PlanetCore
             return at;
         }
 
+        /// <summary>
+        /// What the water carries at each point of <see cref="Ribbon"/> for the same stretch: four numbers a
+        /// point (silt, milk, peat, share of sea water), ready to be the strip's vertex colours.
+        /// </summary>
+        public float[] RibbonTone(int reach, int i)
+        {
+            int n = Rivers.Channel(reach, i).Length / 2;
+            var tones = new float[n * 4];
+            for (int k = 0; k < n; k++)
+            {
+                WaterTone t = ToneOf(reach, i, n > 1 ? (double)k / (n - 1) : 0.0);
+                tones[k * 4] = (float)t.Silt; tones[k * 4 + 1] = (float)t.Milk; tones[k * 4 + 2] = (float)t.Peat; tones[k * 4 + 3] = (float)t.Sea;
+            }
+            return tones;
+        }
+
         // How much of an estuary's water is the sea's: none above the reach of the tide, all at the mouth.
         private static double SeaShare(Reach r, int i)
         {
