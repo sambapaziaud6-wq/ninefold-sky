@@ -223,6 +223,21 @@ their own way parts from it. `TrailFinder.Near(used, x, z, metres)` says whether
 When nothing is found near the straight line (a river too wide, a wall of rock) the search runs once more
 with room to go far round, so `Found` is false only when there is truly no way.
 
+### Sea shores, dunes and salt
+
+* A sandy sea shore is laid out by the true distance to the water's edge (`SeaEdgeDistance`, the edge line traced
+  once per 250 m square and kept), not by height over slope: that called a whole coastal plain "ninety metres
+  inland" and raised one wide mound on it. The beach is an even band about 110 m deep with a first dune ridge
+  behind it; about one coast in ten has a field of dunes behind that, up to 460 m deep, with sharp winding crests
+  every 60 to 100 m and damp flats between (`GroundSample.Dune`, 0..1).
+* Only the sea builds dunes. A lake has a narrow beach without them, and a river's banks and bars are gravel and
+  mud (sand only in a desert wash, or where the river runs out across a sea beach). `CoverAt` grows no trees on
+  dunes; plant marram tufts where `Dune` is high and `Sand` is not 1.
+* `GroundSample.Salt`: 1 in the sea, up to 0.6 in a river's tidal mouth (surface within 0.6 m of the sea), 0 in
+  all other water. Drinking should only quench thirst where it is 0.
+* How far inland the shore rules reach fades out smoothly (`Dem.SeaNearness`). Before, they switched along the
+  height map's cell edges and left a step of up to 4.6 m across low coast land.
+
 ## Places written against the drawing
 
 The continent is drawn with a ruler (ranges as lines, regions as ovals) and then laid on the map through a slow

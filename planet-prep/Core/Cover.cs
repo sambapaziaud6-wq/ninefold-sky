@@ -303,6 +303,9 @@ namespace Ninefold.PlanetCore
             double open = Smooth(treeLine - 350.0, treeLine - 30.0, altitude);
             if (open > 0) woods *= 1 - open * Smooth(-0.25, 0.30, Noise.Fbm(p, 180.0, 2, 0.5, Seed + 87));
 
+            // Dunes carry tough grass between the bare sand, never trees: the sand moves and holds no water.
+            if (g.Dune > 0) woods *= 1 - g.Dune;
+
             double low = left * (1 - cold), up = left * cold;
             c.Desert = (float)(low * desert + up * desert * 0.7);
             c.Steppe = (float)(low * steppe);

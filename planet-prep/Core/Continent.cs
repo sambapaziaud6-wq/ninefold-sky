@@ -24,6 +24,10 @@ namespace Ninefold.PlanetCore
         public LakeInfo Lake;
         /// <summary>0..1: how much this is beach sand shaped by waves.</summary>
         public double Beach;
+        /// <summary>0..1: how much this is wind-blown dune behind a sea beach (never beside a lake or a river).</summary>
+        public double Dune;
+        /// <summary>How salt the water here is: 1 in the sea, part way in a river's tidal mouth, 0 in fresh water and on dry ground.</summary>
+        public double Salt;
         /// <summary>Slope of the broad land here (rise over run), before fine detail.</summary>
         public double BroadSlope;
         /// <summary>The same slope as rise per metre travelled east and per metre travelled north (so a
@@ -692,8 +696,11 @@ namespace Ninefold.PlanetCore
             LakeInfo lake = Lakes.Near(u0, v0, out double hold);
             double level = lake != null ? lake.Level : 0.0;
             double rel = h - level;
-            bool shoreZone = Math.Abs(rel) < 9.0 && (lake != null || seaNear);
-            double shoreHold = lake != null ? hold : 1.0;
+            // The sea's shore reaches as far inland as the sea is near, and that fades out smoothly (whether one of
+            // the cells around is sea flips along cell edges, which left a step of some metres across low coast land).
+            double seaHold = lake == null && Math.Abs(rel) < 9.0 ? Dem.SeaNearness(u0, v0) : 0.0;
+            bool shoreZone = Math.Abs(rel) < 9.0 && (lake != null || seaHold > 0);
+            double shoreHold = lake != null ? hold : seaHold;
 
             // ---- how much fine relief is allowed here ----
             double half = 0, bankRun = 0, free = 0, beyond = 1;
@@ -723,19 +730,46 @@ namespace Ninefold.PlanetCore
             if (shoreZone && rocky < 1)
             {
                 double wiggle = 1.4 * Noise.Fbm(p, 230.0, 3, 0.5, Seed + 51) * (1 - Smooth(4.0, 9.0, Math.Abs(rel)));
-                double d = (rel + wiggle) / Math.Max(slope, 0.004);
                 double inland = lake != null ? 0.4 : 1.0;                                 // lake beaches are narrow and have no dunes
-                if (d > -160 && d < 200 * inland)
+                // Behind a sea beach the wind piles the sand into dunes: a single ridge on most coasts, a field of
+                // ridges some hundreds of metres deep on others. Only the sea builds them: a lake's waves are too
+                // small and a river's bank is gravel and mud.
+                double field = lake != null ? 0.0 : Smooth(-0.25, 0.30, Noise.Fbm(p, 5200.0, 2, 0.5, Seed + 58));
+                double reach = 200 * inland + 260 * field;
+                // Metres inland from the water's edge (negative: out in the water): by the sea the true distance
+                // to the edge line, by a lake (a narrow beach on an even shore) height over slope.
+                double d = lake != null ? (rel + wiggle) / Math.Max(slope, 0.004) : MetresInland(x, z, rel + wiggle, slope, reach);
+                if (d > -160 && d < reach)
                 {
                     double sandy = Smooth(-0.25, 0.10, Noise.Fbm(p, 2600.0, 2, 0.5, Seed + 53)) * (1 - rocky) * shoreHold;
                     if (lake != null && lake.Lava) sandy = 0;
-                    double w = (d >= 0 ? 1 - Smooth(110 * inland, 200 * inland, d) : 1 - Smooth(60, 160, -d)) * sandy;
+                    double w = (d >= 0 ? 1 - Smooth(0.55 * reach, reach, d) : 1 - Smooth(60, 160, -d)) * sandy;
+                    w *= 1 - Smooth(6.0, 8.8, Math.Abs(rel));                             // gone before the shore zone ends, on a steep coast too
+                    if (d > 90) w *= 1 - (1 - padCalm) * Smooth(90, 130, d);              // a building site behind the beach keeps its level
                     if (w > 0)
                     {
                         double duneHeight = lake != null ? 0.0 : 2.2 + 2.6 * (0.5 + 0.5 * Noise.Fbm(p, 310.0, 2, 0.5, Seed + 57));
-                        double shore = level + BeachProfile(d, duneHeight);
+                        double shore = level + BeachProfile(d, 0.0);                    // the beach itself; the dunes come on top
+                        double front = 1 - Smooth(95 * inland, 150 * inland, d), sand = front, dune = 0;
+                        if (lake == null && d > 15)
+                        {
+                            double u = (d - 88.0) / 38.0;
+                            double fore = Math.Exp(-u * u) * Smooth(15, 50, d);            // the first ridge, behind the dry flat
+                            double back = field > 0 && d > 100 ? field * Smooth(100, 150, d) * (1 - Smooth(0.6 * reach, 0.92 * reach, d)) : 0.0;
+                            if (fore > 0.002 || back > 0)
+                            {
+                                // The first ridge is one line along the beach, a little broken; behind it the field's
+                                // sharp winding crests come every sixty to a hundred metres, with damp flats between.
+                                double crests = Noise.Ridged(p, 110.0, 1, 0.5, Seed + 59);
+                                double broken = 0.78 + 0.22 * Noise.Fbm(p, 60.0, 2, 0.5, Seed + 60);
+                                shore += duneHeight * (fore * broken + (1 - fore) * back * (1.0 + 0.8 * field) * (0.12 + crests));
+                                sand = Math.Max(sand, Math.Max(fore, back) * (0.40 + 0.55 * crests));
+                                dune = Math.Max(fore, back);
+                            }
+                        }
                         natural += (shore - natural) * w;
-                        g.Beach = w * (1 - Smooth(95 * inland, 150 * inland, d));
+                        g.Beach = w * sand;
+                        g.Dune = w * dune;
                     }
                 }
             }
@@ -784,6 +818,7 @@ namespace Ninefold.PlanetCore
                 if (channel && !rs.Dry && !drowned && ground < surf)
                 {
                     g.Water = surf; g.Kind = WaterKind.River;
+                    if (lake == null && seaNear) g.Salt = 0.6 * (1 - Smooth(0.0, 0.6, surf));   // the tide brings salt into a river's mouth
                     g.FlowX = rs.FlowX; g.FlowZ = rs.FlowZ; g.Speed = rs.Speed;
                     if (_bend > 0)
                     {
@@ -820,10 +855,11 @@ namespace Ninefold.PlanetCore
                 if (lake != null && ground < lake.Level) { g.Water = lake.Level; g.Kind = lake.Lava ? WaterKind.Lava : WaterKind.Lake; g.Lake = lake; }
                 else if (ground < 0)
                 {
-                    if (seaNear) { g.Water = 0; g.Kind = WaterKind.Sea; }
+                    if (seaNear) { g.Water = 0; g.Kind = WaterKind.Sea; g.Salt = 1; }
                     else g.Ground = 0.3;                                                  // dry land never lies below the sea
                 }
             }
+            if (g.Dune > 0 && g.Wet) g.Dune = 0;                                          // a stream that crosses the dunes has its own bed
             return g;
         }
     }

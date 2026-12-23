@@ -77,6 +77,28 @@ namespace Ninefold.PlanetCore
             return low;
         }
 
+        /// <summary>
+        /// How near the sea is, without a step anywhere: 1 where the middle of a cell below sea level lies within
+        /// 2.5 cells, falling to 0 at 3.5 cells. (Whether one of the sixteen cells around is below the sea, as
+        /// <see cref="At(double, double, out double, out double, out double)"/> reports, flips along cell edges.)
+        /// </summary>
+        public double SeaNearness(double x, double z)
+        {
+            double fx = (x - X0) / Cell - 0.5, fz = (z - Z0) / Cell - 0.5;
+            int ix = (int)Math.Floor(fx), iz = (int)Math.Floor(fz);
+            double least = double.MaxValue;
+            for (int j = iz - 3; j <= iz + 4; j++)
+                for (int i = ix - 3; i <= ix + 4; i++)
+                {
+                    if (CentreHeight(i, j) >= 0) continue;
+                    double ax = i - fx, az = j - fz, d2 = ax * ax + az * az;
+                    if (d2 < least) least = d2;
+                }
+            if (least >= 12.25) return 0.0;
+            double t = 3.5 - Math.Sqrt(least);
+            return t >= 1 ? 1.0 : t * t * (3 - 2 * t);
+        }
+
         /// <summary>Smooth altitude and its slope (metres of rise per metre east and per metre north).</summary>
         public double At(double x, double z, out double dx, out double dz) => At(x, z, out dx, out dz, out _);
 

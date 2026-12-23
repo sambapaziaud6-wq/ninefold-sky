@@ -1061,6 +1061,80 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void DunesStandBehindSeaBeachesOnlyAndOnlyTheSeaIsSalt()
+        {
+            Continent w = World();
+            int coast = 0, dunes = 0, deep = 0, lakeShore = 0, riverBank = 0, sea = 0, lakeWater = 0, riverWater = 0, tidal = 0;
+            double highest = 0;
+            for (double x = -250000; x <= 250000; x += 700)
+                for (double z = -250000; z <= 250000; z += 700)
+                {
+                    GroundSample g = w.Sample(x, z);
+                    Assert.That(g.Salt, Is.InRange(0.0, 1.0));
+                    if (g.Wet)
+                    {
+                        if (g.Kind == WaterKind.Sea) { sea++; Assert.That(g.Salt, Is.EqualTo(1.0), "the sea is salt"); }
+                        else if (g.Kind == WaterKind.Lake) { lakeWater++; Assert.That(g.Salt, Is.EqualTo(0.0), "a lake is fresh"); }
+                        else if (g.Kind == WaterKind.River)
+                        {
+                            riverWater++;
+                            if (g.Water > 1.0) Assert.That(g.Salt, Is.EqualTo(0.0), $"a river above the tide is fresh, at ({x},{z})");
+                            if (g.Salt > 0) { tidal++; Assert.That(g.Salt, Is.LessThan(1.0)); }
+                        }
+                        Assert.That(g.Dune, Is.EqualTo(0.0), "no dune stands in water");
+                        continue;
+                    }
+                    Assert.That(g.Salt, Is.EqualTo(0.0), "dry ground has no salt water");
+                    if (g.Lake != null) { lakeShore++; Assert.That(g.Dune, Is.EqualTo(0.0), $"a dune by a lake at ({x},{z})"); }
+                    if (g.Dune > 0)
+                    {
+                        dunes++;
+                        double edge = w.SeaEdgeDistance(x, z, 460);
+                        Assert.That(edge, Is.LessThan(460), $"a dune with no sea within 460 m at ({x},{z})");
+                        Assert.That(g.Ground, Is.LessThan(16.0), $"a dune {g.Ground:F1} m above the sea at ({x},{z})");
+                        if (g.Dune > 0.3 && g.Ground > highest) highest = g.Ground;
+                        if (edge > 200 && g.Dune > 0.3) deep++;
+                    }
+                    if (g.Beach > 0.5) coast++;
+                    // A river's banks and bars are gravel and mud; sand lies there only in a desert wash, or where
+                    // the river runs out across a sea beach.
+                    if (g.Reach >= 0 && g.RiverDistance < g.RiverHalfWidth + 3 && !g.DryWash && g.Beach < 0.01)
+                    {
+                        riverBank++;
+                        Assert.That(w.CoverAt(x, z, g).Sand, Is.EqualTo(0f), $"sand on a river bank at ({x},{z})");
+                    }
+                }
+            Assert.That(sea, Is.GreaterThan(1000));
+            Assert.That(lakeWater, Is.GreaterThan(20));
+            Assert.That(coast, Is.GreaterThan(100), "sandy sea beaches");
+            Assert.That(dunes, Is.GreaterThan(100), "beaches with dunes");
+            Assert.That(deep, Is.GreaterThan(5), "some coasts have a field of dunes more than 200 m deep");
+            Assert.That(highest, Is.InRange(4.0, 16.0), "the highest dune crest above the sea");
+            TestContext.WriteLine($"beach {coast}, dune {dunes}, deep {deep}, highest {highest:F1} m, river banks {riverBank}, tidal river water {tidal} of {riverWater}, lake shore {lakeShore}");
+
+            // The ground has no step across a shore: a hundred lines from the water up through beach and dunes.
+            var rnd = new Random(11);
+            int lines = 0; double worst = 0;
+            for (int tries = 0; tries < 400000 && lines < 150; tries++)
+            {
+                double x = -250000 + 500000 * rnd.NextDouble(), z = -250000 + 500000 * rnd.NextDouble();
+                GroundSample g = w.Sample(x, z);
+                if (g.Wet || g.Beach < 0.3 || g.Lake != null || g.BroadSlope < 1e-4) continue;
+                lines++;
+                double dx = g.SlopeEast / g.BroadSlope, dz = g.SlopeNorth / g.BroadSlope, prev = double.NaN;
+                for (double t = -200; t <= 500; t += 0.5)
+                {
+                    GroundSample q = w.Sample(x + dx * t, z + dz * t);
+                    if (q.Reach >= 0) { prev = double.NaN; continue; }                // a stream's own banks are another rule
+                    if (!double.IsNaN(prev)) worst = Math.Max(worst, Math.Abs(q.Ground - prev));
+                    prev = q.Ground;
+                }
+            }
+            Assert.That(lines, Is.GreaterThan(100));
+            Assert.That(worst, Is.LessThan(0.6), "the ground steps by more than 0.6 m in half a metre on a shore");
+        }
+
+        [Test]
         public void AVillageSiteIsDryGentleAndNearFreshWater()
         {
             Continent w = World();
