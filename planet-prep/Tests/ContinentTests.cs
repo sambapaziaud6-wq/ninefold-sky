@@ -1179,6 +1179,28 @@ namespace Ninefold.PlanetCore.Tests
                     }
                 }
             }
+            // On a coast that falls to the sea within one step of the map, a stream comes down with the land.
+            int falls = 0;
+            foreach (Reach r in w.Rivers.Reaches)
+            {
+                if (r.Fall == null) continue;
+                for (int i = 0; i + 1 < r.Count; i++)
+                {
+                    float[] fall = r.Fall[i];
+                    if (fall == null) continue;
+                    falls++;
+                    Assert.That(fall[0], Is.EqualTo(r.Surface[i]));
+                    Assert.That(fall[fall.Length - 1], Is.EqualTo(r.Surface[i + 1]));
+                    for (int k = 1; k < fall.Length; k++)
+                    {
+                        Assert.That(fall[k], Is.LessThanOrEqualTo(fall[k - 1]), "a stream runs uphill on its way down a coast");
+                        Assert.That(fall[k], Is.LessThanOrEqualTo(r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * ((double)k / (fall.Length - 1)) + 1e-3));
+                    }
+                    Assert.That(RiverNet.SurfaceAt(r, i, 0.5), Is.InRange(r.Surface[i + 1], r.Surface[i]));
+                }
+            }
+            Assert.That(falls, Is.GreaterThan(50));
+            TestContext.WriteLine($"{falls} stretches come down a coast with the land");
             Assert.That(mouths, Is.GreaterThan(500));
             Assert.That(flared, Is.GreaterThan(mouths * 9 / 10));
             Assert.That(lines, Is.GreaterThan(300), "too few places looked at");

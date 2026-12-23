@@ -40,6 +40,7 @@ namespace Ninefold.PlanetCore
         public int Count => X.Length;
         internal float[][] Fine;      // smooth curve for each stretch between two points, built when first needed
         internal float[][] Cut;       // for each stretch, once asked: how deep its channel lies in the broad land at each point of the curve, and last the deepest
+        internal float[][] Fall;      // for a stretch that comes down a coast into the sea: the water's height at each point of its curve; else null
         internal float[] Ring;        // for each stretch, once its curve is built: a circle holding the whole curve (x, z, radius) and its greatest half-width
         internal float[] Swing;       // how far the river winds to each side at each point (m)
         internal double[] Phase;      // where each point is in the rhythm of the bends
@@ -98,6 +99,59 @@ namespace Ninefold.PlanetCore
                 any = true;
             }
             if (any) r.Flare = flare;
+        }
+
+        private bool _metSea;
+
+        /// <summary>
+        /// Brings each stream down to the land where it reaches the sea. A stream's heights are kept at the
+        /// 250 m map's points and run straight between them, but a coast falls to the sea in less than that:
+        /// a brook that is 18 m up one point from the sea arrived at the beach metres above it, on an
+        /// embankment of its own. Along its last stretch such a stream follows the land down instead (never
+        /// rising again, so it still only runs downhill) and is at the sea's level from the shore on.
+        /// Needs <see cref="Land"/>; done once. The lines the channels follow do not change.
+        /// </summary>
+        public void MeetTheSea()
+        {
+            if (_metSea || Land == null) return;
+            _metSea = true;
+            foreach (Reach r in Reaches)
+                for (int i = 0; i + 1 < r.Count; i++)
+                {
+                    float s0 = r.Surface[i], s1 = r.Surface[i + 1];
+                    if (r.Lake[i] != 0 || r.Lake[i + 1] != 0 || s1 > 0.5f || s0 < s1 + 0.5f) continue;
+                    if (Land(r.X[i + 1], r.Z[i + 1]) >= 0) continue;
+                    float[] f = FineOf(r, i);
+                    int n = f.Length / 2;
+                    var fall = new float[n];
+                    fall[0] = s0;
+                    double off = 0;
+                    for (int k = 1; k < n; k++)
+                    {
+                        double line = s0 + (s1 - s0) * ((double)k / (n - 1));
+                        double v = Math.Min(line, Math.Max(Land(f[k * 2], f[k * 2 + 1]) + 0.3, s1));
+                        if (v > fall[k - 1]) v = fall[k - 1];
+                        fall[k] = (float)v;
+                        if (line - v > off) off = line - v;
+                    }
+                    fall[n - 1] = s1;
+                    if (off < 0.3) continue;
+                    if (r.Fall == null) r.Fall = new float[r.Count - 1][];
+                    r.Fall[i] = fall;
+                }
+        }
+
+        /// <summary>The height of a stream's water along a stretch (point <paramref name="i"/> to the next, <paramref name="u"/> from 0 to 1).</summary>
+        internal static double SurfaceAt(Reach r, int i, double u)
+        {
+            float[][] falls = r.Fall;
+            float[] fall = falls != null ? falls[i] : null;
+            if (fall == null) return r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * u;
+            double p = u * (fall.Length - 1);
+            int k = (int)p;
+            if (k < 0) return fall[0];
+            if (k >= fall.Length - 1) return fall[fall.Length - 1];
+            return fall[k] + (fall[k + 1] - fall[k]) * (p - k);
         }
 
         private static double FlareMost(Reach r, int i) => r.Flare == null ? 1.0 : Math.Max(r.Flare[i], r.Flare[i + 1]);
@@ -534,7 +588,7 @@ namespace Ninefold.PlanetCore
                 {
                     double u = (double)k / (n - 1);
                     double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u;
-                    double top = Math.Max(0.0, r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * u) + Continent.Freeboard(DepthOf(area));
+                    double top = Math.Max(0.0, SurfaceAt(r, i, u)) + Continent.Freeboard(DepthOf(area));
                     double cut = Land(f[k * 2], f[k * 2 + 1]) - top;
                     // Where a stream ends in a lake or the sea its valley has opened out already.
                     if (r.Lake[i] != 0) cut *= u; else if (r.Lake[i + 1] != 0) cut *= 1 - u;
@@ -652,6 +706,7 @@ namespace Ninefold.PlanetCore
                 if (cx * cx + cz * cz >= far * far) continue;
                 most *= most;
                 double s0 = r.Surface[i], s1 = r.Surface[i + 1];
+                float[] fall = r.Fall != null ? r.Fall[i] : null;
                 int Sub = f.Length / 2 - 1;
                 for (int k = 0; k < Sub; k++)
                 {
@@ -670,7 +725,7 @@ namespace Ninefold.PlanetCore
                     if (beyond >= reach) continue;
                     if (n + Stride > near.Length) { Array.Resize(ref near, near.Length * 2); _near = near; }
                     near[n] = beyond < 0 ? 0 : beyond;
-                    near[n + 1] = Math.Max(0.0, s0 + (s1 - s0) * u) + free;
+                    near[n + 1] = Math.Max(0.0, fall == null ? s0 + (s1 - s0) * u : SurfaceAt(r, i, u)) + free;
                     // The strip beside the banks over which the land is eased to the bank top: wider by a bigger river.
                     near[n + 2] = Math.Min(120.0, Math.Max(14.0, 10.0 + 4.0 * width)) + grid;
                     near[n + 3] = c != null ? c[k] + (c[k + 1] - c[k]) * t : 0.0;
@@ -840,7 +895,7 @@ namespace Ninefold.PlanetCore
                 double u = (k + bestT) / Sub;
                 best.Near = true; best.Reach = _items[bestQ]; best.Distance = bestD; best.HalfWidth = bestHalf;
                 best.Depth = DepthOf(bestArea); best.AreaKm2 = bestArea; best.Dry = r.Dry;
-                best.Surface = r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * u;
+                best.Surface = SurfaceAt(r, i, u);
                 best.Lake = r.Lake[i] != 0 && r.Lake[i + 1] != 0 ? r.Lake[i] : 0;
                 best.FlowX = l > 1e-6 ? vx / l : 0; best.FlowZ = l > 1e-6 ? vz / l : 0;
                 double run = Math.Sqrt((r.X[i + 1] - r.X[i]) * (double)(r.X[i + 1] - r.X[i]) + (r.Z[i + 1] - r.Z[i]) * (double)(r.Z[i + 1] - r.Z[i]));

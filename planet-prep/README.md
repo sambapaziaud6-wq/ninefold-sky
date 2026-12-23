@@ -352,8 +352,12 @@ with room to go far round, so `Found` is false only when there is truly no way.
   levee, only a slightly deeper bed, and the water is the sea's (`Kind` Sea, `Salt` 1). Before, a brook whose
   drawn surface was a hand above the sea kept its banks across the sea bed: a strip of land with a ditch along
   it, at 879 of 10,000 lines looked at near river mouths. `Ribbon` gives `Continent.SunkRibbon` (-0.5) as the
-  water's altitude there, so the river's strip dips under the sea's sheet instead of lying on it. Still open: a
-  few brooks reach a steep coast some metres above the sea on an embankment and stop short at the beach.
+  water's altitude there, so the river's strip dips under the sea's sheet instead of lying on it.
+* A stream's heights are kept at the map's 250 m points and run straight between them, but a coast can fall to
+  the sea in less: a brook 18 m up one point from the sea arrived at the beach metres above it, on a bank of its
+  own. `RiverNet.MeetTheSea()` (called when the continent is put together) gives such last stretches the water's
+  height at each point of their curve, following the land down (`Reach.Fall`); read a stream's height along a
+  stretch with `RiverNet.SurfaceAt(reach, i, u)`, never by joining `Surface[i]` and `Surface[i + 1]` yourself.
 * `FreshWaterNear` no longer names a salty river mouth as fresh water.
 * How far inland the shore rules reach fades out smoothly (`Dem.SeaNearness`). Before, they switched along the
   height map's cell edges and left a step of up to 4.6 m across low coast land.

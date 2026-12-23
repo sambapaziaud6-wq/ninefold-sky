@@ -77,7 +77,7 @@ namespace Ninefold.PlanetCore
         public Continent(Dem dem, RiverNet rivers, LakeMap lakes, int seed = 9137)
         {
             Dem = dem; Rivers = rivers; Lakes = lakes; Seed = seed;
-            if (rivers != null) rivers.Land = (u, v) => dem.At(u, v);
+            if (rivers != null) { rivers.Land = (u, v) => dem.At(u, v); rivers.MeetTheSea(); }
         }
 
         /// <summary>
@@ -320,7 +320,7 @@ namespace Ninefold.PlanetCore
                 if (tl < 1e-9) { tx = 1; tz = 0; } else { tx /= tl; tz /= tl; }
                 double t = (double)k / last;
                 double half = Math.Max(RiverNet.HalfAt(r, i, t), 0.75 * grid);
-                double surface = r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * t;
+                double surface = RiverNet.SurfaceAt(r, i, t);
                 if (!inLake && surface < 0) surface = 0;                                   // the tidal reach never lies below the sea
                 // Middle, then both edges, each found from its neighbour.
                 if (k == 0) { wx = cx; wz = cz; } else { wx += cx - mid[k * 2 - 2]; wz += cz - mid[k * 2 - 1]; }
