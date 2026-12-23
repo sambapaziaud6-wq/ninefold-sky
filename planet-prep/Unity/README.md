@@ -9,6 +9,7 @@ game's own names. Core itself (`../Core/*.cs`) goes to `Assets/Scripts/PlanetCor
 | --- | --- | --- |
 | `CaveStreamer.cs` | `Assets/Scripts/World/` | Loads caves round the viewer as rock blocks with colliders. |
 | `PuddleField.cs` | `Assets/Scripts/World/` | Draws rain water standing on the ground round the viewer. |
+| `SnowAndRain.cs` | `Assets/Scripts/World/` | Steps the snow pack and standing water from the game's weather; falling snow flakes. |
 | `WaterLook.cs` | `Assets/Scripts/World/` | Materials of the new water shader for sea, lake, river, brook. |
 | `NinefoldWater.shader` | `Assets/Shaders/` | See-through water: refraction, colour by depth, sky mirror, foam line. |
 | `NinefoldPuddle.shader` | `Assets/Shaders/` | Thin sheet for puddles: dark wet ground, sky mirror, rain rings, ice. |
