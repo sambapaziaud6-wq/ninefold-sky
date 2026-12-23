@@ -21,13 +21,14 @@ namespace Ninefold.PlanetCore.Tests
         private const double Square = 9.375;
 
         // The land mesh as a tile draws it: straight between the corners of its squares.
-        private static double LandMesh(Continent w, double x, double z)
+        // The land as the game's tiles draw it: squares counted from (ox, oz), two triangles each.
+        private static double LandMesh(Continent w, double x, double z, double ox = 0.0, double oz = 0.0)
         {
-            double fx = x / Square, fz = z / Square;
+            double fx = (x - ox) / Square, fz = (z - oz) / Square;
             int i = (int)Math.Floor(fx + 1e-9), k = (int)Math.Floor(fz + 1e-9);
             double u = Math.Min(1.0, Math.Max(0.0, fx - i)), v = Math.Min(1.0, Math.Max(0.0, fz - k));
-            double h00 = w.Sample(i * Square, k * Square, Square).Ground, h10 = w.Sample((i + 1) * Square, k * Square, Square).Ground;
-            double h01 = w.Sample(i * Square, (k + 1) * Square, Square).Ground, h11 = w.Sample((i + 1) * Square, (k + 1) * Square, Square).Ground;
+            double h00 = w.Sample(ox + i * Square, oz + k * Square, Square).Ground, h10 = w.Sample(ox + (i + 1) * Square, oz + k * Square, Square).Ground;
+            double h01 = w.Sample(ox + i * Square, oz + (k + 1) * Square, Square).Ground, h11 = w.Sample(ox + (i + 1) * Square, oz + (k + 1) * Square, Square).Ground;
             return u >= v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
         }
 
@@ -146,11 +147,12 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(steps, Is.LessThan(checkedPoints / 25), "steps in the floor are the exception");
         }
 
-        [Test]
-        public void AMouthIsOneSkinWithTheLandAroundIt()
+        [TestCase(0.0, 0.0)]
+        [TestCase(0.0, 3.125)]
+        public void AMouthIsOneSkinWithTheLandAroundIt(double ox, double oz)
         {
             Continent w = World();
-            var net = new CaveNet(w);
+            var net = new CaveNet(w) { LandX0 = ox, LandZ0 = oz };                  // the game's tiles start 3.125 m off in z
             List<CaveSystem> caves = Around(net, -4, 4);
             Assert.That(caves.Count, Is.GreaterThan(3));
             int blocks = 0;
@@ -158,8 +160,8 @@ namespace Ninefold.PlanetCore.Tests
             {
                 // A block of 4 x 4 land squares round the mouth, 12 cubes to the square.
                 double cube = Square / 12.0;
-                int q = (int)Math.Floor(s.Mouth.X / Square) - 2, r = (int)Math.Floor(s.Mouth.Z / Square) - 2;
-                double x0 = q * Square, z0 = r * Square, y0 = Math.Floor(s.Mouth.Y) - 14.0;
+                int q = (int)Math.Floor((s.Mouth.X - ox) / Square) - 2, r = (int)Math.Floor((s.Mouth.Z - oz) / Square) - 2;
+                double x0 = ox + q * Square, z0 = oz + r * Square, y0 = Math.Floor(s.Mouth.Y) - 14.0;
                 int nx = 48, ny = 56, nz = 48;
                 Assert.That(net.OpensLand(q + 2, r + 2), Is.True, "the land square at the mouth is left out");
                 var squares = new List<int>();
@@ -174,7 +176,7 @@ namespace Ninefold.PlanetCore.Tests
                 Assert.That(mouthListed, Is.True, "the mouth's square is among the cave's open squares");
                 Assert.That(net.OpensLand(q + 40, r - 40), Is.False);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                CaveMesh mesh = CaveMesher.Build(net, x0, y0, z0, nx, ny, nz, cube, (x, z) => LandMesh(w, x, z));
+                CaveMesh mesh = CaveMesher.Build(net, x0, y0, z0, nx, ny, nz, cube, (x, z) => LandMesh(w, x, z, ox, oz));
                 Assert.That(sw.Elapsed.TotalSeconds, Is.LessThan(4.0));
                 Assert.That(mesh.Empty, Is.False);
                 Assert.That(mesh.Triangles.Length % 3, Is.EqualTo(0));
@@ -206,8 +208,8 @@ namespace Ninefold.PlanetCore.Tests
                 for (int v = 0; v < mesh.Positions.Length; v += 3)
                 {
                     double x = mesh.Positions[v], y = mesh.Positions[v + 1], z = mesh.Positions[v + 2];
-                    double land = LandMesh(w, x, z);
-                    bool open = net.OpensLand((int)Math.Floor(x / Square + 1e-6), (int)Math.Floor(z / Square + 1e-6));
+                    double land = LandMesh(w, x, z, ox, oz);
+                    bool open = net.OpensLand((int)Math.Floor((x - ox) / Square + 1e-6), (int)Math.Floor((z - oz) / Square + 1e-6));
                     if (net.Distance(s, new Vec3d(x, y, z)) > 3.0)
                     {
                         Assert.That(y, Is.EqualTo(land).Within(0.03), "ground drawn off the land mesh");
@@ -215,7 +217,7 @@ namespace Ninefold.PlanetCore.Tests
                         onLand++;
                     }
                     else if (!open && x > x0 + 0.01 && x < x0 + nx * cube - 0.01 && z > z0 + 0.01 && z < z0 + nz * cube - 0.01
-                             && Math.Abs(x / Square - Math.Round(x / Square)) > 0.01 && Math.Abs(z / Square - Math.Round(z / Square)) > 0.01)
+                             && Math.Abs((x - ox) / Square - Math.Round((x - ox) / Square)) > 0.01 && Math.Abs((z - oz) / Square - Math.Round((z - oz) / Square)) > 0.01)
                         Assert.That(y, Is.LessThan(land - 0.8), "a cave wall within 0.8 m of the surface under a land square that is kept");
                 }
                 Assert.That(onLand, Is.GreaterThan(50), "the block draws the ground of its open squares");
@@ -223,24 +225,25 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(blocks, Is.GreaterThan(3));
         }
 
-        [Test]
-        public void BlocksMeetWithoutASeamAndEmptyOnesAreKnownBeforehand()
+        [TestCase(0.0, 0.0)]
+        [TestCase(0.0, 3.125)]
+        public void BlocksMeetWithoutASeamAndEmptyOnesAreKnownBeforehand(double ox, double oz)
         {
             Continent w = World();
-            var net = new CaveNet(w);
+            var net = new CaveNet(w) { LandX0 = ox, LandZ0 = oz };
             List<CaveSystem> caves = Around(net, -4, 4);
             double cube = Square / 10.0, side = 3 * Square;                          // blocks of three land squares, as the game streams them
             int n = 30, shared = 0, built = 0, skipped = 0;
             foreach (CaveSystem s in caves.GetRange(0, Math.Min(4, caves.Count)))
             {
-                int bx = (int)Math.Floor(s.Mouth.X / side), bz = (int)Math.Floor(s.Mouth.Z / side), by = (int)Math.Floor(s.Mouth.Y / side);
+                int bx = (int)Math.Floor((s.Mouth.X - ox) / side), bz = (int)Math.Floor((s.Mouth.Z - oz) / side), by = (int)Math.Floor(s.Mouth.Y / side);
                 var meshes = new Dictionary<(int, int, int), CaveMesh>();
                 for (int i = -1; i <= 1; i++)
                     for (int j = -1; j <= 1; j++)
                         for (int k = -1; k <= 1; k++)
                         {
-                            double x0 = (bx + i) * side, y0 = (by + j) * side, z0 = (bz + k) * side;
-                            CaveMesh m = CaveMesher.Build(net, x0, y0, z0, n, n, n, cube, (x, z) => LandMesh(w, x, z));
+                            double x0 = ox + (bx + i) * side, y0 = (by + j) * side, z0 = oz + (bz + k) * side;
+                            CaveMesh m = CaveMesher.Build(net, x0, y0, z0, n, n, n, cube, (x, z) => LandMesh(w, x, z, ox, oz));
                             bool touches = net.Touches(x0, y0, z0, x0 + side, y0 + side, z0 + side);
                             if (!m.Empty) Assert.That(touches, Is.True, $"a block with cave in it was called empty, cave {s.Id} block {i} {j} {k}");
                             if (touches) built++; else skipped++;
@@ -254,7 +257,7 @@ namespace Ninefold.PlanetCore.Tests
                     {
                         var next = (i + (axis == 0 ? 1 : 0), j + (axis == 1 ? 1 : 0), k + (axis == 2 ? 1 : 0));
                         if (!meshes.TryGetValue(next, out CaveMesh other) || e.Value.Empty || other.Empty) continue;
-                        double face = ((axis == 0 ? bx + i : axis == 1 ? by + j : bz + k) + 1) * side;
+                        double face = ((axis == 0 ? bx + i : axis == 1 ? by + j : bz + k) + 1) * side + (axis == 0 ? ox : axis == 2 ? oz : 0.0);
                         var mine = OnFace(e.Value, axis, face); var theirs = OnFace(other, axis, face);
                         foreach (KeyValuePair<(int, int, int), List<int>> v in mine)
                         {
@@ -301,7 +304,7 @@ namespace Ninefold.PlanetCore.Tests
             double pa = mesh.Positions[a * 3 + axis], pb = mesh.Positions[b * 3 + axis];
             if (axis == 1) return (Math.Abs(pa - from) < 1e-3 && Math.Abs(pb - from) < 1e-3);
             // On a face of the block, or on a line between land squares.
-            double ra = pa / Square, rb = pb / Square;
+            double ra = (pa - from) / Square, rb = (pb - from) / Square;      // from is a corner of the land's squares
             return Math.Abs(ra - Math.Round(ra)) < 1e-4 && Math.Abs(rb - Math.Round(rb)) < 1e-4 && Math.Abs(pa - pb) < 1e-3;
         }
     }

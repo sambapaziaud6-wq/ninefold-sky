@@ -202,8 +202,10 @@ places).
 **The mouth and the land.** The land tiles are a height field and cannot have a hole, so the squares of
 the land mesh that a cave breaks through are left out and the cave draws them itself:
 
-- `LandSquare` (9.375 m, the game's `LandTiles.Spacing`) is the land mesh's square size.
-- `OpensLand(qx, qz)` is true for the square from `(qx, qz) * LandSquare` to the next corner when a cave
+- `LandSquare` (9.375 m, the game's `LandTiles.Spacing`) is the land mesh's square size. `LandX0`, `LandZ0` say
+  where its squares start (the tiles' origin less whole squares; the game's tiles start 3.125 m off in z).
+  Set them before the first question: blocks, open squares and the mouth's skin are all counted from there.
+- `OpensLand(qx, qz)` is true for the square from `(LandX0 + qx * LandSquare, LandZ0 + qz * LandSquare)` to the next corner when a cave
   comes within 2.5 m of its ground. The land tile leaves those squares out of its mesh and its collider.
 - `CaveMesher.Build(caves, x0, y0, z0, nx, ny, nz, cube, landHeight)` makes one block of cave as a
   `CaveMesh` (positions, normals, triangles wound for Unity, front towards the air). The block has

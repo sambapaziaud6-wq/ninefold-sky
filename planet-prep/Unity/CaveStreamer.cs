@@ -32,6 +32,8 @@ public sealed class CaveStreamer : MonoBehaviour
     public const double Square = 9.375;                       // WIRE: must equal LandTiles.Spacing
     public const double Side = Square * SquaresPerBlock;
     public const double Cube = Square / CubesPerSquare;
+    /// <summary>Where the land tiles' squares start (the remainder of the tiles' origin by Square): blocks and squares are counted from here.</summary>
+    public static double OriginX, OriginZ;
 
     [Tooltip("Blocks whose nearest point is within this many metres of the viewer are loaded.")]
     public float LoadRadius = 80f;
@@ -70,14 +72,16 @@ public sealed class CaveStreamer : MonoBehaviour
     /// tile's own two-triangle surface between its corners, not the exact ground); it is called from worker
     /// threads. gameYOfSeaLevel: what altitude 0 is in game Y (-60).
     /// </summary>
-    public static CaveStreamer Begin(Continent world, Func<double, double, double> landMeshAltitude, double gameYOfSeaLevel, Transform viewer, Material rock, int groundLayer)
+    public static CaveStreamer Begin(Continent world, Func<double, double, double> landMeshAltitude, double gameYOfSeaLevel, Transform viewer, Material rock, int groundLayer, double landX0 = 0.0, double landZ0 = 0.0)
     {
         if (Instance == null)
         {
             var go = new GameObject("Caves");
             Instance = go.AddComponent<CaveStreamer>();
         }
-        Instance._caves = new CaveNet(world) { LandSquare = Square };
+        // WIRE: landX0, landZ0 = the tiles' origin less whole squares (tiles from (-1200, -400): 0 and 3.125).
+        OriginX = landX0; OriginZ = landZ0;
+        Instance._caves = new CaveNet(world) { LandSquare = Square, LandX0 = landX0, LandZ0 = landZ0 };
         Instance._landMeshAltitude = landMeshAltitude;
         Instance._gameYOfSeaLevel = gameYOfSeaLevel;
         Instance._viewer = viewer;
@@ -89,7 +93,7 @@ public sealed class CaveStreamer : MonoBehaviour
     /// <summary>The caves, for land tiles (OpensLand), for placing things (Inside) and for tests.</summary>
     public CaveNet Caves => _caves;
 
-    /// <summary>True when the land tiles must leave out the square whose south-west corner is (qx, qz) * Square.</summary>
+    /// <summary>True when the land tiles must leave out the square whose south-west corner is (OriginX + qx * Square, OriginZ + qz * Square).</summary>
     public static bool OpensLand(int qx, int qz) => Instance != null && Instance._caves != null && Instance._caves.OpensLand(qx, qz);
 
     /// <summary>True when a point (game coordinates) is in the air of a cave.</summary>
@@ -116,7 +120,7 @@ public sealed class CaveStreamer : MonoBehaviour
     // Which blocks are wanted, nearest first; which are too far.
     private void Scan(Vector3 at)
     {
-        double ax = at.x, ay = at.y - _gameYOfSeaLevel, az = at.z;
+        double ax = at.x - OriginX, ay = at.y - _gameYOfSeaLevel, az = at.z - OriginZ;
         int reach = Mathf.CeilToInt(LoadRadius / (float)Side);
         int cx = (int)Math.Floor(ax / Side), cy = (int)Math.Floor(ay / Side), cz = (int)Math.Floor(az / Side);
         _order.Clear();
@@ -132,7 +136,7 @@ public sealed class CaveStreamer : MonoBehaviour
         // The ground of every mouth within MouthRadius, however far the rest of the cave is.
         _mouthNear.Clear();
         _near.Clear();
-        _caves.Near(ax, az, MouthRadius, _near);
+        _caves.Near(at.x, at.z, MouthRadius, _near);
         for (int s = 0; s < _near.Count; s++)
         {
             long[] keys = MouthBlocks(_near[s]);
@@ -181,7 +185,7 @@ public sealed class CaveStreamer : MonoBehaviour
             double low = double.MaxValue, high = double.MinValue;
             for (int c = 0; c < 4; c++)
             {
-                double y = _landMeshAltitude((q + (c & 1)) * Square, (r + (c >> 1)) * Square);
+                double y = _landMeshAltitude(OriginX + (q + (c & 1)) * Square, OriginZ + (r + (c >> 1)) * Square);
                 if (y < low) low = y;
                 if (y > high) high = y;
             }
@@ -221,7 +225,7 @@ public sealed class CaveStreamer : MonoBehaviour
             {
                 try
                 {
-                    double x0 = bx * Side, y0 = by * Side, z0 = bz * Side;
+                    double x0 = OriginX + bx * Side, y0 = by * Side, z0 = OriginZ + bz * Side;
                     if (!caves.Touches(x0, y0, z0, x0 + Side, y0 + Side, z0 + Side)) block.Empty = true;
                     else
                     {
@@ -270,7 +274,7 @@ public sealed class CaveStreamer : MonoBehaviour
 
         var go = new GameObject(mesh.name);
         go.transform.SetParent(transform, false);
-        go.transform.position = new Vector3((float)(bx * Side), (float)(by * Side + _gameYOfSeaLevel), (float)(bz * Side));
+        go.transform.position = new Vector3((float)(OriginX + bx * Side), (float)(by * Side + _gameYOfSeaLevel), (float)(OriginZ + bz * Side));
         go.layer = GroundLayer;
         go.isStatic = false;
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -325,7 +329,7 @@ public sealed class CaveStreamer : MonoBehaviour
     /// <summary>True when every block within <paramref name="metres"/> of a place (game coordinates) is loaded with its collider. For teleports and tests: wait for this before letting a body fall.</summary>
     public bool ReadyAround(Vector3 at, float metres)
     {
-        double ax = at.x, ay = at.y - _gameYOfSeaLevel, az = at.z;
+        double ax = at.x - OriginX, ay = at.y - _gameYOfSeaLevel, az = at.z - OriginZ;
         int reach = Mathf.CeilToInt(metres / (float)Side);
         int cx = (int)Math.Floor(ax / Side), cy = (int)Math.Floor(ay / Side), cz = (int)Math.Floor(az / Side);
         for (int bz = cz - reach; bz <= cz + reach; bz++)

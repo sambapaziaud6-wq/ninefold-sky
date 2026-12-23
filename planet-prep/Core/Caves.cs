@@ -74,6 +74,12 @@ namespace Ninefold.PlanetCore
         public const double Cell = 1600.0;
         /// <summary>The spacing of the land mesh the player walks on, metres. Set it before the first question.</summary>
         public double LandSquare = 9.375;
+        /// <summary>
+        /// Where the land mesh's squares start: square (q, r) runs from LandX0 + q * LandSquare to the next, and
+        /// from LandZ0 + r * LandSquare north. The game's tiles start at (-1200, -400), which in z is 3.125 m off
+        /// a grid through the origin: give that remainder here. Set them before the first question.
+        /// </summary>
+        public double LandX0, LandZ0;
         /// <summary>Rectangles (x0, z0, x1, z1) no cave may start in or run under, such as hand-built terrain.</summary>
         public readonly List<double[]> NoCaves = new List<double[]>();
 
@@ -418,8 +424,8 @@ namespace Ninefold.PlanetCore
                     double x = b.Floor.X + (a.Floor.X - b.Floor.X) * t, z = b.Floor.Z + (a.Floor.Z - b.Floor.Z) * t;
                     double roof = b.Floor.Y + (a.Floor.Y - b.Floor.Y) * t + b.Height + (a.Height - b.Height) * t + Rough;
                     double half = b.HalfWidth + (a.HalfWidth - b.HalfWidth) * t + Rough + 1.5;
-                    int q0 = (int)Math.Floor((x - half) / LandSquare), q1 = (int)Math.Floor((x + half) / LandSquare);
-                    int r0 = (int)Math.Floor((z - half) / LandSquare), r1 = (int)Math.Floor((z + half) / LandSquare);
+                    int q0 = (int)Math.Floor((x - half - LandX0) / LandSquare), q1 = (int)Math.Floor((x + half - LandX0) / LandSquare);
+                    int r0 = (int)Math.Floor((z - half - LandZ0) / LandSquare), r1 = (int)Math.Floor((z + half - LandZ0) / LandSquare);
                     for (int rz = r0; rz <= r1; rz++)
                         for (int qx = q0; qx <= q1; qx++)
                         {
@@ -429,7 +435,7 @@ namespace Ninefold.PlanetCore
                             double low = double.MaxValue;
                             for (int c = 0; c < 4; c++)
                             {
-                                double gy = Ground((qx + (c & 1)) * LandSquare, (rz + (c >> 1)) * LandSquare);
+                                double gy = Ground(LandX0 + (qx + (c & 1)) * LandSquare, LandZ0 + (rz + (c >> 1)) * LandSquare);
                                 if (gy < low) low = gy;
                             }
                             if (low - roof < 2.5) s.Open.Add(key);
@@ -439,12 +445,12 @@ namespace Ninefold.PlanetCore
         }
 
         /// <summary>
-        /// True where the land mesh's square (qx, qz) (the one from qx * LandSquare to the next, likewise north)
+        /// True where the land mesh's square (qx, qz) (the one from LandX0 + qx * LandSquare to the next, likewise north from LandZ0)
         /// must be left out because a cave opens through it; the cave's mesh draws the ground there instead.
         /// </summary>
         public bool OpensLand(int qx, int qz)
         {
-            double x = (qx + 0.5) * LandSquare, z = (qz + 0.5) * LandSquare;
+            double x = LandX0 + (qx + 0.5) * LandSquare, z = LandZ0 + (qz + 0.5) * LandSquare;
             var near = Borrow();
             Near(x, z, LandSquare, near);
             long key = ((long)qx << 32) ^ (uint)qz;
@@ -482,8 +488,8 @@ namespace Ninefold.PlanetCore
                     touched = box[n * 6] <= x1 + 1 && box[n * 6 + 1] >= x0 - 1 && box[n * 6 + 2] <= y1 + 1 && box[n * 6 + 3] >= y0 - 1 && box[n * 6 + 4] <= z1 + 1 && box[n * 6 + 5] >= z0 - 1;
                 if (touched || s.Open.Count == 0) continue;
                 // The ground of an opened square, and the cutting between it and the cave below.
-                int qa = (int)Math.Floor(x0 / LandSquare + 1e-9), qb = (int)Math.Ceiling(x1 / LandSquare - 1e-9) - 1;
-                int ra = (int)Math.Floor(z0 / LandSquare + 1e-9), rb = (int)Math.Ceiling(z1 / LandSquare - 1e-9) - 1;
+                int qa = (int)Math.Floor((x0 - LandX0) / LandSquare + 1e-9), qb = (int)Math.Ceiling((x1 - LandX0) / LandSquare - 1e-9) - 1;
+                int ra = (int)Math.Floor((z0 - LandZ0) / LandSquare + 1e-9), rb = (int)Math.Ceiling((z1 - LandZ0) / LandSquare - 1e-9) - 1;
                 for (int r = ra; r <= rb && !touched; r++)
                     for (int q = qa; q <= qb && !touched; q++)
                     {
@@ -491,7 +497,7 @@ namespace Ninefold.PlanetCore
                         double low = double.MaxValue, high = double.MinValue;
                         for (int c = 0; c < 4; c++)
                         {
-                            double gy = Ground((q + (c & 1)) * LandSquare, (r + (c >> 1)) * LandSquare);
+                            double gy = Ground(LandX0 + (q + (c & 1)) * LandSquare, LandZ0 + (r + (c >> 1)) * LandSquare);
                             if (gy < low) low = gy; if (gy > high) high = gy;
                         }
                         touched = low - 9.0 <= y1 && high + 1.0 >= y0;

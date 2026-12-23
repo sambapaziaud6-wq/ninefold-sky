@@ -78,7 +78,8 @@ namespace Ninefold.PlanetCore
 
             // Which land squares are open, with one square of apron.
             int sx = (nx + per - 1) / per + 2, sz = (nz + per - 1) / per + 2;
-            int q0 = (int)Math.Round(x0 / square), r0 = (int)Math.Round(z0 / square);
+            int q0 = (int)Math.Round((x0 - caves.LandX0) / square), r0 = (int)Math.Round((z0 - caves.LandZ0) / square);
+            if (Math.Abs(caves.LandX0 + q0 * square - x0) > 1e-6 || Math.Abs(caves.LandZ0 + r0 * square - z0) > 1e-6) throw new ArgumentException("a block must start on a corner of the land's squares");
             var open = new bool[sx * sz];
             bool anyOpen = false;
             for (int j = 0; j < sz; j++)

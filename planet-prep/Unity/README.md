@@ -20,14 +20,19 @@ Shaders found only by `Shader.Find` are stripped from a build: add both to *Alwa
 ## Caves
 
 1. **Start.** After the world is loaded (where `PlanetWorld` creates `LandTiles`):
-   `CaveStreamer.Begin(world, landMeshAltitude, -60, viewer, rockMaterial, groundLayer)`.
+   `CaveStreamer.Begin(world, landMeshAltitude, -60, viewer, rockMaterial, groundLayer, landX0, landZ0)`.
+   `landX0, landZ0` say where the tiles' squares start: the tiles' origin less whole squares. With tiles
+   from (-1200, -400) that is `0` and `3.125` (-400 = -43 x 9.375 + 3.125). Square `(q, r)` then runs from
+   `(landX0 + q * 9.375, landZ0 + r * 9.375)`, which is exactly one tile cell, so a cell is left out when
+   `OpensLand(q, r)` is true for ITS square and no other.
    - `landMeshAltitude(x, z)` must be the altitude of the land tile's own surface: straight between the
      tile's corners at `LandTiles.Spacing`, split along the same diagonal the tile's triangles use. In
      Core's tests that is the diagonal from corner (i, k) to (i + 1, k + 1) with `u >= v` choosing the
      triangle through (i + 1, k); check it against the tile's index order and mirror the function if the
      tile uses the other diagonal. It is called from worker threads.
    - `groundLayer`: the layer of the land tiles, so that the player's ground checks see the rock.
-   - `CaveStreamer.Square` must equal `LandTiles.Spacing` (9.375).
+   - `CaveStreamer.Square` must equal `LandTiles.Spacing` (9.375). Index a cell as `q = round((cellX - landX0) / 9.375)`,
+     likewise `r`; never `floor(x / 9.375)` of a world position.
 2. **Leave the opened squares out of the land.** When a land tile builds its mesh and its collider, skip
    both triangles of every square (qx, qz) for which `CaveStreamer.OpensLand(qx, qz)` is true (the square
    from `(qx, qz) * Spacing` to the next corner). The streamer must exist before the first tile is built,
