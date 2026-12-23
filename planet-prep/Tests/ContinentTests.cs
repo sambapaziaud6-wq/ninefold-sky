@@ -575,6 +575,27 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(ledge.SlopeDegrees, Is.LessThanOrEqualTo(20.0));
             Assert.That(Math.Sqrt(Math.Pow(ledge.X - px, 2) + Math.Pow(ledge.Z - pz, 2)), Is.LessThan(12000));
             Assert.That(w.Sample(ledge.X, ledge.Z).Wet, Is.False);
+            // A true shoulder: no stream through the hall's ground, and room beside it for the stream's valley.
+            Assert.That(w.StreamWithin(ledge.X, ledge.Z, 200), Is.GreaterThanOrEqualTo(60 + Continent.StreamClear), "a stream runs too near the ledge");
+            // Built on as it lies: registered as natural ground, no valley is cut into it, and beyond it the
+            // ground still comes down to the stream without a wall.
+            Continent built = Continent.Load(Folder());
+            Pad kept = built.KeepNatural(ledge.X, ledge.Z, 60);
+            Assert.That(kept.Outer, Is.InRange(68.0, 100.0));
+            double steepest = 0;
+            for (double dx = -120; dx <= 120; dx += 4)
+                for (double dz = -120; dz <= 120; dz += 4)
+                {
+                    double d = Math.Sqrt(dx * dx + dz * dz);
+                    GroundSample g = built.Sample(ledge.X + dx, ledge.Z + dz);
+                    if (d <= 60)
+                    {
+                        Assert.That(g.Wet, Is.False, "water on the ledge");
+                        Assert.That(g.Cut, Is.LessThan(0.01), "a stream's valley cuts into the ledge");
+                    }
+                    else if (!g.Wet) steepest = Math.Max(steepest, Math.Abs(built.Sample(ledge.X + dx + 2, ledge.Z + dz).Ground - g.Ground) / 2);
+                }
+            Assert.That(steepest, Is.LessThan(4.0), "a wall stands beside the ledge");
             // And a stairway climbs to it from the green country below: here, from the first sound village
             // site on the way down toward Willowmere.
             double t = 0.35; Continent.Site below = default;

@@ -29,6 +29,8 @@ namespace Ninefold.PlanetCore
         /// <summary>The same slope as rise per metre travelled east and per metre travelled north (so a
         /// face that looks north has a negative SlopeNorth).</summary>
         public double SlopeEast, SlopeNorth;
+        /// <summary>How many metres the valleys of the streams near have lowered the land here (0 away from them).</summary>
+        public double Cut;
 
         public double Depth => double.IsNaN(Water) ? 0.0 : Math.Max(0.0, Water - Ground);
         public bool Wet => !double.IsNaN(Water) && Water > Ground;
@@ -42,6 +44,12 @@ namespace Ninefold.PlanetCore
     public sealed class Pad
     {
         public double X, Z, Altitude, Inner, Outer;
+        /// <summary>
+        /// True for ground that is built on as it lies (a mountain hall on terraces): nothing is levelled and
+        /// the fine relief stays, but no stream's valley is cut inside <see cref="Inner"/>; the valley sides
+        /// form between there and <see cref="Outer"/>. <see cref="Altitude"/> is not used.
+        /// </summary>
+        public bool Natural;
     }
 
     /// <summary>
@@ -483,7 +491,7 @@ namespace Ninefold.PlanetCore
                 for (int k = 0; k < around; k++)
                 {
                     double a = 2 * Math.PI * k / around + r * 0.013, cx = x + Math.Cos(a) * r, cz = z + Math.Sin(a) * r;
-                    if (!TrySite(cx, cz, radius, maxSlopeDegrees, waterWithin, out Site site)) continue;
+                    if (!TrySite(cx, cz, radius, maxSlopeDegrees, waterWithin, false, out Site site)) continue;
                     // Nearest first; among near-equals the gentler ground with water a short walk away wins.
                     double score = r + 12.0 * site.SlopeDegrees + (waterWithin > 0 ? 0.25 * Math.Abs(site.WaterDistance - (radius + 60.0)) : 0);
                     if (score < bestScore) { bestScore = score; best = site; }
@@ -499,7 +507,48 @@ namespace Ninefold.PlanetCore
         /// shoulder of that peak at the height wanted). Mountain ground is rarely level (on the Cloudspear
         /// between 2,400 and 3,300 m only one place in forty is under 14 degrees), so ground up to 20 degrees
         /// is taken: build such a hall on terraces, not on one levelled pad. Water may be a longer walk.
+        /// Terraces follow the ground, so the place must be a true shoulder: no stream runs through it or
+        /// within <see cref="StreamClear"/> of its edge (a village on a levelled pad may have a brook through
+        /// it; this may not). Register the found site with <see cref="KeepNatural"/>, so the valley of the
+        /// stream beside it stays outside the terraces.
         /// </summary>
+        /// <summary>The room a mountain hall keeps between its ground and the nearest stream, for the valley side.</summary>
+        public const double StreamClear = 30.0;
+
+        /// <summary>
+        /// How far it is from a place to the nearest stream channel (running or a dry wash), looking out to
+        /// <paramref name="max"/> metres; <paramref name="max"/> itself when there is none. Good to about four
+        /// metres; meant for laying out a site once, not for every frame.
+        /// </summary>
+        public double StreamWithin(double x, double z, double max)
+        {
+            for (double r = 0; r < max; r += 4.0)
+            {
+                int around = r <= 0 ? 1 : Math.Max(12, (int)(2 * Math.PI * r / 5.0));
+                for (int k = 0; k < around; k++)
+                {
+                    double a = 2 * Math.PI * k / around;
+                    GroundSample g = Sample(x + Math.Cos(a) * r, z + Math.Sin(a) * r);
+                    if (g.Reach >= 0 && g.RiverDistance <= g.RiverHalfWidth) return r;
+                }
+            }
+            return max;
+        }
+
+        /// <summary>
+        /// Registers ground that is built on as it lies (a mountain hall on terraces, out to
+        /// <paramref name="inner"/> metres): no stream's valley is cut into it, and the valley side of the
+        /// nearest stream forms between its edge and that stream. Call it while loading, like
+        /// <see cref="AddPad"/>, before any thread reads the ground.
+        /// </summary>
+        public Pad KeepNatural(double x, double z, double inner)
+        {
+            double stream = StreamWithin(x, z, inner + 40.0);
+            var pad = new Pad { X = x, Z = z, Inner = inner, Outer = Math.Max(inner + 8.0, stream - 1.0), Natural = true };
+            AddPad(pad);
+            return pad;
+        }
+
         public Site FindSiteBetween(double x, double z, double radius, double minAltitude, double maxAltitude,
             double search = 12000.0, double maxSlopeDegrees = 20.0, double waterWithin = 600.0)
         {
@@ -514,7 +563,7 @@ namespace Ninefold.PlanetCore
                     // The cheap question first: is the land here in the band at all?
                     double broad = HeightBroad(cx, cz);
                     if (broad < minAltitude - 40.0 || broad > maxAltitude + 40.0) continue;
-                    if (!TrySite(cx, cz, radius, maxSlopeDegrees, waterWithin, out Site site)) continue;
+                    if (!TrySite(cx, cz, radius, maxSlopeDegrees, waterWithin, true, out Site site)) continue;
                     if (site.Altitude < minAltitude || site.Altitude > maxAltitude) continue;
                     double score = r + 40.0 * site.SlopeDegrees;
                     if (score < bestScore) { bestScore = score; best = site; }
@@ -524,7 +573,7 @@ namespace Ninefold.PlanetCore
             return best;
         }
 
-        private bool TrySite(double cx, double cz, double radius, double maxSlopeDegrees, double waterWithin, out Site site)
+        private bool TrySite(double cx, double cz, double radius, double maxSlopeDegrees, double waterWithin, bool clearOfStreams, out Site site)
         {
             site = new Site { X = cx, Z = cz };
             double limit = Math.Tan(maxSlopeDegrees * Math.PI / 180.0);
@@ -557,11 +606,13 @@ namespace Ninefold.PlanetCore
                 else if (WashNear(cx, cz, waterWithin, out _, out _, out d)) { site.WaterDistance = d; site.NeedsWell = true; }
                 else return false;
             }
+            // Room between the hall's ground and the nearest stream for that stream's valley side.
+            if (clearOfStreams && StreamWithin(cx, cz, radius + StreamClear) < radius + StreamClear) return false;
             site.Found = true;
             return true;
         }
 
-        private double ApplyPads(double x, double z, double natural, ref double calm)
+        private double ApplyPads(double x, double z, double natural, ref double calm, ref double uncut)
         {
             if (_pads.Count == 0) return natural;
             if (!_pads.TryGetValue(PadKey((int)Math.Floor(x / PadBlock), (int)Math.Floor(z / PadBlock)), out List<Pad> list)) return natural;
@@ -571,6 +622,8 @@ namespace Ninefold.PlanetCore
                 double dx = x - pad.X, dz = z - pad.Z, d2 = dx * dx + dz * dz;
                 if (d2 >= pad.Outer * pad.Outer) continue;
                 double t = Smooth(pad.Inner, pad.Outer, Math.Sqrt(d2));
+                uncut *= t;
+                if (pad.Natural) continue;
                 natural = pad.Altitude + (natural - pad.Altitude) * t;
                 calm *= t;
             }
@@ -661,8 +714,8 @@ namespace Ninefold.PlanetCore
                 calm *= 1 - shoreHold * (1 - still);
             }
             else if (lake != null && rel < 0) calm *= 1 - hold;
-            double padCalm = 1.0;
-            double site = ApplyPads(x, z, h, ref padCalm);
+            double padCalm = 1.0, uncut = 1.0;
+            double site = ApplyPads(x, z, h, ref padCalm, ref uncut);
             calm *= padCalm;
             double natural = site + (calm > 0 ? calm * Detail(x, z, slope) : 0.0);
 
@@ -753,8 +806,12 @@ namespace Ninefold.PlanetCore
             if (!shaped)
             {
                 double sideGrade = 0.66 + 0.24 * Noise.Fbm(p, 1300.0, 2, 0.5, Seed + 71);
-                double cutting = padCalm * Smooth(0.5, 4.0, natural - level);
-                if (Rivers.Beside(u0, v0, sideGrade, cutting, grid, natural, out double beside)) ground = beside;
+                double cutting = uncut * Smooth(0.5, 4.0, natural - level);
+                if (Rivers.Beside(u0, v0, sideGrade, cutting, grid, natural, out double beside))
+                {
+                    if (beside < natural) g.Cut = natural - beside;
+                    ground = beside;
+                }
             }
 
             g.Ground = ground;

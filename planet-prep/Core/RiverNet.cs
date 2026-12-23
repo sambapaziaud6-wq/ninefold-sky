@@ -235,6 +235,7 @@ namespace Ninefold.PlanetCore
                     int total = 0;
                     for (int b = 0; b < _bw * _bh; b++) { _start[b] = total; total += counts[b] * 2; counts[b] = 0; }
                     _start[_bw * _bh] = total;
+                    _cells = new int[_bw * _bh][][];
                     _items = new int[total];
                 }
             }
@@ -512,6 +513,58 @@ namespace Ninefold.PlanetCore
         [ThreadStatic] private static double _nearX, _nearZ, _nearGrid;
 
         /// <summary>
+        /// How far beyond its banks a stretch can matter: a brook that lies in no deep valley stills and eases
+        /// the land for a few tens of metres only, and most places can pass it by. <paramref name="most"/> is
+        /// the farthest a piece of it can lie from a place and still have its banks within that.
+        /// </summary>
+        private static double ReachOf(double halfRing, float[] cut, double grid, out double most)
+        {
+            double halfMost = Math.Max(halfRing, 0.75 * grid);
+            double stripMost = Math.Min(120.0, Math.Max(14.0, 10.0 + 4.0 * halfRing)) + grid;
+            double reach = Math.Max(Math.Min(2.5 * stripMost, BesideReach), stripMost);
+            if (cut != null) reach = Math.Max(reach, Math.Min(60.0, 4.0 + 1.5 * halfMost) + Math.Max(1.5 * cut[cut.Length - 1] / SideLeast, stripMost));
+            if (reach > BesideReach) reach = BesideReach;
+            most = reach + halfMost + 0.8 * grid + 7.0;                // the bank takes up 0.8 grid + 7 m beyond the channel at most
+            return reach;
+        }
+
+        private const int CellsAcross = 8;                            // each square kilometre keeps short lists for 125 m cells
+        private const double CellGrid = 12.0;                         // ... good for readings with a grid up to this
+        private int[][][] _cells;
+
+        /// <summary>For each 125 m cell of a square kilometre, the stretches that can matter anywhere in it.</summary>
+        private int[][] CellsOf(int b, int bx, int bz)
+        {
+            int[][] cells = System.Threading.Volatile.Read(ref _cells[b]);
+            if (cells != null) return cells;
+            var lists = new List<int>[CellsAcross * CellsAcross];
+            double size = Block / CellsAcross, corner = size * 0.7072, ox = _x0 + bx * Block, oz = _z0 + bz * Block;
+            for (int q = _start[b]; q < _start[b + 1]; q += 2)
+            {
+                Reach r = Reaches[_items[q]]; int i = _items[q + 1];
+                if (r.Lake[i] != 0 && r.Lake[i + 1] != 0) continue;
+                float[] f = FineOf(r, i);
+                float[] ring = r.Ring; int o = i * 4;
+                ReachOf(ring[o + 3], Land != null ? CutOf(r, i, f) : null, CellGrid, out double most);
+                double far = most + ring[o + 2] + corner;             // from a cell's middle, to cover its corners
+                int x0 = Math.Max(0, (int)Math.Floor((ring[o] - far - ox) / size)), x1 = Math.Min(CellsAcross - 1, (int)Math.Floor((ring[o] + far - ox) / size));
+                int z0 = Math.Max(0, (int)Math.Floor((ring[o + 1] - far - oz) / size)), z1 = Math.Min(CellsAcross - 1, (int)Math.Floor((ring[o + 1] + far - oz) / size));
+                for (int iz = z0; iz <= z1; iz++)
+                    for (int ix = x0; ix <= x1; ix++)
+                    {
+                        double dx = ox + (ix + 0.5) * size - ring[o], dz = oz + (iz + 0.5) * size - ring[o + 1];
+                        if (dx * dx + dz * dz >= far * far) continue;
+                        (lists[iz * CellsAcross + ix] ?? (lists[iz * CellsAcross + ix] = new List<int>())).Add(q);
+                    }
+            }
+            cells = new int[lists.Length][];
+            for (int k = 0; k < lists.Length; k++) cells[k] = lists[k] != null ? lists[k].ToArray() : Array.Empty<int>();
+            // A second thread may build the same lists at once; both results are identical.
+            System.Threading.Volatile.Write(ref _cells[b], cells);
+            return cells;
+        }
+
+        /// <summary>
         /// Every piece of stream within <see cref="BesideReach"/> of a place: how far the place lies beyond
         /// its banks, how high its bank top stands, how wide the strip is over which the land is eased to it,
         /// and how deep the stream lies in the broad land there. Kept for the next question about the same place.
@@ -526,25 +579,31 @@ namespace Ninefold.PlanetCore
             int b = bz * _bw + bx;
             double[] near = _near ?? (_near = new double[256]);
             int n = 0;
-            double slack = 0.8 * grid + 7.0;                          // the most a bank can take up beyond the channel
-            for (int q = _start[b]; q < _start[b + 1]; q += 2)
+            // The stretches worth a look: for ordinary readings a short list kept for this part of the square
+            // kilometre, for coarse ones (far land) every stretch of the square.
+            int first = _start[b], count = (_start[b + 1] - first) / 2;
+            int[] few = null;
+            if (grid <= CellGrid)
             {
+                int ix = (int)((x - (_x0 + bx * Block)) * (CellsAcross / Block)), iz = (int)((z - (_z0 + bz * Block)) * (CellsAcross / Block));
+                if (ix < 0) ix = 0; else if (ix >= CellsAcross) ix = CellsAcross - 1;
+                if (iz < 0) iz = 0; else if (iz >= CellsAcross) iz = CellsAcross - 1;
+                few = CellsOf(b, bx, bz)[iz * CellsAcross + ix];
+                count = few.Length;
+            }
+            for (int m = 0; m < count; m++)
+            {
+                int q = few != null ? few[m] : first + m * 2;
                 Reach r = Reaches[_items[q]]; int i = _items[q + 1];
                 if (r.Lake[i] != 0 && r.Lake[i + 1] != 0) continue;             // a line through a lake: the lake shapes its own shore
                 float[] f = FineOf(r, i);
                 float[] ring = r.Ring; int o = i * 4;
                 double cx = ring[o] - x, cz = ring[o + 1] - z;
                 float[] c = Land != null ? CutOf(r, i, f) : null;
-                // How far beyond its banks this stretch can matter: a brook that lies in no deep valley stills
-                // and eases the land for a few tens of metres only, and most places can pass it by.
-                double halfMost = Math.Max(ring[o + 3], 0.75 * grid);
-                double stripMost = Math.Min(120.0, Math.Max(14.0, 10.0 + 4.0 * ring[o + 3])) + grid;
-                double reach = Math.Max(Math.Min(2.5 * stripMost, BesideReach), stripMost);
-                if (c != null) reach = Math.Max(reach, Math.Min(60.0, 4.0 + 1.5 * halfMost) + Math.Max(1.5 * c[c.Length - 1] / SideLeast, stripMost));
-                if (reach > BesideReach) reach = BesideReach;
-                // The farthest a piece of it can lie and still have its banks within that; then the same from
-                // the circle that holds its curve.
-                double most = reach + halfMost + slack, far = most + ring[o + 2];
+                double reach = ReachOf(ring[o + 3], c, grid, out double most);
+                // The farthest a piece of it can lie and still have its banks within reach is `most`; then the
+                // same from the circle that holds its curve.
+                double far = most + ring[o + 2];
                 if (cx * cx + cz * cz >= far * far) continue;
                 most *= most;
                 double s0 = r.Surface[i], s1 = r.Surface[i + 1];
@@ -632,11 +691,13 @@ namespace Ninefold.PlanetCore
                 {
                     double here = top + (natural - top) * ease;
                     if (here < lowered) lowered = here;
-                    double deep = cutting * near[j + 3];
+                    double full = near[j + 3], deep = cutting * full;
                     if (deep > natural - lowered)
                     {
                         // Wide enough that the side adds no more than the slope asked; never wider than the reach.
-                        double wide = Math.Min(near[j + 5] - near[j + 4], Math.Max(1.5 * deep / side, strip));
+                        // (As wide as the whole valley even where only part of it may be cut, beside a building
+                        // site: the side then only grows gentler towards the site.)
+                        double wide = Math.Min(near[j + 5] - near[j + 4], Math.Max(1.5 * full / side, strip));
                         // A strip of valley floor beside the banks before the sides rise.
                         double w = (beyond - near[j + 4]) / wide;
                         if (w < 1)

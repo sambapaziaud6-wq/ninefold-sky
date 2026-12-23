@@ -177,8 +177,19 @@ gives every stream its due instead (`RiverNet.Beside`, `RiverNet.Calm`):
 
 Every stream near a place is weighed, not only the nearest, so the ground has no seam where one stream's land
 meets the next. The steps that remain are real ones: the lip of a waterfall, two brooks that meet at different
-heights. A levelled site (a pad) is never cut, and neither is a shore. Building sites chosen before this rule
-may now stand on a valley side: check each one against `Sample` again.
+heights. A levelled site (a pad) is never cut, and neither is a shore. `g.Cut` says how many metres the streams
+near have lowered the land at a place.
+
+A hall built on the ground as it lies (terraces on a mountain shoulder) is registered with
+`world.KeepNatural(x, z, radius)` while loading: nothing is levelled, but no valley is cut inside the radius,
+and the valley side of the stream beside it forms between the hall's edge and that stream.
+`FindSiteBetween` only takes shoulders with no stream within the radius plus 30 m (`StreamClear`);
+`world.StreamWithin(x, z, max)` measures the distance to the nearest channel. A village on a levelled pad may
+still have a brook through it.
+
+A reading looks only at the stretches that can matter where it stands: each square kilometre keeps a short list
+for every 125 m cell (built the first time the square is read, for grids up to 12 m; coarser readings look at
+the whole square).
 
 Changing any of this moves the ground near streams, so whatever was computed from the ground (ways, far-land
 meshes, baked terrain) must be made again. The river curves themselves (`RiverNet.Sample`) are untouched: the
