@@ -20,6 +20,9 @@ namespace Ninefold.PlanetCore
         public int Reach;
         /// <summary>Metres from the middle of that river, and its half width.</summary>
         public double RiverDistance, RiverHalfWidth;
+        /// <summary>Where along that river: the stretch (from point Stretch to the next) and how far along it, 0 to 1.</summary>
+        public int Stretch;
+        public double Along;
         public bool DryWash;
         public LakeInfo Lake;
         /// <summary>0..1: how much this is beach sand shaped by waves.</summary>
@@ -787,7 +790,7 @@ namespace Ninefold.PlanetCore
             bool shaped = false;
             if (river)
             {
-                g.Reach = rs.Reach; g.RiverDistance = rs.Distance; g.RiverHalfWidth = rs.HalfWidth; g.DryWash = rs.Dry;
+                g.Reach = rs.Reach; g.RiverDistance = rs.Distance; g.RiverHalfWidth = rs.HalfWidth; g.DryWash = rs.Dry; g.Stretch = rs.Stretch; g.Along = rs.Along;
                 double surf = rs.Surface;
                 if (surf < level && lake == null) surf = level;                          // tidal reach: never below the sea
                 double depth = rs.Dry ? Math.Min(rs.Depth, 0.8) : rs.Depth;

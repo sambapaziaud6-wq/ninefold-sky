@@ -89,7 +89,7 @@ namespace Ninefold.PlanetBake
         public static void Ground(string path, Ninefold.PlanetCore.Continent world, double cx, double cz, double metres, int outSize)
         {
             double step = metres / outSize;
-            var hs = new double[outSize * outSize]; var kind = new byte[outSize * outSize]; var depth = new float[outSize * outSize]; var beach = new float[outSize * outSize];
+            var hs = new double[outSize * outSize]; var kind = new byte[outSize * outSize]; var depth = new float[outSize * outSize]; var beach = new float[outSize * outSize]; var wet = new byte[outSize * outSize * 3];
             System.Threading.Tasks.Parallel.For(0, outSize, py =>
             {
                 for (int px = 0; px < outSize; px++)
@@ -99,6 +99,13 @@ namespace Ninefold.PlanetBake
                     int o = py * outSize + px;
                     hs[o] = g.Wet ? g.Water : g.Ground; kind[o] = g.Wet ? (byte)g.Kind : (byte)0; depth[o] = (float)g.Depth; beach[o] = (float)g.Beach;
                     if (g.DryWash && g.RiverDistance <= g.RiverHalfWidth) beach[o] = Math.Max(beach[o], 0.8f);
+                    if (g.Wet && g.Kind != Ninefold.PlanetCore.WaterKind.Lava)
+                    {
+                        // One rule for every water: its depth over a pale bed, and what it carries; a little of the
+                        // sky lies on it; then from linear light to the picture's bytes.
+                        Ninefold.PlanetCore.WaterColour.Of(g.Depth, world.ToneAt(g), 0.52, 0.47, 0.36, out double lr, out double lg, out double lb);
+                        wet[o * 3] = (byte)(255 * Math.Pow(lr * 0.93 + 0.07 * 0.55, 1 / 2.2)); wet[o * 3 + 1] = (byte)(255 * Math.Pow(lg * 0.93 + 0.07 * 0.68, 1 / 2.2)); wet[o * 3 + 2] = (byte)(255 * Math.Pow(lb * 0.93 + 0.07 * 0.85, 1 / 2.2));
+                    }
                 }
             });
             var rgb = new byte[outSize * outSize * 3];
@@ -117,8 +124,7 @@ namespace Ninefold.PlanetBake
                     {
                         double d = depth[o];
                         if (kind[o] == 4) { r = 0xE8; g = 0x5A; b = 0x1E; }
-                        else if (kind[o] == 1) Ramp(d, SeaStops, SeaColours, out r, out g, out b);
-                        else { double t = Field.Clamp(d / 6.0, 0, 1); r = Field.Lerp(0x8C, 0x2E, t); g = Field.Lerp(0xC4, 0x74, t); b = Field.Lerp(0xD8, 0xB4, t); }
+                        else { r = wet[o * 3]; g = wet[o * 3 + 1]; b = wet[o * 3 + 2]; }
                         shade = 1;
                     }
                     else
@@ -191,8 +197,13 @@ namespace Ninefold.PlanetBake
                     if (g.Wet)
                     {
                         if (g.Kind == Ninefold.PlanetCore.WaterKind.Lava) { r = 0xE8; gr = 0x5A; b = 0x1E; }
-                        else if (g.Kind == Ninefold.PlanetCore.WaterKind.Sea) Ramp(g.Depth, SeaStops, SeaColours, out r, out gr, out b);
-                        else { double t = Field.Clamp(g.Depth / 6.0, 0, 1); r = Field.Lerp(0x8C, 0x2E, t); gr = Field.Lerp(0xC4, 0x74, t); b = Field.Lerp(0xD8, 0xB4, t); }
+                        else
+                        {
+                            // One rule for every water: its depth over a pale bed, and what it carries.
+                            Ninefold.PlanetCore.WaterColour.Of(g.Depth, world.ToneAt(g), 0.52, 0.47, 0.36, out double lr, out double lg, out double lb);
+                            // A little of the sky lies on it; then from linear light to the picture's bytes.
+                            r = 255 * Math.Pow(lr * 0.93 + 0.07 * 0.55, 1 / 2.2); gr = 255 * Math.Pow(lg * 0.93 + 0.07 * 0.68, 1 / 2.2); b = 255 * Math.Pow(lb * 0.93 + 0.07 * 0.85, 1 / 2.2);
+                        }
                     }
                     else
                     {

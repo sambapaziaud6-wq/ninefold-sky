@@ -1210,6 +1210,78 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void WaterHasOneColourRuleAndRiversMixWhereTheyJoin()
+        {
+            // One rule: no depth shows the bed, deeper is darker, and it does not matter what the water is called.
+            WaterTone clear = default, sea = default; sea.Sea = 1;
+            WaterColour.Of(0, clear, 0.5, 0.45, 0.35, out double r0, out double g0, out double b0);
+            Assert.That(new[] { r0, g0, b0 }, Is.EqualTo(new[] { 0.5, 0.45, 0.35 }).Within(1e-9));
+            double before = double.MaxValue;
+            foreach (double depth in new[] { 0.2, 1.0, 3.0, 8.0, 30.0, 300.0 })
+            {
+                WaterColour.Of(depth, clear, 0.5, 0.45, 0.35, out double r, out double g, out double b);
+                WaterColour.Of(depth, sea, 0.5, 0.45, 0.35, out double sr, out double sg, out double sb);
+                Assert.That(new[] { sr, sg, sb }, Is.EqualTo(new[] { r, g, b }).Within(1e-9), "the sea and a lake of the same depth differ");
+                double light = 0.2 * r + 0.7 * g + 0.1 * b;
+                Assert.That(light, Is.LessThan(before), "deeper water is not darker");
+                if (depth >= 3) Assert.That(b, Is.GreaterThan(r), "deep water is not blue");
+                before = light;
+            }
+            WaterTone muddy = default; muddy.Silt = 1;
+            Assert.That(WaterColour.Sight(muddy), Is.LessThan(0.6));
+            Assert.That(WaterColour.Sight(clear), Is.GreaterThan(15));
+
+            Continent w = World();
+            w.EnsureTones();
+            int joins = 0, big = 0, milky = 0, muddyRivers = 0, mouths = 0;
+            for (int ri = 0; ri < w.Rivers.Reaches.Count; ri++)
+            {
+                Reach r = w.Rivers.Reaches[ri];
+                int e = r.Count - 1;
+                for (int i = 0; i <= e; i++)
+                {
+                    for (int c = 0; c < 3; c++) Assert.That(r.Tone[i * 3 + c], Is.InRange(0f, 1f));
+                    if (r.Tone[i * 3 + 1] > 0.3f) { milky++; Assert.That(r.Surface[i], Is.GreaterThan(800f), "glacier milk in a lowland stream with no glacier above it"); break; }
+                }
+                if (r.Tone[e * 3] > 0.4f) muddyRivers++;
+                if (e < 1) continue;
+                if (r.Flare != null)
+                {
+                    // A river is sea water at its mouth and none of it above the tide.
+                    mouths++;
+                    Assert.That(w.ToneOf(ri, e - 1, 1.0).Sea, Is.EqualTo(1.0).Within(1e-6));
+                    Assert.That(w.ToneOf(ri, 0, 0.0).Sea, Is.EqualTo(0.0).Within(1e-6));
+                }
+                if (r.Parent < 0 || r.ParentIndex < 1) continue;
+                Reach p = w.Rivers.Reaches[r.Parent];
+                int j = r.ParentIndex;
+                if (j >= p.Count) continue;
+                // A stream ends as the water of the river it joins: no edge of colour at the junction.
+                WaterTone end = w.ToneOf(ri, e - 1, 1.0);
+                Assert.That(end.Silt, Is.EqualTo(p.Tone[j * 3]).Within(1e-6));
+                Assert.That(end.Milk, Is.EqualTo(p.Tone[j * 3 + 1]).Within(1e-6));
+                Assert.That(end.Peat, Is.EqualTo(p.Tone[j * 3 + 2]).Within(1e-6));
+                if (p.Lake[j] != 0 || p.Lake[j - 1] != 0) continue;
+                joins++;
+                // Below the junction the river is between the two, and when it is much the bigger, nearly its own.
+                if (p.AreaKm2[j - 1] < 6 * r.AreaKm2[e]) continue;
+                if (p.AreaKm2[j] - p.AreaKm2[j - 1] - r.AreaKm2[e] > 0.1 * p.AreaKm2[j - 1]) continue;      // more than this one stream comes in here
+                big++;
+                for (int c = 0; c < 3; c++)
+                {
+                    double up = p.Tone[(j - 1) * 3 + c], kid = r.Tone[e * 3 + c], down = p.Tone[j * 3 + c];
+                    Assert.That(Math.Abs(down - up), Is.LessThanOrEqualTo(0.3 * Math.Abs(kid - up) + 0.06), $"a small stream changed a big river's water: reach {ri} into {r.Parent} at {j}, channel {c}: up {up:F3} kid {kid:F3} down {down:F3}; areas up {p.AreaKm2[j - 1]:F2} kid {r.AreaKm2[e]:F2} down {p.AreaKm2[j]:F2}; surface {p.Surface[j]:F1}");
+                }
+            }
+            Assert.That(joins, Is.GreaterThan(5000));
+            Assert.That(big, Is.GreaterThan(1000));
+            Assert.That(milky, Is.GreaterThan(20), "no river runs milky from the glaciers");
+            Assert.That(muddyRivers, Is.GreaterThan(20), "no river of the dry lands runs muddy");
+            Assert.That(mouths, Is.GreaterThan(500));
+            TestContext.WriteLine($"{joins} junctions ({big} of a small stream into a big river), {milky} milky streams, {muddyRivers} muddy at their end, {mouths} mouths");
+        }
+
+        [Test]
         public void AVillageSiteIsDryGentleAndNearFreshWater()
         {
             Continent w = World();

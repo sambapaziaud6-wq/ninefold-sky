@@ -23,6 +23,9 @@ namespace Ninefold.PlanetCore
         public bool Dry;
         /// <summary>Lake number when this stretch runs through a lake, else 0.</summary>
         public int Lake;
+        /// <summary>Where along the river this is: the stretch (from point Stretch to the next) and how far along it, 0 to 1.</summary>
+        public int Stretch;
+        public double Along;
     }
 
     /// <summary>One river or stream from its spring to where it joins a bigger one, a lake or the sea.</summary>
@@ -40,6 +43,7 @@ namespace Ninefold.PlanetCore
         public int Count => X.Length;
         internal float[][] Fine;      // smooth curve for each stretch between two points, built when first needed
         internal float[][] Cut;       // for each stretch, once asked: how deep its channel lies in the broad land at each point of the curve, and last the deepest
+        internal float[] Tone;        // once asked for: what the water carries at each point (silt, milk, peat)
         internal float[][] Fall;      // for a stretch that comes down a coast into the sea: the water's height at each point of its curve; else null
         internal float[] Ring;        // for each stretch, once its curve is built: a circle holding the whole curve (x, z, radius) and its greatest half-width
         internal float[] Swing;       // how far the river winds to each side at each point (m)
@@ -894,6 +898,7 @@ namespace Ninefold.PlanetCore
                 double ax = f[k * 2], az = f[k * 2 + 1], vx = f[k * 2 + 2] - ax, vz = f[k * 2 + 3] - az, l = Math.Sqrt(vx * vx + vz * vz);
                 double u = (k + bestT) / Sub;
                 best.Near = true; best.Reach = _items[bestQ]; best.Distance = bestD; best.HalfWidth = bestHalf;
+                best.Stretch = i; best.Along = u;
                 best.Depth = DepthOf(bestArea); best.AreaKm2 = bestArea; best.Dry = r.Dry;
                 best.Surface = SurfaceAt(r, i, u);
                 best.Lake = r.Lake[i] != 0 && r.Lake[i + 1] != 0 ? r.Lake[i] : 0;

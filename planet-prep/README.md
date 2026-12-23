@@ -331,6 +331,23 @@ their own way parts from it. `TrailFinder.Near(used, x, z, metres)` says whether
 When nothing is found near the straight line (a river too wide, a wall of rock) the search runs once more
 with room to go far round, so `Found` is false only when there is truly no way.
 
+### The colour of water: one rule, and rivers that mix
+
+* `WaterColour.Of(depth, tone, bed colour)` is the colour of any water seen from above, the same for a brook, a
+  river, a lake and the sea: light goes down to the bed and back and the water takes it away, red first. Shallow
+  water shows its bed, a few metres are green-blue, deep water dark blue. Never give rivers, lakes and the sea
+  colours of their own: a river entering a bay then looks like a river inside a river.
+* `WaterTone` is what a water carries (0..1 each): `Silt` (mud, brown; dry lands, ash, soft lowland banks), `Milk`
+  (glacier flour, pale grey-green; from under lasting snow), `Peat` (tea brown; wet level forest and bog), and
+  `Sea` (the share of sea water; it thins the rest). It hides the bed sooner (`WaterColour.Sight`) and tints.
+* A river's tone is the mix of all that has run into it, counted by the land each part drains
+  (`Continent.EnsureTones`, done once on first use): below a junction the water is between the two and nearer
+  the bigger; mud and milk settle slowly on the way and quickly in a lake (`LakeInfo.Silt`, `.Milk`, `.Peat`).
+* `world.ToneOf(reach, i, u)` along a stretch; `world.ToneAt(sample)` at any wet place (`GroundSample.Stretch`
+  and `.Along` say where on the river a place is). A stream comes to the river's own tone over its last
+  stretch and a river turns to sea water along its estuary, so there is no edge of colour at a junction or a
+  mouth. In the game: one water material; give each ribbon vertex its tone as vertex colour.
+
 ### Sea shores, dunes and salt
 
 * A sandy sea shore is laid out by the true distance to the water's edge (`SeaEdgeDistance`, the edge line traced

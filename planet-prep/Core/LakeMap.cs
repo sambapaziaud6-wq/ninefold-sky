@@ -14,6 +14,8 @@ namespace Ninefold.PlanetCore
         public bool Lava;
         /// <summary>No river leaves it (crater lakes).</summary>
         public bool Closed;
+        /// <summary>What its water carries, each 0..1 (see <see cref="WaterTone"/>); filled by <see cref="Continent.EnsureTones"/>.</summary>
+        public double Silt, Milk, Peat;
     }
 
     /// <summary>Which lake, if any, covers each cell of the height map, and every lake's water level.</summary>
