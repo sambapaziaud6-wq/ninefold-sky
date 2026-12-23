@@ -53,8 +53,13 @@ query if not.
 
 ## Snow that falls and rain that stands
 
-Core has the rules (`GroundWeather`, README section of that name). The game needs a driver, written on
-the PC because it reads the game's `Weather`:
+Core has the rules (`GroundWeather`, README section of that name). `SnowAndRain.cs` is the driver's draft:
+it steps the ground's weather from four functions the game gives it (clock, temperature at the green, water
+falling, sun), works out what falls at the viewer (`SnowShareHere`, `RainStrength`, `SnowStrength`), lets
+snow flakes fall (a particle system made by code, above the viewer, in world space) and raises `Repaint`
+when the ground should be painted again. Call `SnowAndRain.Begin(...)` after the world and save are loaded
+and give `PuddleField.Begin` `() => SnowAndRain.Instance.Weather`. What it does, step by step, and what is
+still to wire by hand:
 
 1. **One `GroundWeather` for the world**, made at load: `GroundWeather.Load(bytes)` from the save, or
    new and `SettleTo(mean of the last days at home sea level)`. Saved with `Save()` (the save file is the
