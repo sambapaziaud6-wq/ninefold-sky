@@ -1,0 +1,88 @@
+# Game-side drafts (Unity)
+
+These files were written in the cloud against PlanetCore and a small stand-in for `UnityEngine`. They
+type-check there; none has been compiled or run in Unity yet. They belong in the game project on the PC
+(`wt-planet`, branch `planet-next`), which is never pushed here. Places marked `WIRE` in the code need the
+game's own names. Core itself (`../Core/*.cs`) goes to `Assets/Scripts/PlanetCore/` as before.
+
+| File | Goes to | What it does |
+| --- | --- | --- |
+| `CaveStreamer.cs` | `Assets/Scripts/World/` | Loads caves round the viewer as rock blocks with colliders. |
+| `PuddleField.cs` | `Assets/Scripts/World/` | Draws rain water standing on the ground round the viewer. |
+| `WaterLook.cs` | `Assets/Scripts/World/` | Materials of the new water shader for sea, lake, river, brook. |
+| `NinefoldWater.shader` | `Assets/Shaders/` | See-through water: refraction, colour by depth, sky mirror, foam line. |
+| `NinefoldPuddle.shader` | `Assets/Shaders/` | Thin sheet for puddles: dark wet ground, sky mirror, rain rings, ice. |
+
+Shaders found only by `Shader.Find` are stripped from a build: add both to *Always Included Shaders*
+(Project Settings, Graphics) or reference them from a material in `Resources`.
+
+## Caves
+
+1. **Start.** After the world is loaded (where `PlanetWorld` creates `LandTiles`):
+   `CaveStreamer.Begin(world, landMeshAltitude, -60, viewer, rockMaterial, groundLayer)`.
+   - `landMeshAltitude(x, z)` must be the altitude of the land tile's own surface: straight between the
+     tile's corners at `LandTiles.Spacing`, split along the same diagonal the tile's triangles use. In
+     Core's tests that is the diagonal from corner (i, k) to (i + 1, k + 1) with `u >= v` choosing the
+     triangle through (i + 1, k); check it against the tile's index order and mirror the function if the
+     tile uses the other diagonal. It is called from worker threads.
+   - `groundLayer`: the layer of the land tiles, so that the player's ground checks see the rock.
+   - `CaveStreamer.Square` must equal `LandTiles.Spacing` (9.375).
+2. **Leave the opened squares out of the land.** When a land tile builds its mesh and its collider, skip
+   both triangles of every square (qx, qz) for which `CaveStreamer.OpensLand(qx, qz)` is true (the square
+   from `(qx, qz) * Spacing` to the next corner). The streamer must exist before the first tile is built,
+   or tiles built earlier must be rebuilt. The far land and the low-detail rings keep their squares.
+3. **Nothing else on an opened square**: no trees, rocks, grass, paths or animals spawned there
+   (`CaveStreamer.OpensLand`), and nothing snapped to `PlanetWorld.GroundY` while its body is inside a
+   cave (`CaveStreamer.Inside(position)`, or `CaveStreamer.ViewerInside` for the player). The ground
+   rescue (`SafeGround`, the bug thread's) must not lift a player for whom `Inside` is true.
+4. **Light.** `CaveStreamer.Darkness` runs from 0 in daylight to 1 some 30 m in from the nearest mouth.
+   Multiply the ambient light, the reflection intensity and the fog's brightness by `1 - 0.97 * Darkness`
+   where the game sets them (not in a second script fighting the first). The cave blocks cast shadows
+   from both sides, so the sun stays out. Give the player a light inside (a warm point light, range about
+   14 m, on while `Darkness > 0.3`) until torches and lanterns exist as things to carry.
+5. **Moves.** `CaveStretch.Crawl` passages are 1.15 m high (crouch and prone exist); `Pitch` and `Shaft`
+   need the climbing moves on rock (the wall climb takes any collider). A fall down a shaft is a fall.
+6. **Test** (a Unity turn): go to the mouth at (-1733, -2516), altitude 74 (game Y 14); wait for
+   `CaveStreamer.Instance.ReadyAround(position, 40)`; walk in 60 m along the first nodes of
+   `Caves.InCell(-2, -2)[0]`; report frame time at the mouth and inside, blocks built and seconds taken,
+   whether the player stayed on the floor, and take pictures from outside, at the arch, and in the first hall.
+
+The unity terrain round Willowmere holds no cave (`CaveNet.NoCaves` keeps the home valley solid); check
+that the terrain's square lies inside that box with 40 m to spare, and widen the box before the first
+query if not.
+
+## Snow that falls and rain that stands
+
+Core has the rules (`GroundWeather`, README section of that name). The game needs a driver, written on
+the PC because it reads the game's `Weather`:
+
+1. **One `GroundWeather` for the world**, made at load: `GroundWeather.Load(bytes)` from the save, or
+   new and `SettleTo(mean of the last days at home sea level)`. Saved with `Save()` (the save file is the
+   bug thread's: ask it for a slot of bytes).
+2. **Step it** whenever a quarter of a game hour has passed: `Step(hours, T, mm, sun)` with
+   - `T`: the temperature the game's Weather gives for Willowmere's green, plus 0.39 (the green lies 60 m
+     above the sea; Core counts from sea level);
+   - `mm`: millimetres of water an hour now, rain or snow alike (drizzle 0.5, rain 2.5, heavy rain 8, storm 15);
+   - `sun`: 0 at night, by day 1 less the cloud cover.
+   After time away, step the missed hours in pieces of an hour (cap at 30 days).
+3. **What falls**: at the viewer, `share = GroundWeather.SnowShare(temperature there)` (by Core's lapse
+   rate from `T`, altitude and northing). Rain particles times `1 - share`, snow flakes times `share`:
+   flakes fall at 1 to 2 m/s, drift with the wind, and there are many more of them than drops for the same
+   water. The same storm then rains in the valley and snows on the hill. `PuddleField.Raining` = rain
+   strength times `1 - share`.
+4. **What lies**: everywhere the game asks `world.CoverOn(...)` for the ground's look (tiles, far land,
+   the terrain's paint), ask `world.CoverUnder(x, z, sample, weather)` instead, and repaint when the snow
+   at the viewer has changed its cover by more than 0.08 since the last paint (tiles one a frame, the
+   terrain's paint in strips). Snow then whitens the ground over an hour or two of snowfall, a dusting
+   first, and goes in patches as it melts.
+5. **Puddles**: `PuddleField.Begin(world, () => driver.Weather, groundAltitude, -60, viewer)`.
+   `groundAltitude` is the ground the player walks on (the terrain's own height round Willowmere, the land
+   tile's mesh elsewhere), safe to call from a worker thread.
+
+## Water
+
+`WaterLook.Prepare(camera)` once for the world camera; `WaterStreamer` gives its tiles
+`WaterLook.For(kind)` when `WaterLook.Available`, else its present material. Check the frame time before
+and after: the shader reads the camera's depth texture, which the game most likely renders already for
+its sun shadows; if not, that is one more pass over the scene. Sea water drinks salt: `GroundSample.Salt`
+is 1 in the sea and up to 0.6 in a tidal river mouth (drinking is the bug thread's code).

@@ -315,6 +315,17 @@ namespace Ninefold.PlanetCore
         /// </summary>
         public double PuddleAt(double x, double z, GroundSample g, Cover cover, GroundState state, double trodden = 0.0)
         {
+            double fill = PuddleFill(g, cover, state, trodden);
+            return fill <= 0 ? 0.0 : PuddleDepth(fill, PuddleHollow(x, z));
+        }
+
+        /// <summary>
+        /// How full the hollows of a piece of ground stand, 0 (dry) to 1 (every hollow brimming): the part of
+        /// <see cref="PuddleAt"/> that changes slowly from place to place. A game finds it at the corners of a
+        /// patch of ground and asks only <see cref="PuddleHollow"/> for every point between.
+        /// </summary>
+        public double PuddleFill(GroundSample g, Cover cover, GroundState state, double trodden = 0.0)
+        {
             if (g.Wet || state.SnowDepth > 0.02) return 0.0;
             double fine = Degrees(Math.Sqrt(g.SlopeEast * g.SlopeEast + g.SlopeNorth * g.SlopeNorth));
             double level = 1.0 - Smooth(2.5, 7.0, fine);
@@ -326,10 +337,14 @@ namespace Ninefold.PlanetCore
             double tight = Math.Max(Smooth(0.55, 0.95, holds), trodden);
             double standing = state.Standing + (state.StandingTight - state.Standing) * tight;
             if (standing <= 0.05) return 0.0;
-            double fill = Smooth(0.0, 1.0, standing * holds / 16.0) * level;           // 16 mm standing fills every hollow
-            double hollow = PuddleHollow(x, z);
+            return Smooth(0.0, 1.0, standing * holds / 16.0) * level;                  // 16 mm standing fills every hollow
+        }
+
+        /// <summary>Metres of water over a point whose hollow measure is <paramref name="hollow"/> on ground filled to <paramref name="fill"/>: up to about 6 cm.</summary>
+        public static double PuddleDepth(double fill, double hollow)
+        {
             double under = 0.32 * fill - hollow;                                       // so much of the ground is under water
-            return under <= 0 ? 0.0 : under * 0.19;                                    // up to about 6 cm deep
+            return under <= 0 ? 0.0 : under * 0.19;
         }
 
         /// <summary>
