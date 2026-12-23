@@ -95,6 +95,17 @@ given day use `PlanetRules.SnowLineToday(meanTemperatureAtSeaLevelToday)` (in me
 `PlanetBake.dll cover <folder> <x> <z> <metres> <picture.png>` draws the cover of any square; `Preview/cover*.png`
 show the continent, the home region, Willowmere and Cloudspear.
 
+## Mountain bands
+
+Going up a mountain the cover passes through real bands: meadow and woods in the valleys; a closed forest
+belt on the mountain sides (denser on the wet, windward side; on ground up to about 40 degrees); the forest
+breaking into clumps over its last 350 m; alpine ground with no trees between the tree line (2,600 m at home)
+and the snow; then snow that never melts (3,500 m at home), with rock where it is too steep to hold. Both
+lines fall 7.7 m for each km north, stand lower on north faces, and the snow line stands lower in wet lands
+and higher in dry ones (up to 400 m). For the trees themselves: `Continent.TreeStature(z, altitude)` (full size
+below, a third at the tree line) and `Continent.ConiferShare(z, altitude)` (broadleaf low, needle trees for the
+last 600 m and in the north). Slopes facing the sun lose the day's snow sooner (`Continent.Sunward`).
+
 ## Snow by the day
 
 `world.CoverOn(x, z, sample, homeSeaLevelMeanToday, inWoods)` is `CoverAt` with the day's snow laid over it.

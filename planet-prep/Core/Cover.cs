@@ -137,12 +137,37 @@ namespace Ninefold.PlanetCore
         /// snow only on its high mountains. And it does not hold on steep rock: nothing above 55 degrees, all of it
         /// below 38. In a hard frost it lies down to the shore; in summer only the high tops keep any.
         /// </summary>
-        public static double LyingSnow(double z, double altitude, double slopeDegrees, double homeSeaLevelMeanToday)
+        public static double LyingSnow(double z, double altitude, double slopeDegrees, double homeSeaLevelMeanToday, double sunward = 0.0)
         {
-            double t = homeSeaLevelMeanToday - 0.05 * (z / 1000.0) + PlanetRules.AltitudeCooling(altitude);
+            // A slope that faces the sun is up to a degree and a half warmer than level ground, one that faces
+            // away as much colder (sunward: 1 facing south, -1 facing north, 0 level; see Sunward).
+            double t = homeSeaLevelMeanToday - 0.05 * (z / 1000.0) + PlanetRules.AltitudeCooling(altitude) + 1.5 * sunward;
             double cold = 1.0 - Smooth(-4.0, -0.5, t);
             return cold <= 0 ? 0.0 : cold * (1.0 - Smooth(38.0, 55.0, slopeDegrees));
         }
+
+        /// <summary>
+        /// How much a slope faces the midday sun, which stands in the south: 1 for a steep south face, -1 for a
+        /// steep north face, 0 on level ground (slopes are rise over run towards the east and the north).
+        /// </summary>
+        public static double Sunward(double slopeEast, double slopeNorth)
+        {
+            double steep = Math.Sqrt(slopeEast * slopeEast + slopeNorth * slopeNorth);
+            return steep < 1e-6 ? 0.0 : slopeNorth / steep * Smooth(4.0, 22.0, Degrees(steep));
+        }
+
+        /// <summary>
+        /// How tall trees grow at a height, as a share of their full size: 1 in the forest below, shrinking over
+        /// the last 400 m to about a third at the tree line, where they are stunted and wind-bent.
+        /// </summary>
+        public static double TreeStature(double z, double altitude) => 1.0 - 0.65 * Smooth(TreeLine(z) - 400.0, TreeLine(z), altitude);
+
+        /// <summary>
+        /// The share of needle trees (fir, spruce, pine) among the trees at a height and latitude: broadleaf
+        /// woods in the warm lowlands, mixed forest above, needle trees alone for the last 600 m below the tree
+        /// line and everywhere in the cold north.
+        /// </summary>
+        public static double ConiferShare(double z, double altitude) => Smooth(TreeLine(z) - 1500.0, TreeLine(z) - 600.0, altitude);
 
         /// <summary>
         /// What the ground shows on a day of the year: <see cref="CoverAt"/> with the day's snow laid over it
@@ -158,7 +183,7 @@ namespace Ninefold.PlanetCore
             Cover c = CoverAt(x, z, g);
             if (g.Wet) return c;
             double fine = Math.Sqrt(g.SlopeEast * g.SlopeEast + g.SlopeNorth * g.SlopeNorth);
-            return c.UnderSnow(LyingSnow(z, g.Ground, Degrees(fine), homeSeaLevelMeanToday), inWoods);
+            return c.UnderSnow(LyingSnow(z, g.Ground, Degrees(fine), homeSeaLevelMeanToday, Sunward(g.SlopeEast, g.SlopeNorth)), inWoods);
         }
 
         /// <summary>
@@ -213,7 +238,8 @@ namespace Ninefold.PlanetCore
             double wobble = Noise.Fbm(p, 700.0, 3, 0.5, Seed + 81);                              // keeps the lines from following a contour
             // North faces lie in shade and hold snow lower; south faces lose it higher up.
             double shade = g.BroadSlope > 1e-6 ? -g.SlopeNorth / g.BroadSlope * Smooth(4, 22, slope) : 0.0;
-            double snowLine = SnowLine(z) + 140.0 * wobble - 220.0 * shade;
+            // A wet land keeps its snow lower (more falls than a summer can melt), a dry one only higher up.
+            double snowLine = SnowLine(z) + 140.0 * wobble - 220.0 * shade + Math.Max(-250.0, Math.Min(400.0, 500.0 * (0.7 - rain)));
             double treeLine = TreeLine(z) + 110.0 * wobble - 120.0 * shade;
 
             double left = 1.0;
@@ -226,9 +252,9 @@ namespace Ninefold.PlanetCore
 
             // Rock and scree: steep ground is bare, and up high the frost bares gentler ground too.
             double high = Smooth(treeLine - 250.0, treeLine + 350.0, altitude);
-            double rockFrom = 36.0 - 9.0 * high;
+            double rockFrom = 43.0 - 12.0 * high;                                             // forest soil clings to steeper ground than frost-shattered heights do
             double rock = Smooth(rockFrom, rockFrom + 11.0, slope + rough);
-            double scree = Smooth(rockFrom - 10.0, rockFrom - 2.0, slope + rough) * (1 - rock) * (0.25 + 0.75 * high);
+            double scree = Smooth(rockFrom - 10.0, rockFrom - 2.0, slope + rough) * (1 - rock) * (0.10 + 0.90 * high);
             c.Rock = (float)(left * rock); left -= c.Rock;
             c.Scree = (float)(left * scree); left -= c.Scree;
 
@@ -267,8 +293,15 @@ namespace Ninefold.PlanetCore
             double steppe = (1 - desert) * (1 - Smooth(0.34, 0.56, damp));
             double moist = 1 - desert - steppe;
             // Woods and meadows in a mosaic; more woods where it is damper, none on ground too steep for soil.
-            double patch = Noise.Fbm(p, 1100.0, 3, 0.5, Seed + 83) + 0.40 * (damp - 0.9);
-            double woods = Smooth(0.42, 0.85, damp) * Smooth(-0.30, 0.15, patch) * (1 - Smooth(27, 39, slope));
+            // Mountain sides stand in cloud and are left alone by the plough: above the valleys the woods close
+            // into a forest belt that reaches up to the timberline.
+            double patch = Noise.Fbm(p, 1100.0, 3, 0.5, Seed + 83) + 0.40 * (damp - 0.9) + 0.45 * Smooth(350.0, 1000.0, altitude);
+            double woods = Smooth(0.42, 0.85, damp) * Smooth(-0.30, 0.15, patch) * (1 - Smooth(36, 47, slope));
+
+            // Towards the tree line the forest breaks up: over its last 350 m of height it opens into clumps of
+            // trees among meadow and dwarf shrub, before the last trees stand alone.
+            double open = Smooth(treeLine - 350.0, treeLine - 30.0, altitude);
+            if (open > 0) woods *= 1 - open * Smooth(-0.25, 0.30, Noise.Fbm(p, 180.0, 2, 0.5, Seed + 87));
 
             double low = left * (1 - cold), up = left * cold;
             c.Desert = (float)(low * desert + up * desert * 0.7);
