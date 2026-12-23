@@ -386,7 +386,7 @@ namespace Ninefold.PlanetCore
                     else flag = Blocked;
                 }
                 else if (s.BroadSlope > _rules.MaxSide) flag = Blocked;
-                else if (s.Reach >= 0 && 2 * s.RiverHalfWidth < _cell && s.RiverDistance < s.RiverHalfWidth + 0.55 * _cell)
+                else if (s.Reach >= 0 && 2 * s.RiverHalfWidth < _cell && s.RiverDistance < s.RiverHalfWidth + 1.1 * _cell)
                     // A brook or a wash too narrow for the search to see as water: the places beside it stand for it,
                     // so that a way crosses it once, squarely, and does not wander back and forth over it.
                     flag = s.DryWash || 2 * s.RiverHalfWidth <= 3.0 ? FordHere : BridgeHere;
@@ -414,6 +414,8 @@ namespace Ninefold.PlanetCore
                 return best;
             }
 
+            [ThreadStatic] private static double[] _stepH, _stepSide; [ThreadStatic] private static byte[] _stepFlag;
+
             /// <summary>The effort of one step from a place, in metres of level walking; infinite when it cannot be made.</summary>
             public double StepCost(int cx, int cz, int dx, int dz)
             {
@@ -422,7 +424,9 @@ namespace Ninefold.PlanetCore
                 Read(cx, cz);
                 int k0 = cz * _w + cx;
                 if ((_flag[k0] & 15) == Blocked) return double.PositiveInfinity;
-                double lastH = _height[k0], lastSide = _side[k0], total = 0;
+                double[] hs = _stepH ?? (_stepH = new double[4]), sides = _stepSide ?? (_stepSide = new double[4]);
+                byte[] flags = _stepFlag ?? (_stepFlag = new byte[4]);
+                hs[0] = _height[k0]; sides[0] = _side[k0]; flags[0] = _flag[k0];
                 for (int i = 1; i <= parts; i++)
                 {
                     double here, side; byte flag;
@@ -452,21 +456,55 @@ namespace Ninefold.PlanetCore
                         flag = t < 0.5 ? _flag[ka] : _flag[kb];
                         here = _height[ka] * (1 - t) + _height[kb] * t; side = _side[ka] * (1 - t) + _side[kb] * t;
                     }
-                    int kind = flag & 15;
-                    if (kind == Blocked) return double.PositiveInfinity;
-                    double grade = Math.Abs(here - lastH) / part;
-                    if (grade > _rules.MaxGrade) return double.PositiveInfinity;
-                    double g = grade / _rules.EasyGrade, s = 0.5 * (side + lastSide) / _rules.EasySide;
+                    if ((flag & 15) == Blocked) return double.PositiveInfinity;
+                    hs[i] = here; sides[i] = side; flags[i] = flag;
+                }
+
+                double total = 0;
+                bool walkable = true;
+                for (int i = 1; i <= parts; i++)
+                {
+                    int kind = flags[i] & 15;
+                    double grade = Math.Abs(hs[i] - hs[i - 1]) / part;
+                    if (grade > _rules.MaxGrade) { walkable = false; break; }
+                    double g = grade / _rules.EasyGrade, s = 0.5 * (sides[i] + sides[i - 1]) / _rules.EasySide;
                     double effort = part * (1 + g * g) * (1 + s * s);
                     // Where a way is already built, its bridge stands and its snow is trodden: no more than the walk.
-                    if ((flag & Used) == 0)
+                    if ((flags[i] & Used) == 0)
                     {
                         if (kind == BridgeHere) effort *= 10; else if (kind == GreatBridgeHere) effort *= 40; else if (kind == FordHere) effort *= 4;
-                        if ((flag & Snow) != 0) effort *= 2.5;
+                        if ((flags[i] & Snow) != 0) effort *= 2.5;
                     }
-                    total += effort; lastH = here; lastSide = side;
+                    total += effort;
                 }
-                return total;
+                if (walkable) return total;
+                return parts >= 2 ? SpanCost(hs, sides, flags, parts, part) : double.PositiveInfinity;
+            }
+
+            // A step the ground will not carry, because a gully or a stream's valley lies between its ends, can
+            // still be made on a bridge from side to side: an ordinary one over a narrow gap, a great one over
+            // a wider, and nothing where the gap is deeper than a bridge of that kind is built high.
+            private double SpanCost(double[] hs, double[] sides, byte[] flags, int parts, double part)
+            {
+                double length = part * parts, grade = Math.Abs(hs[parts] - hs[0]) / length;
+                if (grade > _rules.MaxGrade) return double.PositiveInfinity;
+                int under = 0; double deepest = 0;
+                for (int i = 1; i < parts; i++)
+                {
+                    double below = hs[0] + (hs[parts] - hs[0]) * i / parts - hs[i];
+                    if (below < -0.5) return double.PositiveInfinity;             // a rise between the ends is no gap to bridge
+                    if (below > 2.0) under++;
+                    if (below > deepest) deepest = below;
+                }
+                if (under == 0) return double.PositiveInfinity;
+                double gap = (under + 0.5) * part;                                // the hollow itself; the rest of the step is its approaches
+                bool great = gap > _rules.BridgeMax;
+                if (great && gap > _rules.GreatBridgeMax) return double.PositiveInfinity;
+                if (deepest > (great ? 45.0 : 25.0)) return double.PositiveInfinity;
+                double g = grade / _rules.EasyGrade, s = 0.5 * (sides[0] + sides[parts]) / _rules.EasySide;
+                double effort = (1 + g * g) * (1 + s * s) * ((length - gap) + gap * (great ? 40.0 : 10.0));
+                if ((flags[0] & Snow) != 0 || (flags[parts] & Snow) != 0) effort *= 2.5;
+                return effort;
             }
         }
 

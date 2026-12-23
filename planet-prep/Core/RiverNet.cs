@@ -39,6 +39,7 @@ namespace Ninefold.PlanetCore
         public bool[] Fixed;
         public int Count => X.Length;
         internal float[][] Fine;      // smooth curve for each stretch between two points, built when first needed
+        internal float[][] Cut;       // for each stretch, once asked: how deep its channel lies in the broad land at each point of the curve, and last the deepest
         internal float[] Ring;        // for each stretch, once its curve is built: a circle holding the whole curve (x, z, radius) and its greatest half-width
         internal float[] Swing;       // how far the river winds to each side at each point (m)
         internal double[] Phase;      // where each point is in the rhythm of the bends
@@ -211,7 +212,7 @@ namespace Ninefold.PlanetCore
                 for (int ri = 0; ri < Reaches.Count; ri++)
                 {
                     Reach r = Reaches[ri];
-                    if (pass == 0) { r.Fine = new float[r.Count - 1][]; r.Ring = new float[(r.Count - 1) * 4]; margins[ri] = new float[r.Count - 1]; }
+                    if (pass == 0) { r.Fine = new float[r.Count - 1][]; r.Cut = new float[r.Count - 1][]; r.Ring = new float[(r.Count - 1) * 4]; margins[ri] = new float[r.Count - 1]; }
                     float[] margin = margins[ri];
                     for (int i = 0; i + 1 < r.Count; i++)
                     {
@@ -467,10 +468,208 @@ namespace Ninefold.PlanetCore
             return distance <= max;
         }
 
+        /// <summary>How far out from a stream's banks its valley sides can reach, in metres.</summary>
+        /// <summary>The gentlest a valley side is asked to be (as a grade on top of the land's own slope).</summary>
+        public const double SideLeast = 0.42;
+
+        /// <summary>
+        /// The altitude of the broad land at a place of the baked map, without channels or fine relief. Set by
+        /// whoever owns the height map; the valleys of the streams are measured against it.
+        /// </summary>
+        public Func<double, double, double> Land;
+
+        // How deep the channel of a stretch lies in the broad land, at each point of its curve; the deepest last.
+        private float[] CutOf(Reach r, int i, float[] f)
+        {
+            float[] c = System.Threading.Volatile.Read(ref r.Cut[i]);
+            if (c != null) return c;
+            int n = f.Length / 2;
+            c = new float[n + 1];
+            float most = 0;
+            if (Land != null && !(r.Lake[i] != 0 && r.Lake[i + 1] != 0))
+                for (int k = 0; k < n; k++)
+                {
+                    double u = (double)k / (n - 1);
+                    double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u;
+                    double top = Math.Max(0.0, r.Surface[i] + (r.Surface[i + 1] - r.Surface[i]) * u) + Continent.Freeboard(DepthOf(area));
+                    double cut = Land(f[k * 2], f[k * 2 + 1]) - top;
+                    // Where a stream ends in a lake or the sea its valley has opened out already.
+                    if (r.Lake[i] != 0) cut *= u; else if (r.Lake[i + 1] != 0) cut *= 1 - u;
+                    c[k] = cut > 0 ? (float)cut : 0f;
+                    if (c[k] > most) most = c[k];
+                }
+            c[n] = most;
+            System.Threading.Volatile.Write(ref r.Cut[i], c);
+            return c;
+        }
+
+        /// <summary>How far beyond a stream's banks it can still shape the ground or still its fine relief.</summary>
+        public const double BesideReach = 250.0;
+
+        [ThreadStatic] private static double[] _near;                 // per stream piece near the last place asked: beyond, bank top, strip, depth of cut, floor strip, reach
+        [ThreadStatic] private static int _nearCount;
+        [ThreadStatic] private static RiverNet _nearOwner;
+        [ThreadStatic] private static double _nearX, _nearZ, _nearGrid;
+
+        /// <summary>
+        /// Every piece of stream within <see cref="BesideReach"/> of a place: how far the place lies beyond
+        /// its banks, how high its bank top stands, how wide the strip is over which the land is eased to it,
+        /// and how deep the stream lies in the broad land there. Kept for the next question about the same place.
+        /// </summary>
+        private int Gather(double x, double z, double grid)
+        {
+            if (_nearOwner == this && _nearX == x && _nearZ == z && _nearGrid == grid) return _nearCount;
+            _nearOwner = this; _nearX = x; _nearZ = z; _nearGrid = grid; _nearCount = 0;
+            if (_items == null) return 0;
+            int bx = (int)((x - _x0) / Block), bz = (int)((z - _z0) / Block);
+            if (bx < 0 || bz < 0 || bx >= _bw || bz >= _bh) return 0;
+            int b = bz * _bw + bx;
+            double[] near = _near ?? (_near = new double[256]);
+            int n = 0;
+            double slack = 0.8 * grid + 7.0;                          // the most a bank can take up beyond the channel
+            for (int q = _start[b]; q < _start[b + 1]; q += 2)
+            {
+                Reach r = Reaches[_items[q]]; int i = _items[q + 1];
+                if (r.Lake[i] != 0 && r.Lake[i + 1] != 0) continue;             // a line through a lake: the lake shapes its own shore
+                float[] f = FineOf(r, i);
+                float[] ring = r.Ring; int o = i * 4;
+                double cx = ring[o] - x, cz = ring[o + 1] - z;
+                float[] c = Land != null ? CutOf(r, i, f) : null;
+                // How far beyond its banks this stretch can matter: a brook that lies in no deep valley stills
+                // and eases the land for a few tens of metres only, and most places can pass it by.
+                double halfMost = Math.Max(ring[o + 3], 0.75 * grid);
+                double stripMost = Math.Min(120.0, Math.Max(14.0, 10.0 + 4.0 * ring[o + 3])) + grid;
+                double reach = Math.Max(Math.Min(2.5 * stripMost, BesideReach), stripMost);
+                if (c != null) reach = Math.Max(reach, Math.Min(60.0, 4.0 + 1.5 * halfMost) + Math.Max(1.5 * c[c.Length - 1] / SideLeast, stripMost));
+                if (reach > BesideReach) reach = BesideReach;
+                // The farthest a piece of it can lie and still have its banks within that; then the same from
+                // the circle that holds its curve.
+                double most = reach + halfMost + slack, far = most + ring[o + 2];
+                if (cx * cx + cz * cz >= far * far) continue;
+                most *= most;
+                double s0 = r.Surface[i], s1 = r.Surface[i + 1];
+                int Sub = f.Length / 2 - 1;
+                for (int k = 0; k < Sub; k++)
+                {
+                    double ax = f[k * 2], az = f[k * 2 + 1], vx = f[k * 2 + 2] - ax, vz = f[k * 2 + 3] - az;
+                    double l2 = vx * vx + vz * vz;
+                    double t = l2 > 1e-9 ? ((x - ax) * vx + (z - az) * vz) / l2 : 0;
+                    if (t < 0) t = 0; else if (t > 1) t = 1;
+                    double dx = ax + vx * t - x, dz = az + vz * t - z;
+                    double d2 = dx * dx + dz * dz;
+                    if (d2 >= most) continue;
+                    double u = (k + t) / Sub;
+                    double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u;
+                    double width = Width(area) * 0.5, half = Math.Max(width, 0.75 * grid);
+                    double free = Continent.Freeboard(DepthOf(area));
+                    double beyond = Math.Sqrt(d2) - half - Math.Max(1.6 * free, 0.8 * grid);
+                    if (beyond >= reach) continue;
+                    if (n + 6 > near.Length) { Array.Resize(ref near, near.Length * 2); _near = near; }
+                    near[n] = beyond < 0 ? 0 : beyond;
+                    near[n + 1] = Math.Max(0.0, s0 + (s1 - s0) * u) + free;
+                    // The strip beside the banks over which the land is eased to the bank top: wider by a bigger river.
+                    near[n + 2] = Math.Min(120.0, Math.Max(14.0, 10.0 + 4.0 * width)) + grid;
+                    near[n + 3] = c != null ? c[k] + (c[k + 1] - c[k]) * t : 0.0;
+                    near[n + 4] = Math.Min(60.0, 4.0 + 1.5 * half);
+                    near[n + 5] = reach;
+                    n += 6;
+                }
+            }
+            return _nearCount = n;
+        }
+
+        /// <summary>
+        /// How much of the land's fine relief is left beside the streams near a place: none on their banks,
+        /// all of it a few bank-strips away. Every stream near is weighed, so there is no seam where the
+        /// nearest stream changes. Positions are on the baked map.
+        /// </summary>
+        public double Calm(double x, double z, double grid)
+        {
+            int n = Gather(x, z, grid);
+            double[] near = _near;
+            double calm = 1.0;
+            for (int j = 0; j < n; j += 6)
+            {
+                double e = near[j] / Math.Min(2.5 * near[j + 2], BesideReach);
+                if (e >= 1) continue;
+                double s = e * e * (3 - 2 * e);
+                if (s < calm) calm = s;
+            }
+            return calm;
+        }
+
+        /// <summary>
+        /// The ground beside the streams near a place, outside their channels and banks. The height map is
+        /// too coarse to hold a stream's own valley, and a stream winds away from the line the map was cut
+        /// along, so its channel can lie tens of metres under the land beside it, or above it. Given the
+        /// land's height at a place (<paramref name="natural"/>), this answers how high the ground stands
+        /// once every stream near it is given its due:
+        ///  - the land comes down to meet each stream's bank top, eased over a strip beside it;
+        ///  - a stream that lies deep in the broad land has a valley, with a strip of floor and sides that
+        ///    rise no more steeply than <paramref name="side"/> (on top of the land's own slope), scaled by
+        ///    <paramref name="cutting"/> (0 where a building site must stay as it is);
+        ///  - a stream that runs above the land beside it has a levee, which gives way to a lower stream's
+        ///    banks; and no valley cuts the ground from under another stream's banks.
+        /// Every stream within <see cref="BesideReach"/> is weighed, not only the nearest, so the ground has
+        /// no seam where the land of one stream meets the land of the next. False when no stream changes the
+        /// ground here. Positions are on the baked map; <paramref name="grid"/> widens channels as
+        /// <see cref="Continent.Sample"/> does.
+        /// </summary>
+        public bool Beside(double x, double z, double side, double cutting, double grid, double natural, out double ground)
+        {
+            ground = natural;
+            int n = Gather(x, z, grid);
+            if (n == 0) return false;
+            if (side < SideLeast) side = SideLeast;
+            double[] near = _near;
+            const double Shoulder = 1.2;                              // how steeply the ground may fall away below a high stream's bank
+            double lowered = natural, raise = 0.0, under = double.MaxValue, floor = double.MinValue;
+            for (int j = 0; j < n; j += 6)
+            {
+                double beyond = near[j], top = near[j + 1], strip = near[j + 2];
+                double e = beyond / strip, ease = e >= 1 ? 1.0 : e * e * (3 - 2 * e);
+                if (top < natural)
+                {
+                    double here = top + (natural - top) * ease;
+                    if (here < lowered) lowered = here;
+                    double deep = cutting * near[j + 3];
+                    if (deep > natural - lowered)
+                    {
+                        // Wide enough that the side adds no more than the slope asked; never wider than the reach.
+                        double wide = Math.Min(near[j + 5] - near[j + 4], Math.Max(1.5 * deep / side, strip));
+                        // A strip of valley floor beside the banks before the sides rise.
+                        double w = (beyond - near[j + 4]) / wide;
+                        if (w < 1)
+                        {
+                            if (w < 0) w = 0;
+                            here = Math.Max(natural - deep * (1 - w * w * (3 - 2 * w)), top);
+                            if (here < lowered) lowered = here;
+                        }
+                    }
+                }
+                else if (e < 1)
+                {
+                    // A stream above the land: its levee is a rise on top of whatever the ground is here,
+                    // fading to nothing at the strip's edge.
+                    double up = (top - natural) * (1 - ease);
+                    if (up > raise) raise = up;
+                }
+                // A bank holds up the ground below it, and no levee buries it; both let go towards the edge of
+                // the stream's reach, so nothing changes at a stroke where the stream is left behind.
+                double q = beyond / near[j + 5], away = beyond / (1 - q * q);
+                double roof = top + away; if (roof < under) under = roof;
+                double fl = top - Shoulder * away; if (fl > floor) floor = fl;
+            }
+            if (floor > natural) floor = natural;
+            ground = Math.Max(lowered, floor);
+            if (raise > 0) ground = Math.Min(ground + raise, Math.Max(ground, under));
+            return ground != natural;
+        }
+
         /// <summary>Forgets the cached smooth curves (they are rebuilt when next needed).</summary>
         public void Trim()
         {
-            foreach (Reach r in Reaches) if (r.Fine != null) Array.Clear(r.Fine, 0, r.Fine.Length);
+            foreach (Reach r in Reaches) if (r.Fine != null) { Array.Clear(r.Fine, 0, r.Fine.Length); Array.Clear(r.Cut, 0, r.Cut.Length); }
         }
 
         /// <summary>

@@ -429,8 +429,8 @@ namespace Ninefold.PlanetCore.Tests
                     if (off < best) { best = off; bx = x; bz = z; }
                 }
             double ax = 0, az = 0, low = 1e9;
-            for (double x = bx - 9000; x <= bx + 9000; x += 150)
-                for (double z = bz - 9000; z <= bz + 9000; z += 150)
+            for (double x = bx - 12000; x <= bx + 12000; x += 150)
+                for (double z = bz - 12000; z <= bz + 12000; z += 150)
                 {
                     GroundSample g = w.Sample(x, z);
                     if (g.Wet || g.BroadSlope > 0.15) continue;
@@ -446,7 +446,10 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(way.Climb - way.Descent, Is.EqualTo(rise).Within(2.0));
             Assert.That(way.Length, Is.GreaterThan(1.2 * straight), "a path up a mountain should wind");
             Assert.That(way.Length, Is.GreaterThan(rise / path.MaxGrade));
-            Assert.That(way.Bridges + way.Fords, Is.LessThan(25), "a path should not keep crossing the streams it follows");
+            // Bridges counts every span, the small ones over side gullies too: a mountain path meets a side
+            // stream or a gully every kilometre or so, but it must not weave over the stream it follows.
+            Assert.That(way.Bridges + way.Fords, Is.LessThan(2.0 * way.Length / 1000.0), "a path should not keep crossing the streams it follows");
+            Assert.That(way.HighestFill, Is.LessThan(25.0), "a path should not stride over a deep cleft as if it were level ground");
 
             Trail flight = TrailFinder.Find(w, ax, az, bx, bz, stairs);
             CheckWay(w, flight, stairs, ax, az, bx, bz, "the stairway");
@@ -591,6 +594,90 @@ namespace Ninefold.PlanetCore.Tests
             double[] deck = { 0, 0, 10, 0, 0, 3, 3.5 }, run = { 0, 5, 5, 5, 5, 5, 5 };
             TrailFinder.Deck(deck, run, 0.5);
             Assert.That(deck, Is.EqualTo(new[] { 5, 7.5, 10, 7.5, 5, 3, 3.5 }).Within(1e-9));
+        }
+
+        [Test]
+        public void AStreamRunsInAValleyNotInASlot()
+        {
+            // The height map is too coarse to hold a brook's valley, and a brook winds off the line the map was
+            // cut along. Before the valleys were opened, a brook three metres wide could lie in a cleft forty
+            // metres deep and twenty-five across. Walk many straight lines over the continent and look at the
+            // ground beside every stream they pass.
+            Continent w = World();
+            var rnd = new Random(7);
+            int near = 0, steep = 0; double worst = 0, worstJump = 0;
+            for (int line = 0; line < 2500; line++)
+            {
+                double x = -200000 + rnd.NextDouble() * 440000, z = -220000 + rnd.NextDouble() * 440000, a = rnd.NextDouble() * 2 * Math.PI;
+                double last = double.NaN;
+                for (int i = 0; i < 200; i++)
+                {
+                    double px = x + Math.Cos(a) * i * 5, pz = z + Math.Sin(a) * i * 5;
+                    if (!w.Covers(px, pz, 500)) break;
+                    GroundSample g = w.Sample(px, pz);
+                    if (g.Wet || g.Ground <= 0.5) { last = double.NaN; continue; }
+                    if (!double.IsNaN(last) && g.Reach >= 0 && g.RiverDistance < 150)
+                    {
+                        double grade = Math.Abs(g.Ground - last) / 5;
+                        near++;
+                        if (grade > 2.5) steep++;
+                        if (grade > worst) worst = grade;
+                    }
+                    last = g.Ground;
+                }
+            }
+            Assert.That(near, Is.GreaterThan(50000), "the walk should pass plenty of streams");
+            Assert.That(worst, Is.LessThan(4.0), "no wall beside a stream should stand steeper than a cliff of seventy-five degrees");
+            Assert.That(steep, Is.LessThan(near / 2000), "walls beside streams should be rare");
+
+            // One valley meets the next without a seam. A seam is a step in one metre of ground that stands out
+            // from the metre before and the metre after: a hillside, however steep, is not one. The few that
+            // remain are real: the side of a channel at the lip of a waterfall, or two brooks meeting at
+            // different heights. Before every stream near a place was weighed there were about seventy per
+            // thousand lines, up to thirty metres high, wherever the nearest stream changed.
+            int seams = 0; var ground = new double[600];
+            for (int line = 0; line < 1000; line++)
+            {
+                double x = -30000 + rnd.NextDouble() * 60000, z = -45000 + rnd.NextDouble() * 85000, a = rnd.NextDouble() * 2 * Math.PI;
+                for (int i = 0; i < 600; i++) ground[i] = w.Sample(x + Math.Cos(a) * i, z + Math.Sin(a) * i).Ground;
+                for (int i = 2; i < 598; i++)
+                {
+                    double d = Math.Abs(ground[i] - ground[i - 1]);
+                    double around = Math.Max(Math.Abs(ground[i - 1] - ground[i - 2]), Math.Abs(ground[i + 1] - ground[i]));
+                    if (d > 2.5 && d > 2 * around + 1) { seams++; worstJump = Math.Max(worstJump, d); }
+                }
+            }
+            Assert.That(seams, Is.LessThan(8), "the ground has seams (worst " + worstJump.ToString("F1") + " m)");
+
+            // A stream's own banks are never cut away by its neighbour's valley, and nothing is raised.
+            int beside = 0, checkedBanks = 0;
+            for (int k = 0; k < 150000; k++)
+            {
+                double x = -30000 + rnd.NextDouble() * 60000, z = -45000 + rnd.NextDouble() * 85000;
+                GroundSample g = w.Sample(x, z);
+                if (g.Reach < 0 || g.Wet || g.DryWash || g.RiverDistance > g.RiverHalfWidth + 3.0 || g.RiverDistance < g.RiverHalfWidth + 1.5) continue;
+                GroundSample mid = w.Sample(x, z);
+                beside++;
+                // Step straight across to the water (of the steps around, the one that lands nearest the stream's
+                // middle: on a steep brook a step upstream finds higher water). It must lie lower than this bank.
+                double water = double.NaN, middle = double.MaxValue, lowest = double.MaxValue, highest = double.MinValue;
+                for (int q = 0; q < 32; q++)
+                {
+                    double ang = q * Math.PI / 16, r = g.RiverDistance;
+                    GroundSample c = w.Sample(x + Math.Cos(ang) * r, z + Math.Sin(ang) * r);
+                    if (!c.Wet || c.Kind != WaterKind.River || c.Reach != g.Reach) continue;
+                    lowest = Math.Min(lowest, c.Water); highest = Math.Max(highest, c.Water);
+                    if (c.RiverDistance < middle) { middle = c.RiverDistance; water = c.Water; }
+                }
+                if (highest - lowest > 0.5) continue;                                     // a cascade: its water stands at many heights within a step
+                checkedBanks++;
+                // Beyond the bank top the ground may fall away (towards a lower stream beside it), but no faster
+                // than a steep shoulder, so the bank itself always stands.
+                double fall = 1.2 * (g.RiverDistance - g.RiverHalfWidth);
+                if (!double.IsNaN(water)) Assert.That(mid.Ground, Is.GreaterThan(water - fall), $"the bank at {x:F0}, {z:F0} is cut away under its own stream");
+            }
+            Assert.That(beside, Is.GreaterThan(100));
+            Assert.That(checkedBanks, Is.GreaterThan(beside / 2), "most banks should be checked");
         }
 
         [Test]

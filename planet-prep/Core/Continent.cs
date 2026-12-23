@@ -65,6 +65,7 @@ namespace Ninefold.PlanetCore
         public Continent(Dem dem, RiverNet rivers, LakeMap lakes, int seed = 9137)
         {
             Dem = dem; Rivers = rivers; Lakes = lakes; Seed = seed;
+            if (rivers != null) rivers.Land = (u, v) => dem.At(u, v);
         }
 
         /// <summary>
@@ -642,17 +643,16 @@ namespace Ninefold.PlanetCore
             double shoreHold = lake != null ? hold : 1.0;
 
             // ---- how much fine relief is allowed here ----
-            double calm = 1.0;
-            double half = 0, bankRun = 0, reach = 0, free = 0, beyond = 0;
+            double half = 0, bankRun = 0, free = 0, beyond = 1;
             if (river)
             {
                 half = Math.Max(rs.HalfWidth, 0.75 * grid);
                 free = Freeboard(rs.Depth);
                 bankRun = Math.Max(1.6 * free, 0.8 * grid);
-                reach = Math.Min(120.0, Math.Max(14.0, 10.0 + 4.0 * rs.HalfWidth)) + grid;
                 beyond = rs.Distance - half - bankRun;
-                calm = Smooth(0.0, 2.5 * reach, beyond);
             }
+            // Stilled beside every stream near, not only the nearest; none at all in a channel or on its banks.
+            double calm = beyond <= 0 ? 0.0 : Rivers.Calm(u0, v0, grid);
             double rocky = Smooth(0.09, 0.20, slope);
             if (shoreZone)
             {
@@ -689,19 +689,20 @@ namespace Ninefold.PlanetCore
 
             double ground = natural;
 
-            // ---- the river: channel, banks, and the eased ground beside them ----
+            // ---- the river: channel and banks ----
+            bool shaped = false;
             if (river)
             {
                 g.Reach = rs.Reach; g.RiverDistance = rs.Distance; g.RiverHalfWidth = rs.HalfWidth; g.DryWash = rs.Dry;
                 double surf = rs.Surface;
                 if (surf < level && lake == null) surf = level;                          // tidal reach: never below the sea
                 double depth = rs.Dry ? Math.Min(rs.Depth, 0.8) : rs.Depth;
-                double top = surf + free;
                 // Where the river has run out into the sea or a lake there are no banks left to build:
                 // its channel only deepens the bed a little way out, and the water there is the sea's or the lake's.
                 bool drowned = (lake != null || seaNear) && natural < level && surf <= level + 0.05;
                 if (drowned)
                 {
+                    shaped = true;
                     if (rs.Distance <= half)
                     {
                         double u = rs.Distance / half;
@@ -710,21 +711,21 @@ namespace Ninefold.PlanetCore
                 }
                 else if (rs.Distance <= half)
                 {
+                    shaped = true;
                     double u = rs.Distance / half;
                     double bed = surf - depth * (1 - u * u * u);
                     // Gravel bars and pools along the bed.
                     bed += 0.18 * depth * Noise.Fbm(p, 6.0 * (2 * half) + 20.0, 2, 0.5, Seed + 61) * (1 - u * u);
-                    ground = Math.Min(bed, natural);
+                    // The bed is the bed even where the land beside lies lower than the stream (its banks are
+                    // then built up like a levee): the water is never deeper than the stream is.
+                    ground = bed;
                 }
                 else if (beyond <= 0)
                 {
+                    // The bank rises from the water's edge to its top, whatever the land behind it does.
+                    shaped = true;
                     double t = (rs.Distance - half) / bankRun;
-                    ground = Math.Min(surf + free * t * t * (3 - 2 * t), Math.Max(natural, surf));
-                }
-                else if (beyond < reach)
-                {
-                    double t = Smooth(0, 1, beyond / reach);
-                    ground = top + (natural - top) * t;
+                    ground = surf + free * t * t * (3 - 2 * t);
                 }
                 bool channel = rs.Distance <= half + 0.35 * bankRun;
                 if (channel && !rs.Dry && !drowned && ground < surf)
@@ -739,6 +740,21 @@ namespace Ninefold.PlanetCore
                         if (fl > 1e-6) { g.FlowX = fx / fl; g.FlowZ = fz / fl; }
                     }
                 }
+            }
+
+            // ---- the land beside the streams: eased to their banks, opened into their valleys ----
+            // The height map's cells are 250 m, and a stream winds off the line the map was cut along, so its
+            // channel can lie tens of metres under the land beside it. Left alone that made a slot: a brook
+            // three metres wide in a cleft forty deep and twenty-five across, which no mesh can hold and no
+            // path can cross. So the land comes down to each stream as a valley's sides do, some thirty or forty
+            // degrees steeper than the land itself at most. Every stream near the place is weighed, so there
+            // is no seam between one stream's land and the next. (A building site keeps its level, and so
+            // does a shore.)
+            if (!shaped)
+            {
+                double sideGrade = 0.66 + 0.24 * Noise.Fbm(p, 1300.0, 2, 0.5, Seed + 71);
+                double cutting = padCalm * Smooth(0.5, 4.0, natural - level);
+                if (Rivers.Beside(u0, v0, sideGrade, cutting, grid, natural, out double beside)) ground = beside;
             }
 
             g.Ground = ground;

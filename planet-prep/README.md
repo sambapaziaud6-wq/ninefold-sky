@@ -30,7 +30,7 @@ GroundSample g  = world.Sample(x, z, grid);       // ground, water, current, bea
 double broad    = world.HeightBroad(x, z);        // no fine relief, no channels: far views and maps
 ```
 
-`Sample` is safe to call from several threads at once. Here it takes about two millionths of a second once an
+`Sample` is safe to call from several threads at once. Here it takes one to two millionths of a second once an
 area has been visited (the first reading in a new square kilometre also builds that square's river curves); Unity's
 Mono is several times slower, so read whole tiles on worker threads.
 
@@ -149,6 +149,10 @@ search over a grid with 32 headings, costed along each step (the method of Galin
   filled (a causeway, a wall under a flight of steps) and nothing is dug. A mesh is not the exact ground, so
   whoever lays a way on a mesh should take the mesh's own heights along the points and pass them through
   `TrailFinder.Deck(heights, runs, rules.MaxGrade)`: the same rule.
+* A way may also span a dry ravine: where one step of the search cannot be walked but both its ends can, and
+  the ground between drops away below the straight line, the step is costed as a bridge (ten times the walk
+  for each metre in the air, forty for a great bridge; no deeper than 25 m, or 45 m for a great one). Ways
+  keep clear of a brook they follow by a little more than one search cell, so they do not weave over it.
 * `way.Length`, `Climb`, `Descent`, `Steepest`, `StepsLength`, `Bridges`, `Fords`, `HighestFill` describe it.
 * To make ways join instead of running side by side, keep one `HashSet<long>` for the network, call
   `way.Mark(used)` after each find, and pass `used` to the next. Find the important ways first. All ways of one
@@ -156,6 +160,29 @@ search over a grid with 32 headings, costed along each step (the method of Galin
 * Cost here: a 3 km walk 0.04 s, a 25 km mountain path 1 s, a 60 km way 3.5 s (the search coarsens by itself
   when the two ends are far apart). Run it on a worker thread and keep the result.
 * `PlanetBake.dll trail <folder> <ax> <az> <bx> <bz> <road|path|stairway> <picture.png>` finds and draws one.
+
+### Streams lie in valleys
+
+The height map's cells are 250 m, and a stream winds away from the line the map was cut along. Left to the map
+alone, a brook three metres wide could lie in a cleft a hundred metres deep and twenty-five across (nothing a
+mesh can hold or a path can cross), or run above the land beside it with water thirty metres deep. `Sample`
+gives every stream its due instead (`RiverNet.Beside`, `RiverNet.Calm`):
+
+* the land comes down to a stream's bank top over a strip beside it (14 m by a brook, up to 120 m by a great river);
+* a stream that lies deep in the broad land has a valley: a strip of floor beside the banks, then sides that
+  rise 23 to 42 degrees steeper than the land itself at most, up to 250 m out;
+* a stream above the land beside it has a levee, and its bed is its own bed, never the lower land;
+* no valley cuts the ground from under another stream's banks: below a higher stream the ground falls away no
+  faster than a steep shoulder.
+
+Every stream near a place is weighed, not only the nearest, so the ground has no seam where one stream's land
+meets the next. The steps that remain are real ones: the lip of a waterfall, two brooks that meet at different
+heights. A levelled site (a pad) is never cut, and neither is a shore. Building sites chosen before this rule
+may now stand on a valley side: check each one against `Sample` again.
+
+Changing any of this moves the ground near streams, so whatever was computed from the ground (ways, far-land
+meshes, baked terrain) must be made again. The river curves themselves (`RiverNet.Sample`) are untouched: the
+baked data stays as it is.
 
 `world.FindSiteBetween(x, z, radius, minAltitude, maxAltitude)` finds a place for a hall on a mountain: the nearest
 sound shoulder of the peak in that band of altitude. Mountain ground is rarely level, so it takes ground up to 20
