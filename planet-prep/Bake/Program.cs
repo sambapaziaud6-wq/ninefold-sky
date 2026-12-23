@@ -25,6 +25,36 @@ namespace Ninefold.PlanetBake
                     args.Length >= 7 ? double.Parse(args[6], ci) : double.NaN);
                 return 0;
             }
+            if (args.Length >= 6 && args[0] == "snowfall")
+            {
+                // PlanetBake.dll snowfall <folder> <x> <z> <metres> <picture prefix>: six pictures of one square of
+                // the world through a snowfall and the thaw after it (GroundWeather stepped an hour at a time).
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                Continent snowLand = Continent.Load(args[1]);
+                double x = double.Parse(args[2], ci), z = double.Parse(args[3], ci), metres = double.Parse(args[4], ci);
+                var weather = new GroundWeather();
+                weather.SettleTo(6.0);
+                int shot = 0;
+                void Shoot(string what)
+                {
+                    GroundSample here = snowLand.Sample(x, z);
+                    GroundState st = snowLand.WeatherAt(x, z, here, weather);
+                    Console.WriteLine($"{shot}: {what}; at the middle {st.SnowDepth * 100:F1} cm of snow, {st.Standing:F1} mm standing");
+                    Preview.CoverMap($"{args[5]}{shot++}.png", snowLand, x, z, metres, 500, double.NaN, weather);
+                }
+                Shoot("before, a mild day");
+                for (int h = 0; h < 2; h++) weather.Step(1.0, -2.5, 1.5, 0.0);
+                Shoot("two hours of snowfall");
+                for (int h = 0; h < 6; h++) weather.Step(1.0, -2.5, 1.5, 0.0);
+                Shoot("eight hours of snowfall");
+                for (int h = 0; h < 16; h++) weather.Step(1.0, -3.0, 1.5, 0.0);
+                Shoot("a night and a day of snowfall");
+                for (int h = 0; h < 48; h++) weather.Step(1.0, 4.0 + 3.0 * Math.Sin(h / 24.0 * 2 * Math.PI), 0.0, h % 24 > 7 && h % 24 < 17 ? 0.7 : 0.0);
+                Shoot("two days of thaw");
+                for (int h = 0; h < 96; h++) weather.Step(1.0, 5.0 + 3.0 * Math.Sin(h / 24.0 * 2 * Math.PI), 0.0, h % 24 > 7 && h % 24 < 17 ? 0.7 : 0.0);
+                Shoot("six days of thaw");
+                return 0;
+            }
             if (args.Length >= 8 && args[0] == "trail")
             {
                 // PlanetBake.dll trail <folder> <ax> <az> <bx> <bz> <road|path|stairway> <picture.png>: the way between two places.
