@@ -455,6 +455,43 @@ namespace Ninefold.PlanetCore
             return open;
         }
 
+        /// <summary>
+        /// False when the box from (x0, y0, z0) to (x1, y1, z1) surely holds no cave surface and no ground of an
+        /// opened land square, so that <see cref="CaveMesher.Build"/> need not be run for it. Cheap: boxes only.
+        /// </summary>
+        public bool Touches(double x0, double y0, double z0, double x1, double y1, double z1)
+        {
+            var near = Borrow();
+            Near((x0 + x1) * 0.5, (z0 + z1) * 0.5, Math.Max(x1 - x0, z1 - z0) * 0.75 + 4.0, near);
+            bool touched = false;
+            for (int k = 0; k < near.Count && !touched; k++)
+            {
+                CaveSystem s = near[k];
+                if (s.MaxX < x0 - 1 || s.MinX > x1 + 1 || s.MaxZ < z0 - 1 || s.MinZ > z1 + 1) continue;
+                double[] box = s.Box;
+                for (int n = 0; n < s.Nodes.Length && !touched; n++)
+                    touched = box[n * 6] <= x1 + 1 && box[n * 6 + 1] >= x0 - 1 && box[n * 6 + 2] <= y1 + 1 && box[n * 6 + 3] >= y0 - 1 && box[n * 6 + 4] <= z1 + 1 && box[n * 6 + 5] >= z0 - 1;
+                if (touched || s.Open.Count == 0) continue;
+                // The ground of an opened square, and the cutting between it and the cave below.
+                int qa = (int)Math.Floor(x0 / LandSquare + 1e-9), qb = (int)Math.Ceiling(x1 / LandSquare - 1e-9) - 1;
+                int ra = (int)Math.Floor(z0 / LandSquare + 1e-9), rb = (int)Math.Ceiling(z1 / LandSquare - 1e-9) - 1;
+                for (int r = ra; r <= rb && !touched; r++)
+                    for (int q = qa; q <= qb && !touched; q++)
+                    {
+                        if (!s.Open.Contains(((long)q << 32) ^ (uint)r)) continue;
+                        double low = double.MaxValue, high = double.MinValue;
+                        for (int c = 0; c < 4; c++)
+                        {
+                            double gy = Ground((q + (c & 1)) * LandSquare, (r + (c >> 1)) * LandSquare);
+                            if (gy < low) low = gy; if (gy > high) high = gy;
+                        }
+                        touched = low - 9.0 <= y1 && high + 1.0 >= y0;
+                    }
+            }
+            near.Clear();
+            return touched;
+        }
+
         [ThreadStatic] private static List<CaveSystem> _borrowed;
         private static List<CaveSystem> Borrow()
         {

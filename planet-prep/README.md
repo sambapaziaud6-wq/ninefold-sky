@@ -219,8 +219,14 @@ the land mesh that a cave breaks through are left out and the cave draws them it
   lawn with a turf skin thinning to nothing and saw teeth round it. Look at a picture after any change
   here; numbers do not show this.)
 
-**What the game has to do.** Stream cave blocks around the player like land tiles (a 32 m block of
-0.9375 m cubes is 39,000 cubes and takes a few milliseconds off the main thread); use each block's mesh
+- Blocks meet without a seam: a block is measured one cube wider than it is drawn, so corners on a shared
+  face get the same place and the same normal from both sides (tested). `Touches(x0, y0, z0, x1, y1, z1)`
+  says cheaply whether a box can hold any cave surface or opened ground at all; round a mouth four blocks
+  in five are known empty and never built.
+
+**What the game has to do.** Stream cave blocks around the player like land tiles (blocks of three land
+squares, 28.125 m, 30 cubes a side; ask `Touches` first and build the rest off the main thread, about
+20 ms each in .NET, several times that under Mono); use each block's mesh
 as its collider; leave `OpensLand` squares out of the land tiles; never place trees, rocks, paths or
 buildings in an opened square; do not snap anything to `PlanetWorld.GroundY` while `Inside` is true at
 its body (a rescue that lifts the player to the ground would pull them out of every cave); make it dark

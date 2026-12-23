@@ -213,6 +213,79 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(blocks, Is.GreaterThan(3));
         }
 
+        [Test]
+        public void BlocksMeetWithoutASeamAndEmptyOnesAreKnownBeforehand()
+        {
+            Continent w = World();
+            var net = new CaveNet(w);
+            List<CaveSystem> caves = Around(net, -4, 4);
+            double cube = Square / 10.0, side = 3 * Square;                          // blocks of three land squares, as the game streams them
+            int n = 30, shared = 0, built = 0, skipped = 0;
+            foreach (CaveSystem s in caves.GetRange(0, Math.Min(4, caves.Count)))
+            {
+                int bx = (int)Math.Floor(s.Mouth.X / side), bz = (int)Math.Floor(s.Mouth.Z / side), by = (int)Math.Floor(s.Mouth.Y / side);
+                var meshes = new Dictionary<(int, int, int), CaveMesh>();
+                for (int i = -1; i <= 1; i++)
+                    for (int j = -1; j <= 1; j++)
+                        for (int k = -1; k <= 1; k++)
+                        {
+                            double x0 = (bx + i) * side, y0 = (by + j) * side, z0 = (bz + k) * side;
+                            CaveMesh m = CaveMesher.Build(net, x0, y0, z0, n, n, n, cube, (x, z) => LandMesh(w, x, z));
+                            bool touches = net.Touches(x0, y0, z0, x0 + side, y0 + side, z0 + side);
+                            if (!m.Empty) Assert.That(touches, Is.True, $"a block with cave in it was called empty, cave {s.Id} block {i} {j} {k}");
+                            if (touches) built++; else skipped++;
+                            meshes[(i, j, k)] = m;
+                        }
+                // Corners on the face two blocks share are the same points with the same normals.
+                foreach (KeyValuePair<(int, int, int), CaveMesh> e in meshes)
+                {
+                    (int i, int j, int k) = e.Key;
+                    for (int axis = 0; axis < 3; axis++)
+                    {
+                        var next = (i + (axis == 0 ? 1 : 0), j + (axis == 1 ? 1 : 0), k + (axis == 2 ? 1 : 0));
+                        if (!meshes.TryGetValue(next, out CaveMesh other) || e.Value.Empty || other.Empty) continue;
+                        double face = ((axis == 0 ? bx + i : axis == 1 ? by + j : bz + k) + 1) * side;
+                        var mine = OnFace(e.Value, axis, face); var theirs = OnFace(other, axis, face);
+                        foreach (KeyValuePair<(int, int, int), List<int>> v in mine)
+                        {
+                            if (!theirs.TryGetValue(v.Key, out List<int> twins)) continue;
+                            // Several corners can lie on one spot (ground and rock, or the ends of several
+                            // edges at a grid point): each of mine has its twin among theirs.
+                            foreach (int m in v.Value)
+                            {
+                                double best = -1;
+                                foreach (int o in twins)
+                                {
+                                    double dot = 0;
+                                    for (int c = 0; c < 3; c++) dot += e.Value.Normals[m * 3 + c] * other.Normals[o * 3 + c];
+                                    if (dot > best) best = dot;
+                                }
+                                Assert.That(best, Is.GreaterThan(0.999), $"light would show where two blocks meet: cave {s.Id} block {i} {j} {k} axis {axis} at ({e.Value.Positions[m * 3]:F3},{e.Value.Positions[m * 3 + 1]:F3},{e.Value.Positions[m * 3 + 2]:F3}) normal ({e.Value.Normals[m * 3]:F2},{e.Value.Normals[m * 3 + 1]:F2},{e.Value.Normals[m * 3 + 2]:F2}), {twins.Count} twins, land {LandMesh(w, e.Value.Positions[m * 3], e.Value.Positions[m * 3 + 2]):F3}, open {net.OpensLand((int)Math.Floor(e.Value.Positions[m * 3] / Square), (int)Math.Floor(e.Value.Positions[m * 3 + 2] / Square))}");
+                                shared++;
+                            }
+                        }
+                    }
+                }
+            }
+            Assert.That(shared, Is.GreaterThan(100));
+            Assert.That(skipped, Is.GreaterThan(built), "most blocks round a mouth hold nothing and are never built");
+            TestContext.Out.WriteLine($"{shared} corners shared between blocks, {built} blocks to build, {skipped} known empty");
+        }
+
+        // The corners of a mesh that lie on the plane axis = at, by their place in millimetres.
+        private static Dictionary<(int, int, int), List<int>> OnFace(CaveMesh mesh, int axis, double at)
+        {
+            var found = new Dictionary<(int, int, int), List<int>>();
+            for (int v = 0; v < mesh.Positions.Length / 3; v++)
+                if (Math.Abs(mesh.Positions[v * 3 + axis] - at) < 2e-3)
+                {
+                    var key = ((int)Math.Round(mesh.Positions[v * 3] * 100.0), (int)Math.Round(mesh.Positions[v * 3 + 1] * 100.0), (int)Math.Round(mesh.Positions[v * 3 + 2] * 100.0));
+                    if (!found.TryGetValue(key, out List<int> list)) found[key] = list = new List<int>();
+                    list.Add(v);
+                }
+            return found;
+        }
+
         private static bool OnALine(CaveMesh mesh, int a, int b, int axis, double from, double span)
         {
             double pa = mesh.Positions[a * 3 + axis], pb = mesh.Positions[b * 3 + axis];
