@@ -466,6 +466,87 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void AWideRiverIsCrossedOnAGreatBridgeOrOnTheRoadsBridge()
+        {
+            Continent w = World();
+            // East of Willowmere a river too wide for an ordinary bridge lies across the way to the hills.
+            double bx = 15121, bz = -5290;
+            double widest = 0;
+            for (double x = 5000; x <= 11000; x += 10) { GroundSample g = w.Sample(x, -1110); if (g.Wet && g.Kind == WaterKind.River) widest = Math.Max(widest, 2 * g.RiverHalfWidth); }
+            Assert.That(widest, Is.GreaterThan(PlanetRules.BridgeMaxWidth), "the test wants a wide river in the way");
+
+            // A path alone crosses it on a great bridge rather than walking tens of kilometres round.
+            TrailRules path = TrailRules.Path;
+            Trail alone = TrailFinder.Find(w, 0, 0, bx, bz, path);
+            CheckWay(w, alone, path, 0, 0, bx, bz, "the path over the wide river");
+            Assert.That(alone.LongestBridge, Is.GreaterThan(PlanetRules.BridgeMaxWidth).And.LessThanOrEqualTo(path.GreatBridgeMax * 1.5));
+
+            // A path that may build no great bridge still arrives, the long way round by narrow crossings.
+            var modest = TrailRules.Path; modest.GreatBridgeMax = 0;
+            Trail round = TrailFinder.Find(w, 0, 0, bx, bz, modest);
+            Assert.That(round.Found, Is.True, "with no great bridge the way should go round");
+            Assert.That(round.LongestBridge, Is.LessThanOrEqualTo(PlanetRules.BridgeMaxWidth * 1.5));
+            Assert.That(round.Length, Is.GreaterThan(1.5 * alone.Length));
+
+            // Once a road stands, that same modest path walks along it and over its bridge, though the two were
+            // searched with different spacings.
+            var used = new System.Collections.Generic.HashSet<long>();
+            TrailRules roadRules = TrailRules.Road;
+            Trail road = TrailFinder.Find(w, 0, 0, 12000, -1500, roadRules, used);
+            CheckWay(w, road, roadRules, 0, 0, 12000, -1500, "the road east");
+            road.Mark(used);
+            Trail after = TrailFinder.Find(w, 300, -400, bx, bz, modest, used);
+            Assert.That(after.Found, Is.True);
+            Assert.That(after.Length, Is.LessThan(0.6 * round.Length), "the road's bridge should spare the long way round");
+            int onRoad = 0;
+            foreach (TrailPoint p in after.Points) if (TrailFinder.Near(used, p.X, p.Z, 15)) onRoad++;
+            Assert.That(onRoad, Is.GreaterThan(after.Points.Count * 0.3), "the path should follow the road where the road goes its way");
+            Assert.That(TrailFinder.Near(used, 500000, 500000, 50), Is.False);
+        }
+
+        [Test]
+        public void SnowLiesByTheDayAndNotOnSteepRock()
+        {
+            Continent w = World();
+            // Midwinter at Willowmere is about one degree at the valley floor, midsummer about twenty.
+            double winter = 1.5, summer = 20.5, frost = -6.0;
+            Assert.That(Continent.LyingSnow(0, 60, 5, summer), Is.EqualTo(0));
+            Assert.That(Continent.LyingSnow(0, 60, 5, frost), Is.EqualTo(1).Within(1e-9), "in a hard frost snow lies in the valley");
+            Assert.That(Continent.LyingSnow(0, 1500, 5, winter), Is.EqualTo(1).Within(1e-9));
+            Assert.That(Continent.LyingSnow(0, 1500, 60, winter), Is.EqualTo(0), "snow does not hold on a rock face");
+            Assert.That(Continent.LyingSnow(0, 2500, 5, summer), Is.EqualTo(0));
+            Assert.That(Continent.LyingSnow(0, 4500, 5, summer), Is.EqualTo(1).Within(1e-9), "the high tops keep their snow in summer");
+            Assert.That(Continent.LyingSnow(100000, 60, 5, winter), Is.GreaterThan(Continent.LyingSnow(-100000, 60, 5, winter)), "the north is whiter");
+            double last = -1;
+            for (double a = 0; a <= 3000; a += 25) { double v = Continent.LyingSnow(0, a, 5, winter); Assert.That(v, Is.GreaterThanOrEqualTo(last)); last = v; }
+
+            int woods = 0, darkWoods = 0, meadows = 0, whiteMeadows = 0, faces = 0, darkFaces = 0;
+            for (int s = 0; s < 60000; s++)
+            {
+                double x = -60000 + Noise.Random01(s, 1, 0, 83) * 120000, z = -60000 + Noise.Random01(s, 2, 0, 83) * 120000;
+                GroundSample g = w.Sample(x, z);
+                if (g.Wet || g.Ground < 900 || g.Ground > 2300) continue;
+                Cover bare = w.CoverAt(x, z, g), day = w.CoverOn(x, z, g, winter), warm = w.CoverOn(x, z, g, summer);
+                Assert.That(day.Sum, Is.EqualTo(1f).Within(1e-4f));
+                Assert.That(day.Snow, Is.GreaterThanOrEqualTo(bare.Snow - 1e-5f));
+                for (int k = 0; k < Cover.Kinds; k++) Assert.That(warm[(CoverKind)k], Is.EqualTo(bare[(CoverKind)k]).Within(1e-5f), "a summer day below the snow line changes nothing");
+                double fine = Math.Atan(Math.Sqrt(g.SlopeEast * g.SlopeEast + g.SlopeNorth * g.SlopeNorth)) * 180 / Math.PI;
+                if (bare.Forest > 0.8f && fine < 30)
+                {
+                    woods++;
+                    Cover floor = w.CoverOn(x, z, g, winter, 0.75);
+                    if (day.Forest > 0.5f && day.Snow > 0.2f && floor.Snow > day.Snow + 0.25f) darkWoods++;
+                }
+                if (bare.Grass > 0.8f && fine < 30) { meadows++; if (day.Snow > 0.99f - 0.65f * bare.Forest) whiteMeadows++; }
+                if (fine > 56) { faces++; if (day.Snow < 0.02f + bare.Snow) darkFaces++; }
+            }
+            Assert.That(woods, Is.GreaterThan(200)); Assert.That(meadows, Is.GreaterThan(50)); Assert.That(faces, Is.GreaterThan(20));
+            Assert.That(darkWoods, Is.EqualTo(woods), "winter woods stay dark from far, with more snow on the forest floor itself");
+            Assert.That(whiteMeadows, Is.EqualTo(meadows), "winter meadows on the heights are white");
+            Assert.That(darkFaces, Is.EqualTo(faces), "rock faces stay bare");
+        }
+
+        [Test]
         public void AMountainSectFindsALedgeAndAStairwayReachesIt()
         {
             Continent w = World();

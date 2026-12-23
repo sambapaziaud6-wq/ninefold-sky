@@ -64,6 +64,25 @@ namespace Ninefold.PlanetCore
 
         public float Sum => Grass + Forest + Steppe + Desert + Tundra + Rock + Scree + Snow + Sand + Gravel + Mud + Ash;
 
+        /// <summary>
+        /// The same ground on a day when snow lies on it: <paramref name="lying"/> (0..1, from
+        /// <see cref="Continent.LyingSnow"/>) of every kind turns white, but of forest only the share
+        /// <paramref name="inWoods"/>: about a third for land seen from far, where the trees hide the ground and
+        /// stand dark above the snow; about three quarters for the forest floor itself, where the trees are drawn
+        /// standing on it. Snow that is always there stays.
+        /// </summary>
+        public Cover UnderSnow(double lying, double inWoods = 0.35)
+        {
+            if (lying <= 0) return this;
+            float f = (float)Math.Min(1.0, lying), woods = (float)inWoods * f;
+            Cover c = this;
+            float white = (Grass + Steppe + Desert + Tundra + Rock + Scree + Sand + Gravel + Mud + Ash) * f + Forest * woods;
+            c.Grass *= 1 - f; c.Steppe *= 1 - f; c.Desert *= 1 - f; c.Tundra *= 1 - f; c.Rock *= 1 - f; c.Scree *= 1 - f;
+            c.Sand *= 1 - f; c.Gravel *= 1 - f; c.Mud *= 1 - f; c.Ash *= 1 - f; c.Forest *= 1 - woods;
+            c.Snow += white;
+            return c.Whole();
+        }
+
         /// <summary>The same cover with rounding tidied away: no share below zero, and all of them adding up to 1.</summary>
         internal Cover Whole()
         {
@@ -107,6 +126,37 @@ namespace Ninefold.PlanetCore
         public static double TreeLine(double z) => Math.Max(0.0, PlanetRules.TreeLine + (SeaLevelTemperature(z) - PlanetRules.HomeSeaLevelMean) / PlanetRules.CoolingPerMetre);
 
         private static double Degrees(double slope) => Math.Atan(slope) * (180.0 / Math.PI);
+
+        /// <summary>
+        /// How much of the ground lies under snow on a day (0..1), for the look of the land in its season.
+        /// Pass the mean temperature at sea level at Willowmere (average it over a week or so, or the snow comes
+        /// and goes by the day). Snow lies where that day is colder than about half a degree, with a soft edge
+        /// some 450 m of height wide, and it does not hold on steep rock: nothing above 55 degrees, all of it
+        /// below 38. In a hard frost it lies down to the shore; in summer only the high tops keep any.
+        /// </summary>
+        public static double LyingSnow(double z, double altitude, double slopeDegrees, double homeSeaLevelMeanToday)
+        {
+            double t = homeSeaLevelMeanToday - 0.05 * (z / 1000.0) + PlanetRules.AltitudeCooling(altitude);
+            double cold = 1.0 - Smooth(-1.0, 2.0, t);
+            return cold <= 0 ? 0.0 : cold * (1.0 - Smooth(38.0, 55.0, slopeDegrees));
+        }
+
+        /// <summary>
+        /// What the ground shows on a day of the year: <see cref="CoverAt"/> with the day's snow laid over it
+        /// (see <see cref="LyingSnow"/>). The valley, the land near you and the land far away should all be
+        /// painted from this one call, so that they agree; pass <paramref name="inWoods"/> 0.75 where the trees
+        /// are drawn on the ground and leave it at 0.35 for land seen from far (see <see cref="Cover.UnderSnow"/>).
+        /// Where trees and grass GROW is still asked of <see cref="CoverAt"/>: a forest stays a forest in winter.
+        /// Water takes no snow. The steepness that sheds the snow is
+        /// that of the ground just there (SlopeEast, SlopeNorth), so a ledge on a rock face is white.
+        /// </summary>
+        public Cover CoverOn(double x, double z, GroundSample g, double homeSeaLevelMeanToday, double inWoods = 0.35)
+        {
+            Cover c = CoverAt(x, z, g);
+            if (g.Wet) return c;
+            double fine = Math.Sqrt(g.SlopeEast * g.SlopeEast + g.SlopeNorth * g.SlopeNorth);
+            return c.UnderSnow(LyingSnow(z, g.Ground, Degrees(fine), homeSeaLevelMeanToday), inWoods);
+        }
 
         /// <summary>
         /// What covers the ground at a place: pass the place and what <see cref="Sample"/> said about it.

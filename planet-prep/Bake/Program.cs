@@ -18,9 +18,11 @@ namespace Ninefold.PlanetBake
             }
             if (args.Length >= 6 && args[0] == "cover")
             {
-                // PlanetBake.dll cover <folder> <x> <z> <metres> <picture.png>: the ground cover of any square of the world.
+                // PlanetBake.dll cover <folder> <x> <z> <metres> <picture.png> [degrees]: the ground cover of any square
+                // of the world; with degrees (the day's mean at sea level at Willowmere), as it looks on such a day.
                 var ci = System.Globalization.CultureInfo.InvariantCulture;
-                Preview.CoverMap(args[5], Continent.Load(args[1]), double.Parse(args[2], ci), double.Parse(args[3], ci), double.Parse(args[4], ci), 1000);
+                Preview.CoverMap(args[5], Continent.Load(args[1]), double.Parse(args[2], ci), double.Parse(args[3], ci), double.Parse(args[4], ci), 1000,
+                    args.Length >= 7 ? double.Parse(args[6], ci) : double.NaN);
                 return 0;
             }
             if (args.Length >= 8 && args[0] == "trail")

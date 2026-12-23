@@ -175,7 +175,8 @@ namespace Ninefold.PlanetBake
                 }
         }
 
-        public static void CoverMap(string path, Ninefold.PlanetCore.Continent world, double cx, double cz, double metres, int outSize)
+        /// <summary>The ground cover of a square of the world; with a temperature (the day's mean at sea level at Willowmere), as it looks on such a day.</summary>
+        public static void CoverMap(string path, Ninefold.PlanetCore.Continent world, double cx, double cz, double metres, int outSize, double day = double.NaN)
         {
             double step = metres / outSize;
             var rgb = new byte[outSize * outSize * 3];
@@ -195,7 +196,7 @@ namespace Ninefold.PlanetBake
                     }
                     else
                     {
-                        Ninefold.PlanetCore.Cover c = world.CoverAt(x, z, g);
+                        Ninefold.PlanetCore.Cover c = double.IsNaN(day) ? world.CoverAt(x, z, g) : world.CoverOn(x, z, g, day);
                         r = gr = b = 0;
                         for (int k = 0; k < Ninefold.PlanetCore.Cover.Kinds; k++)
                         {

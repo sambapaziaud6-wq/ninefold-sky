@@ -28,17 +28,23 @@ namespace Ninefold.PlanetCore
         public double MaxGrade = 0.38;
         /// <summary>Hillsides steeper than this are costly to cut a ledge into; steeper than MaxSide, impossible.</summary>
         public double EasySide = 0.6, MaxSide = 1.4;
-        /// <summary>The widest river a bridge will cross, in metres.</summary>
+        /// <summary>The widest river an ordinary bridge will cross, in metres.</summary>
         public double BridgeMax = PlanetRules.BridgeMaxWidth;
+        /// <summary>
+        /// The widest river a great bridge will cross (a chain bridge on a path, a many-arched stone bridge on a
+        /// road). It costs four times an ordinary bridge for each metre, so a way goes a few kilometres round to a
+        /// narrow place first. Nothing wider is crossed, unless a way that is already there crosses it.
+        /// </summary>
+        public double GreatBridgeMax = 120.0;
         /// <summary>How much cheaper it is to follow a way that is already there (0..1).</summary>
         public double Reuse = 0.35;
 
         /// <summary>A cart road: gentle, wide loops, keeps off steep hillsides.</summary>
-        public static TrailRules Road => new TrailRules { Cell = 30.0, EasyGrade = 0.06, StepsGrade = 9.0, MaxGrade = 0.13, EasySide = 0.35, MaxSide = 0.9 };
+        public static TrailRules Road => new TrailRules { Cell = 30.0, EasyGrade = 0.06, StepsGrade = 9.0, MaxGrade = 0.13, EasySide = 0.35, MaxSide = 0.9, GreatBridgeMax = 260.0 };
         /// <summary>A foot and mule path: zigzags up a mountainside.</summary>
         public static TrailRules Path => new TrailRules();
         /// <summary>A stone stairway to a mountain sect: goes where a path cannot, mostly as steps.</summary>
-        public static TrailRules Stairway => new TrailRules { EasyGrade = 0.30, StepsGrade = 0.22, MaxGrade = 0.62, EasySide = 0.8, MaxSide = 1.8 };
+        public static TrailRules Stairway => new TrailRules { EasyGrade = 0.30, StepsGrade = 0.22, MaxGrade = 0.62, EasySide = 0.8, MaxSide = 1.8, GreatBridgeMax = 0.0 };
     }
 
     public sealed class Trail
@@ -50,15 +56,20 @@ namespace Ninefold.PlanetCore
         /// <summary>The most the walking surface stands above the natural ground on land (causeways and step walls).</summary>
         public double HighestFill;
         public int Bridges, Fords;
+        /// <summary>The longest water crossing on a bridge, in metres.</summary>
+        public double LongestBridge;
         /// <summary>How many places the search looked at, and the spacing it used.</summary>
         public int Searched; public double Cell;
-        internal long[] Nodes;
 
-        /// <summary>Remembers this way, so that later ones join it instead of running beside it.</summary>
+        /// <summary>
+        /// Remembers this way, so that later ones join it instead of running beside it, and cross water on its
+        /// bridges. The set can be shared by ways of every kind (a path joins a road), whatever spacing each was
+        /// searched with.
+        /// </summary>
         public void Mark(HashSet<long> used)
         {
-            if (Nodes == null || used == null) return;
-            for (int i = 0; i < Nodes.Length; i++) used.Add(Nodes[i]);
+            if (used == null) return;
+            for (int i = 0; i < Points.Count; i++) TrailFinder.MarkPoint(used, Points[i].X, Points[i].Z);
         }
     }
 
@@ -87,17 +98,60 @@ namespace Ninefold.PlanetCore
         }
         private static int Gcd(int a, int b) { while (b != 0) { int t = a % b; a = b; b = t; } return a; }
 
-        private const byte Unknown = 0, Land = 1, FordHere = 2, BridgeHere = 3, Blocked = 4, Snow = 16;
+        private const byte Unknown = 0, Land = 1, FordHere = 2, BridgeHere = 3, Blocked = 4, GreatBridgeHere = 5, Snow = 16, Used = 32;
         private const int MaxNodes = 3_000_000;
 
         public static long Key(double x, double z, double cell) => ((long)Math.Round(x / cell) << 32) ^ (uint)(int)Math.Round(z / cell);
 
+        // Ways are remembered on a ten-metre lattice of their own, with a coarse one beside it that says quickly
+        // where no way is near.
+        private const double MarkCell = 10.0, CoarseCell = 320.0;
+        private const long CoarseTag = 1L << 60;
+
+        internal static void MarkPoint(HashSet<long> used, double x, double z)
+        {
+            used.Add(Key(x, z, MarkCell));
+            used.Add(Key(x, z, CoarseCell) ^ CoarseTag);
+        }
+
+        /// <summary>Whether a remembered way passes within the given distance of a place (as a square).</summary>
+        public static bool Near(HashSet<long> used, double x, double z, double within)
+        {
+            if (used == null || used.Count == 0) return false;
+            int cx0 = (int)Math.Round((x - within) / CoarseCell), cx1 = (int)Math.Round((x + within) / CoarseCell);
+            int cz0 = (int)Math.Round((z - within) / CoarseCell), cz1 = (int)Math.Round((z + within) / CoarseCell);
+            bool any = false;
+            for (int ix = cx0; ix <= cx1 && !any; ix++)
+                for (int iz = cz0; iz <= cz1; iz++)
+                    if (used.Contains((((long)ix << 32) ^ (uint)iz) ^ CoarseTag)) { any = true; break; }
+            if (!any) return false;
+            int x0 = (int)Math.Round((x - within) / MarkCell), x1 = (int)Math.Round((x + within) / MarkCell);
+            int z0 = (int)Math.Round((z - within) / MarkCell), z1 = (int)Math.Round((z + within) / MarkCell);
+            for (int ix = x0; ix <= x1; ix++)
+                for (int iz = z0; iz <= z1; iz++)
+                    if (used.Contains(((long)ix << 32) ^ (uint)iz)) return true;
+            return false;
+        }
+
         public static Trail Find(Continent world, double ax, double az, double bx, double bz, TrailRules rules = null, HashSet<long> used = null)
         {
             rules = rules ?? TrailRules.Path;
-            var trail = new Trail();
             double straight = Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
-            double margin = Math.Max(1500.0, 0.45 * straight);
+            // Near the straight line first; when nothing is found there (a wide river, a wall of rock), once more
+            // with room to go far round.
+            Trail trail = Find(world, ax, az, bx, bz, rules, used, Math.Max(1500.0, 0.45 * straight));
+            if (!trail.Found)
+            {
+                Trail wide = Find(world, ax, az, bx, bz, rules, used, Math.Max(6000.0, 1.2 * straight));
+                wide.Searched += trail.Searched;
+                trail = wide;
+            }
+            return trail;
+        }
+
+        private static Trail Find(Continent world, double ax, double az, double bx, double bz, TrailRules rules, HashSet<long> used, double margin)
+        {
+            var trail = new Trail();
             double cell = rules.Cell;
             int gx0, gz0, w, h;
             while (true)
@@ -108,7 +162,7 @@ namespace Ninefold.PlanetCore
                 cell *= 1.25;
             }
             trail.Cell = cell;
-            var grid = new Grid(world, rules, cell, gx0, gz0, w, h);
+            var grid = new Grid(world, rules, cell, gx0, gz0, w, h, used);
 
             int start = grid.Nearest(ax, az), goal = grid.Nearest(bx, bz);
             if (start < 0 || goal < 0) return trail;
@@ -127,7 +181,7 @@ namespace Ninefold.PlanetCore
                 closed[c] = true; trail.Searched++;
                 if (c == goal) { reached = true; break; }
                 int cx = c % w, cz = c / w;
-                bool onUsed = used != null && used.Contains(grid.KeyOf(cx, cz));
+                bool onUsed = grid.IsUsed(c);
                 for (int q = 0; q < StepX.Length; q++)
                 {
                     int nx = cx + StepX[q], nz = cz + StepZ[q];
@@ -136,7 +190,7 @@ namespace Ninefold.PlanetCore
                     if (closed[n]) continue;
                     double step = grid.StepCost(cx, cz, StepX[q], StepZ[q]);
                     if (double.IsInfinity(step)) continue;
-                    if (onUsed && used.Contains(grid.KeyOf(nx, nz))) step *= rules.Reuse;
+                    if (onUsed && grid.IsUsed(n)) step *= rules.Reuse;
                     float g = (float)(cost[c] + step);
                     if (g >= cost[n]) continue;
                     cost[n] = g; parent[n] = c;
@@ -150,13 +204,11 @@ namespace Ninefold.PlanetCore
             var nodes = new List<int>();
             for (int c = goal; c >= 0; c = parent[c]) nodes.Add(c);
             nodes.Reverse();
-            trail.Nodes = new long[nodes.Count];
             var line = new List<double>();
             line.Add(ax); line.Add(az);
             for (int i = 0; i < nodes.Count; i++)
             {
                 int cx = nodes[i] % w, cz = nodes[i] / w;
-                trail.Nodes[i] = grid.KeyOf(cx, cz);
                 if (i == 0 || i == nodes.Count - 1) continue;                // the ends are the asked places themselves
                 line.Add((gx0 + cx) * cell); line.Add((gz0 + cz) * cell);
             }
@@ -219,6 +271,9 @@ namespace Ninefold.PlanetCore
                         pts[k] = p;
                     }
                     trail.Bridges++;
+                    double across = 0;
+                    for (int k = Math.Max(1, i); k <= Math.Min(pts.Count - 1, j); k++) across += Math.Sqrt(Math.Pow(pts[k].X - pts[k - 1].X, 2) + Math.Pow(pts[k].Z - pts[k - 1].Z, 2));
+                    if (across > trail.LongestBridge) trail.LongestBridge = across;
                 }
                 else trail.Fords++;
                 i = j - 1;
@@ -300,14 +355,17 @@ namespace Ninefold.PlanetCore
             private readonly Continent _world; private readonly TrailRules _rules;
             private readonly double _cell; private readonly int _gx0, _gz0, _w, _h;
             private readonly float[] _height, _side; private readonly byte[] _flag;
+            private readonly HashSet<long> _used;
 
-            public Grid(Continent world, TrailRules rules, double cell, int gx0, int gz0, int w, int h)
+            public Grid(Continent world, TrailRules rules, double cell, int gx0, int gz0, int w, int h, HashSet<long> used)
             {
                 _world = world; _rules = rules; _cell = cell; _gx0 = gx0; _gz0 = gz0; _w = w; _h = h;
+                _used = used != null && used.Count > 0 ? used : null;
                 _height = new float[w * h]; _side = new float[w * h]; _flag = new byte[w * h];
             }
 
-            public long KeyOf(int cx, int cz) => ((long)(_gx0 + cx) << 32) ^ (uint)(_gz0 + cz);
+            /// <summary>Whether a way that is already there passes through a place (the place must have been read).</summary>
+            public bool IsUsed(int k) => (_flag[k] & Used) != 0;
 
             private void Read(int cx, int cz)
             {
@@ -316,13 +374,15 @@ namespace Ninefold.PlanetCore
                 double x = (_gx0 + cx) * _cell, z = (_gz0 + cz) * _cell;
                 if (!_world.Covers(x, z, 500)) { _flag[k] = Blocked; return; }
                 GroundSample s = _world.Sample(x, z);
+                bool used = _used != null && Near(_used, x, z, 0.5 * _cell);
                 byte flag;
                 double height = s.Ground;
                 if (s.Wet)
                 {
                     if (s.Kind != WaterKind.River) flag = Blocked;
                     else if (s.Depth < PlanetRules.FordDepth && s.Speed < 1.5) flag = FordHere;
-                    else if (2 * s.RiverHalfWidth <= _rules.BridgeMax) { flag = BridgeHere; height = s.Water + 0.8; }
+                    else if (2 * s.RiverHalfWidth <= _rules.BridgeMax || used) { flag = BridgeHere; height = s.Water + 0.8; }
+                    else if (2 * s.RiverHalfWidth <= _rules.GreatBridgeMax) { flag = GreatBridgeHere; height = s.Water + 0.8; }
                     else flag = Blocked;
                 }
                 else if (s.BroadSlope > _rules.MaxSide) flag = Blocked;
@@ -332,6 +392,7 @@ namespace Ninefold.PlanetCore
                     flag = s.DryWash || 2 * s.RiverHalfWidth <= 3.0 ? FordHere : BridgeHere;
                 else flag = Land;
                 if (flag != Blocked && height > Continent.SnowLine(z)) flag |= Snow;
+                if (flag != Blocked && used) flag |= Used;
                 _height[k] = (float)height; _side[k] = (float)s.BroadSlope; _flag[k] = flag;
             }
 
@@ -397,8 +458,12 @@ namespace Ninefold.PlanetCore
                     if (grade > _rules.MaxGrade) return double.PositiveInfinity;
                     double g = grade / _rules.EasyGrade, s = 0.5 * (side + lastSide) / _rules.EasySide;
                     double effort = part * (1 + g * g) * (1 + s * s);
-                    if (kind == BridgeHere) effort *= 10; else if (kind == FordHere) effort *= 4;
-                    if ((flag & Snow) != 0) effort *= 2.5;
+                    // Where a way is already built, its bridge stands and its snow is trodden: no more than the walk.
+                    if ((flag & Used) == 0)
+                    {
+                        if (kind == BridgeHere) effort *= 10; else if (kind == GreatBridgeHere) effort *= 40; else if (kind == FordHere) effort *= 4;
+                        if ((flag & Snow) != 0) effort *= 2.5;
+                    }
                     total += effort; lastH = here; lastSide = side;
                 }
                 return total;

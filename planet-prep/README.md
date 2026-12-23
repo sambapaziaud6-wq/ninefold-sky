@@ -95,6 +95,23 @@ given day use `PlanetRules.SnowLineToday(meanTemperatureAtSeaLevelToday)` (in me
 `PlanetBake.dll cover <folder> <x> <z> <metres> <picture.png>` draws the cover of any square; `Preview/cover*.png`
 show the continent, the home region, Willowmere and Cloudspear.
 
+## Snow by the day
+
+`world.CoverOn(x, z, sample, homeSeaLevelMeanToday, inWoods)` is `CoverAt` with the day's snow laid over it.
+Pass the mean temperature of the day at sea level at Willowmere, averaged over a week or so (the game's
+Weather knows it; midwinter is about 1.5, midsummer about 20.5).
+
+- Snow lies where the day is colder than about half a degree at that height and latitude, with a soft edge
+  some 450 m of height wide (`Continent.LyingSnow`). In midwinter at home that is patches in the valley and all
+  white from about 400 m up, so the mountains are white from their foot; in midsummer nothing below about
+  2,850 m and all white above about 3,300 m, close to the snow that is always there (3,500 m).
+- It does not hold on steep ground: all of it below 38 degrees, none above 55. Rock faces stay dark in winter.
+- Forest turns white only in part: `inWoods` 0.35 for land seen from far (trees hide the ground), 0.75 for the
+  forest floor where the trees are drawn standing on it.
+- Paint the valley, the near land and the far land from this one call and they agree. Ask `CoverAt`, not
+  `CoverOn`, where trees and grass grow: a forest stays a forest in winter.
+- `PlanetBake.dll cover <folder> <x> <z> <metres> <png> [degrees]` draws any square as it looks on such a day.
+
 ## Ways: paths, stairways and roads
 
 ```csharp
@@ -131,6 +148,20 @@ search over a grid with 32 headings, costed along each step (the method of Galin
 `world.FindSiteBetween(x, z, radius, minAltitude, maxAltitude)` finds a place for a hall on a mountain: the nearest
 sound shoulder of the peak in that band of altitude. Mountain ground is rarely level, so it takes ground up to 20
 degrees: build on terraces there, not on one wide levelled pad.
+
+Wide rivers. An ordinary bridge crosses up to 40 m (`BridgeMax`). Wider water, up to `GreatBridgeMax`, takes a
+great bridge at four times the cost for each metre: a chain bridge on a path (120 m), a many-arched stone
+bridge on a road (260 m), none on a stairway. So a way goes a few kilometres round to a narrow place first, and
+`trail.LongestBridge` says what it ended up building. Lakes and the sea are never crossed.
+
+One shared set for every kind of way. `trail.Mark(used)` remembers a way; pass the same `used` to later
+searches of any kind and spacing. A later way follows an older one at about a third of the cost, and crosses
+water on its bridge for nothing more than the walk, however wide the river. Find the roads first, then the
+paths, then the stairways, marking each, and the network grows like a real one: paths leave the road where
+their own way parts from it. `TrailFinder.Near(used, x, z, metres)` says whether a way passes close to a place.
+
+When nothing is found near the straight line (a river too wide, a wall of rock) the search runs once more
+with room to go far round, so `Found` is false only when there is truly no way.
 
 ## Places written against the drawing
 
