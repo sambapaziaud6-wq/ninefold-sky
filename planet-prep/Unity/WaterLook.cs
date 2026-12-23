@@ -20,7 +20,7 @@ public static class WaterLook
     {
         get
         {
-            if (_shader == null) _shader = Shader.Find("Ninefold/Water");
+            if (_shader == null) _shader = Shader.Find("Ninefold/OneWater");
             return _shader != null && _shader.isSupported;
         }
     }

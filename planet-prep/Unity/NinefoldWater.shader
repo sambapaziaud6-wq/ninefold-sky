@@ -8,7 +8,7 @@
 //  - the surface mirrors the sky more the flatter you look along it (Fresnel), plus the sun's glint;
 //  - the edge is soft and carries a thin line of foam where the water is a few centimetres deep.
 // Needs the camera's depth texture (WaterLook.cs asks for it).
-Shader "Ninefold/Water"
+Shader "Ninefold/OneWater"
 {
     Properties
     {
