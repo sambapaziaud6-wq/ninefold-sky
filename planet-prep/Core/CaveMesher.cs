@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+
+namespace Ninefold.PlanetCore
+{
+    /// <summary>A piece of cave as triangles: three numbers per corner, three corners per triangle, normals pointing into the air.</summary>
+    public sealed class CaveMesh
+    {
+        public float[] Positions;
+        public float[] Normals;
+        public int[] Triangles;
+        /// <summary>True when the block holds no surface at all (solid rock, or open air).</summary>
+        public bool Empty => Triangles == null || Triangles.Length == 0;
+    }
+
+    /// <summary>
+    /// Turns the caves into meshes, a block at a time.
+    ///
+    /// A block is a box of small cubes (the land square's side divided by a whole number, so that land squares
+    /// are whole numbers of cubes). At every corner of every cube the rock is measured: how deep inside rock
+    /// the point is (<see cref="CaveNet.Distance(Vec3d)"/>), and, over a land square the cave breaks through
+    /// (<see cref="CaveNet.OpensLand"/>), how deep under the ground. The surface between rock and air is cut
+    /// through each cube as flat triangles (each cube split into six tetrahedra, which needs no tables and
+    /// keeps a flat surface exactly flat).
+    ///
+    /// Why the ground is in it: where a cave opens, the land mesh leaves its square out and this mesh draws
+    /// the ground of that square together with the mouth, as one skin with no gap. Because the ground is
+    /// measured against the land MESH (pass the same height the land tile draws, straight between its
+    /// corners), this skin meets the land mesh's cut edge exactly. Everywhere else the cave lies under at
+    /// least a metre of rock and only its own walls are drawn.
+    /// </summary>
+    public static class CaveMesher
+    {
+        // The six tetrahedra of a cube, by corner number (bit 0: +x, bit 1: +y, bit 2: +z), all sharing the
+        // diagonal from corner 0 to corner 7. The same split in every cube, so neighbours agree on every face.
+        private static readonly int[] Tets = { 0, 1, 3, 7, 0, 3, 2, 7, 0, 2, 6, 7, 0, 6, 4, 7, 0, 4, 5, 7, 0, 5, 1, 7 };
+
+        /// <summary>
+        /// The mesh of one block: its corner (x0, y0, z0), <paramref name="nx"/> by <paramref name="ny"/> by
+        /// <paramref name="nz"/> cubes of <paramref name="cube"/> metres. x0 and z0 must be whole multiples of
+        /// the land square and the square a whole number of cubes. <paramref name="landHeight"/>: altitude of
+        /// the land mesh at (x, z).
+        /// </summary>
+        public static CaveMesh Build(CaveNet caves, double x0, double y0, double z0, int nx, int ny, int nz, double cube, Func<double, double, double> landHeight)
+        {
+            int px = nx + 1, py = ny + 1, pz = nz + 1;
+            var near = new List<CaveSystem>();
+            double midX = x0 + nx * cube * 0.5, midZ = z0 + nz * cube * 0.5, reach = Math.Max(nx, nz) * cube * 0.75 + 4.0;
+            caves.Near(midX, midZ, reach, near);
+            var mesh = new CaveMesh();
+            if (near.Count == 0) return mesh;
+
+            // Which land squares of this block are open.
+            double square = caves.LandSquare;
+            int per = (int)Math.Round(square / cube);
+            if (per < 1 || Math.Abs(per * cube - square) > 1e-6) throw new ArgumentException("the land square must be a whole number of cubes");
+            int sx = (nx + per - 1) / per, sz = (nz + per - 1) / per;
+            int q0 = (int)Math.Round(x0 / square), r0 = (int)Math.Round(z0 / square);
+            var open = new bool[sx * sz];
+            bool anyOpen = false;
+            for (int j = 0; j < sz; j++)
+                for (int i = 0; i < sx; i++)
+                {
+                    long key = ((long)(q0 + i) << 32) ^ (uint)(r0 + j);
+                    for (int k = 0; k < near.Count; k++) if (near[k].Open.Contains(key)) { open[j * sx + i] = true; anyOpen = true; break; }
+                }
+
+            // The rock at every corner: how far inside rock (cave walls), and how far under the ground.
+            var rock = new float[px * py * pz];
+            float[] soil = anyOpen ? new float[px * py * pz] : null;
+            bool air = false;
+            for (int k = 0; k < pz; k++)
+                for (int i = 0; i < px; i++)
+                {
+                    double x = x0 + i * cube, z = z0 + k * cube;
+                    double land = anyOpen ? landHeight(x, z) : 0.0;
+                    for (int j = 0; j < py; j++)
+                    {
+                        double y = y0 + j * cube;
+                        var p = new Vec3d(x, y, z);
+                        double d = 50.0;
+                        for (int s = 0; s < near.Count; s++) d = Math.Min(d, caves.Distance(near[s], p));
+                        int o = (k * py + j) * px + i;
+                        rock[o] = (float)d;
+                        if (d < 0) air = true;
+                        if (soil != null) soil[o] = (float)(land - y);
+                    }
+                }
+            if (!air && !anyOpen) return mesh;
+
+            var positions = new List<float>(4096); var triangles = new List<int>(8192);
+            var seen = new Dictionary<long, int>(4096);
+            var f = new double[8]; var cx = new double[8]; var cy = new double[8]; var cz = new double[8]; var id = new int[8];
+            for (int k = 0; k < nz; k++)
+                for (int j = 0; j < ny; j++)
+                    for (int i = 0; i < nx; i++)
+                    {
+                        bool ground = anyOpen && open[(k / per) * sx + i / per];
+                        int below = 0;
+                        for (int c = 0; c < 8; c++)
+                        {
+                            int ii = i + (c & 1), jj = j + ((c >> 1) & 1), kk = k + (c >> 2);
+                            int o = (kk * py + jj) * px + ii;
+                            double v = rock[o];
+                            if (ground && soil[o] < v) v = soil[o];
+                            if (v == 0) v = 1e-7;
+                            f[c] = v; id[c] = o;
+                            cx[c] = x0 + ii * cube; cy[c] = y0 + jj * cube; cz[c] = z0 + kk * cube;
+                            if (v < 0) below++;
+                        }
+                        if (below == 0 || below == 8) continue;
+                        for (int t = 0; t < 24; t += 4)
+                            Cut(Tets[t], Tets[t + 1], Tets[t + 2], Tets[t + 3], f, cx, cy, cz, id, ground, positions, triangles, seen);
+                    }
+
+            mesh.Positions = positions.ToArray();
+            mesh.Triangles = triangles.ToArray();
+            mesh.Normals = NormalsOf(mesh.Positions, mesh.Triangles);
+            return mesh;
+        }
+
+        // The surface through one tetrahedron: a triangle when one corner is on the other side from the
+        // rest, a four-sided piece (two triangles) when they are two and two.
+        private static void Cut(int a, int b, int c, int d, double[] f, double[] x, double[] y, double[] z, int[] id, bool ground,
+                                List<float> positions, List<int> triangles, Dictionary<long, int> seen)
+        {
+            int inAir = (f[a] < 0 ? 1 : 0) | (f[b] < 0 ? 2 : 0) | (f[c] < 0 ? 4 : 0) | (f[d] < 0 ? 8 : 0);
+            if (inAir == 0 || inAir == 15) return;
+            int[] v = _corner ?? (_corner = new int[4]); v[0] = a; v[1] = b; v[2] = c; v[3] = d;
+            int[] airs = _airs ?? (_airs = new int[4]); int[] rocks = _rocks ?? (_rocks = new int[4]);
+            int na = 0, nr = 0;
+            for (int k = 0; k < 4; k++) { if (f[v[k]] < 0) airs[na++] = v[k]; else rocks[nr++] = v[k]; }
+            int probe = airs[0];
+            if (na == 1)
+            {
+                int p0 = Vertex(airs[0], rocks[0], f, x, y, z, id, ground, positions, seen), p1 = Vertex(airs[0], rocks[1], f, x, y, z, id, ground, positions, seen), p2 = Vertex(airs[0], rocks[2], f, x, y, z, id, ground, positions, seen);
+                Emit(p0, p1, p2, x[probe], y[probe], z[probe], positions, triangles);
+            }
+            else if (na == 3)
+            {
+                int p0 = Vertex(airs[0], rocks[0], f, x, y, z, id, ground, positions, seen), p1 = Vertex(airs[1], rocks[0], f, x, y, z, id, ground, positions, seen), p2 = Vertex(airs[2], rocks[0], f, x, y, z, id, ground, positions, seen);
+                Emit(p0, p1, p2, x[probe], y[probe], z[probe], positions, triangles);
+            }
+            else
+            {
+                int p0 = Vertex(airs[0], rocks[0], f, x, y, z, id, ground, positions, seen), p1 = Vertex(airs[0], rocks[1], f, x, y, z, id, ground, positions, seen);
+                int p2 = Vertex(airs[1], rocks[1], f, x, y, z, id, ground, positions, seen), p3 = Vertex(airs[1], rocks[0], f, x, y, z, id, ground, positions, seen);
+                Emit(p0, p1, p2, x[probe], y[probe], z[probe], positions, triangles);
+                Emit(p0, p2, p3, x[probe], y[probe], z[probe], positions, triangles);
+            }
+        }
+
+        [ThreadStatic] private static int[] _corner, _airs, _rocks;
+
+        // The point where the surface crosses the edge between an air corner and a rock corner. One point per
+        // edge, shared by all the triangles round it (kept apart for cubes that draw the ground and cubes
+        // that do not: their measures differ).
+        private static int Vertex(int a, int r, double[] f, double[] x, double[] y, double[] z, int[] id, bool ground, List<float> positions, Dictionary<long, int> seen)
+        {
+            int lo = Math.Min(id[a], id[r]), hi = Math.Max(id[a], id[r]);
+            long key = (((long)lo << 31) | (uint)hi) << 1 | (ground ? 1L : 0L);
+            if (seen.TryGetValue(key, out int have)) return have;
+            double t = f[a] / (f[a] - f[r]);
+            int index = positions.Count / 3;
+            positions.Add((float)(x[a] + (x[r] - x[a]) * t));
+            positions.Add((float)(y[a] + (y[r] - y[a]) * t));
+            positions.Add((float)(z[a] + (z[r] - z[a]) * t));
+            seen[key] = index;
+            return index;
+        }
+
+        // Adds a triangle wound so that its front faces the air (Unity's winding: clockwise seen from the front).
+        private static void Emit(int p0, int p1, int p2, double ax, double ay, double az, List<float> positions, List<int> triangles)
+        {
+            if (p0 == p1 || p1 == p2 || p0 == p2) return;
+            double x0 = positions[p0 * 3], y0 = positions[p0 * 3 + 1], z0 = positions[p0 * 3 + 2];
+            double ux = positions[p1 * 3] - x0, uy = positions[p1 * 3 + 1] - y0, uz = positions[p1 * 3 + 2] - z0;
+            double vx = positions[p2 * 3] - x0, vy = positions[p2 * 3 + 1] - y0, vz = positions[p2 * 3 + 2] - z0;
+            // Unity's front face has its normal along (p1 - p0) x (p2 - p0) for clockwise corners in its left-handed space.
+            double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            double toAir = nx * (ax - x0) + ny * (ay - y0) + nz * (az - z0);
+            triangles.Add(p0);
+            if (toAir >= 0) { triangles.Add(p1); triangles.Add(p2); } else { triangles.Add(p2); triangles.Add(p1); }
+        }
+
+        private static float[] NormalsOf(float[] positions, int[] triangles)
+        {
+            var n = new double[positions.Length];
+            for (int t = 0; t < triangles.Length; t += 3)
+            {
+                int a = triangles[t] * 3, b = triangles[t + 1] * 3, c = triangles[t + 2] * 3;
+                double ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2];
+                double vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2];
+                double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+                n[a] += nx; n[a + 1] += ny; n[a + 2] += nz; n[b] += nx; n[b + 1] += ny; n[b + 2] += nz; n[c] += nx; n[c + 1] += ny; n[c + 2] += nz;
+            }
+            var result = new float[positions.Length];
+            for (int k = 0; k < n.Length; k += 3)
+            {
+                double len = Math.Sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2]);
+                if (len < 1e-12) { result[k + 1] = 1; continue; }
+                result[k] = (float)(n[k] / len); result[k + 1] = (float)(n[k + 1] / len); result[k + 2] = (float)(n[k + 2] / len);
+            }
+            return result;
+        }
+    }
+}
