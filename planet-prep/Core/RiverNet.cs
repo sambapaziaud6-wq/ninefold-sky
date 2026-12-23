@@ -70,7 +70,7 @@ namespace Ninefold.PlanetCore
         /// <paramref name="u"/> from 0 to 1): <see cref="Width"/> of what drains here, and, on the last
         /// kilometre or two of a river that ends in the sea, widened as an estuary.
         /// </summary>
-        internal static double HalfAt(Reach r, int i, double u)
+        public static double HalfAt(Reach r, int i, double u)
         {
             double half = Width(r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u) * 0.5;
             float[] flare = r.Flare;
@@ -142,7 +142,7 @@ namespace Ninefold.PlanetCore
         }
 
         /// <summary>The height of a stream's water along a stretch (point <paramref name="i"/> to the next, <paramref name="u"/> from 0 to 1).</summary>
-        internal static double SurfaceAt(Reach r, int i, double u)
+        public static double SurfaceAt(Reach r, int i, double u)
         {
             float[][] falls = r.Fall;
             float[] fall = falls != null ? falls[i] : null;
