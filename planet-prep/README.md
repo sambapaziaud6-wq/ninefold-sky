@@ -377,6 +377,17 @@ with room to go far round, so `Found` is false only when there is truly no way.
   drawn surface was a hand above the sea kept its banks across the sea bed: a strip of land with a ditch along
   it, at 879 of 10,000 lines looked at near river mouths. `Ribbon` gives `Continent.SunkRibbon` (-0.5) as the
   water's altitude there, so the river's strip dips under the sea's sheet instead of lying on it.
+* Banks are low where a river has come down to the sea: `Continent.Freeboard(depth, surface)` is the least of
+  the inland rule (0.25 m + 0.3 x depth) and 0.4 m + 0.6 x the water's altitude. By the inland rule alone the
+  Greywater's estuary (12 m deep, at sea level for its last 40 km) stood between banks of 3.6 m built up out
+  of the beach, and the sea met them in a scarp. Beside a stream that lies at the level of the sea or its lake
+  no levee stands on the shore either: it grows with the land's height above that water over the first 0.8 m.
+* Where a stream lies at the level of the sea or of its lake and `grid` is above zero, the ground goes through
+  the water's edge in one straight slope, the same on both sides for one square of the mesh corner to corner
+  (the bank's own slope; the bed comes after). A mesh draws the edge of flat water where its triangles cross
+  it, and that is the true edge only then: a bank that left the water level beside a bed that fell away at
+  once put the drawn edge at the bank's corners, saw teeth 9 m long and up to 3 m high along a tidal river.
+  Higher up nothing changes: a running stream's own strip of water (`Ribbon`) has its own clean edge.
 * A stream's heights are kept at the map's 250 m points and run straight between them, but a coast can fall to
   the sea in less: a brook 18 m up one point from the sea arrived at the beach metres above it, on a bank of its
   own. `RiverNet.MeetTheSea()` (called when the continent is put together) gives such last stretches the water's

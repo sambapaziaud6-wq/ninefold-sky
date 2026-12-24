@@ -592,7 +592,7 @@ namespace Ninefold.PlanetCore
                 {
                     double u = (double)k / (n - 1);
                     double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u;
-                    double top = Math.Max(0.0, SurfaceAt(r, i, u)) + Continent.Freeboard(DepthOf(area));
+                    double level = Math.Max(0.0, SurfaceAt(r, i, u)), top = level + Continent.Freeboard(DepthOf(area), level);
                     double cut = Land(f[k * 2], f[k * 2 + 1]) - top;
                     // Where a stream ends in a lake or the sea its valley has opened out already.
                     if (r.Lake[i] != 0) cut *= u; else if (r.Lake[i + 1] != 0) cut *= 1 - u;
@@ -724,12 +724,13 @@ namespace Ninefold.PlanetCore
                     double u = (k + t) / Sub;
                     double area = r.AreaKm2[i] + (r.AreaKm2[i + 1] - r.AreaKm2[i]) * u;
                     double width = HalfAt(r, i, u), half = Math.Max(width, 0.75 * grid);
-                    double free = Continent.Freeboard(DepthOf(area));
+                    double level = Math.Max(0.0, fall == null ? s0 + (s1 - s0) * u : SurfaceAt(r, i, u));
+                    double free = Continent.Freeboard(DepthOf(area), level);
                     double beyond = Math.Sqrt(d2) - half - Math.Max(1.6 * free, 0.8 * grid);
                     if (beyond >= reach) continue;
                     if (n + Stride > near.Length) { Array.Resize(ref near, near.Length * 2); _near = near; }
                     near[n] = beyond < 0 ? 0 : beyond;
-                    near[n + 1] = Math.Max(0.0, fall == null ? s0 + (s1 - s0) * u : SurfaceAt(r, i, u)) + free;
+                    near[n + 1] = level + free;
                     // The strip beside the banks over which the land is eased to the bank top: wider by a bigger river.
                     near[n + 2] = Math.Min(120.0, Math.Max(14.0, 10.0 + 4.0 * width)) + grid;
                     near[n + 3] = c != null ? c[k] + (c[k + 1] - c[k]) * t : 0.0;

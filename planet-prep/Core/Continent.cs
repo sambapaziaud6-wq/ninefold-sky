@@ -665,6 +665,30 @@ namespace Ninefold.PlanetCore
         /// <summary>How far below the valley floor the water runs (the same rule the bake used).</summary>
         public static double Freeboard(double depth) => 0.25 + 0.3 * depth;
 
+        // A channel's bed as a mesh must have it: beside the water's edge it shelves at the bank's own slope
+        // for one square of the mesh, corner to corner (so that no corner on the bank is paired with a deep one; see where the
+        // bank is shaped), then goes down to the bed. In a channel too narrow for both, the middle keeps its depth.
+        private static double Shelved(double bed, double surface, double bankSlope, double half, double distance, double bankRun, double grid)
+        {
+            double inside = half - distance, margin = Math.Min(Math.Max(bankRun, 1.42 * grid), 0.5 * half);   // a square's diagonal
+            if (margin <= 0) return bed;
+            double shelf = surface - bankSlope * inside;
+            return shelf + (bed - shelf) * Smooth(margin, Math.Min(half, margin + 0.6 * grid), inside);
+        }
+
+        /// <summary>
+        /// How high a stream's banks stand above its water where the water lies at <paramref name="surface"/>
+        /// metres above the sea. A deep river far inland has banks metres high; the same river coming down to
+        /// the sea has low ones (the last of its way is tidal flats, not a cutting): by <see cref="Freeboard(double)"/>
+        /// alone an estuary eleven metres deep stood between walls of three and a half metres, built up out of
+        /// the beach, and the sea met them in a scarp.
+        /// </summary>
+        public static double Freeboard(double depth, double surface)
+        {
+            double far = 0.25 + 0.3 * depth, tidal = 0.4 + 0.6 * (surface > 0 ? surface : 0.0);
+            return far < tidal ? far : tidal;
+        }
+
         /// <summary>Fine relief the height map is too coarse to hold: swells and hollows on the plains,
         /// knolls on the hills, spurs and gullies on the mountain sides.</summary>
         public double Detail(double x, double z, double slope)
@@ -717,7 +741,7 @@ namespace Ninefold.PlanetCore
             if (river)
             {
                 half = Math.Max(rs.HalfWidth, 0.75 * grid);
-                free = Freeboard(rs.Depth);
+                free = Freeboard(rs.Depth, rs.Surface);
                 bankRun = Math.Max(1.6 * free, 0.8 * grid);
                 beyond = rs.Distance - half - bankRun;
             }
@@ -788,6 +812,7 @@ namespace Ninefold.PlanetCore
 
             // ---- the river: channel and banks ----
             bool shaped = false;
+            double atLevel = 0.0;                    // 1: the stream here has come down to the still water it ends in
             if (river)
             {
                 g.Reach = rs.Reach; g.RiverDistance = rs.Distance; g.RiverHalfWidth = rs.HalfWidth; g.DryWash = rs.Dry; g.Stretch = rs.Stretch; g.Along = rs.Along;
@@ -801,13 +826,20 @@ namespace Ninefold.PlanetCore
                 // stood there between banks of its own, a spit of land with a ditch along it. (`sunk`: 0 a stream
                 // on land, 1 one that has run out into still water; between, near the water's edge, a mix.)
                 double sunk = 0.0, sunkGround = natural;
+                // Where the stream lies at the level of the sea or of its lake, that water's own flat sheet
+                // meets the land, and a mesh draws the water's edge where its triangles cross it (see the
+                // bank below). Higher up the stream's own strip of water has its own clean edge.
+                double flat = grid > 0 ? 1 - Smooth(0.05, 0.35, surf - level) : 0.0;
+                if (lake != null || seaNear) atLevel = 1 - Smooth(0.05, 0.35, surf - level);
                 if ((lake != null || seaNear) && natural < level)
                 {
                     sunk = Math.Max(1 - Smooth(0.05, 0.35, surf - level), Smooth(0.0, 0.8, level - natural));
                     if (rs.Distance <= half)
                     {
                         double u = rs.Distance / half;
-                        sunkGround = Math.Min(surf - depth * (1 - u * u * u), natural);
+                        double bed = surf - depth * (1 - u * u * u);
+                        if (flat > 0) bed += (Shelved(bed, surf, free / bankRun, half, rs.Distance, bankRun, grid) - bed) * flat;
+                        sunkGround = Math.Min(bed, natural);
                     }
                 }
                 bool drowned = sunk >= 0.5;
@@ -826,13 +858,20 @@ namespace Ninefold.PlanetCore
                     // The bed is the bed even where the land beside lies lower than the stream (its banks are
                     // then built up like a levee): the water is never deeper than the stream is.
                     ground = bed;
+                    if (flat > 0) ground += (Shelved(bed, surf, free / bankRun, half, rs.Distance, bankRun, grid) - bed) * flat;
                 }
                 else if (beyond <= 0)
                 {
                     // The bank rises from the water's edge to its top, whatever the land behind it does.
                     shaped = true;
                     double t = (rs.Distance - half) / bankRun;
-                    ground = surf + free * t * t * (3 - 2 * t);
+                    // A mesh draws the edge of the sea or of a lake where its flat triangles cross that water:
+                    // between a corner on the bank and a corner in the channel. That is the true edge only
+                    // where the ground goes through the edge in one straight slope, the same on both sides.
+                    // (A bank that leaves the water level and a bed that falls away at once put the drawn
+                    // edge at the bank's corners: saw teeth as long as the mesh's squares along a tidal river.)
+                    double curve = t * t * (3 - 2 * t);
+                    ground = surf + free * (curve + (t - curve) * flat);
                 }
                 if (shaped && sunk > 0 && sunk < 1) ground += (sunkGround - ground) * sunk;
                 bool channel = rs.Distance <= half + 0.35 * bankRun;
@@ -866,8 +905,17 @@ namespace Ninefold.PlanetCore
                 if (Rivers.Beside(u0, v0, sideGrade, cutting, grid, natural, out double beside))
                 {
                     if (beside < natural) g.Cut = natural - beside;
-                    // No levee stands up out of the sea or a lake.
-                    else if ((lake != null || seaNear) && natural < level) beside = natural + (beside - natural) * (1 - Smooth(0.0, 0.8, level - natural));
+                    // No levee stands up out of the sea or a lake; and beside a stream that has come down to
+                    // that water's level none stands on the shore either: it grows with the land's height
+                    // above the water. (It stood at its full height on the last dry metre and was gone on
+                    // the first wet one: a step along the water's edge beside every river mouth.)
+                    else if (lake != null || seaNear)
+                    {
+                        double keep = natural < level
+                            ? (1 - Smooth(0.0, 0.8, level - natural)) * (1 - atLevel)
+                            : 1 - atLevel * (1 - Smooth(0.0, 0.8, natural - level));
+                        beside = natural + (beside - natural) * keep;
+                    }
                     ground = beside;
                 }
             }

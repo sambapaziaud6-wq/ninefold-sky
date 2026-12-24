@@ -251,6 +251,64 @@ namespace Ninefold.PlanetCore.Tests
 
         // ---- the real baked world, when its files are there ----
 
+        [Test]
+        public void AMeshDrawsTheSeasEdgeAtARiverMouthWhereItIs()
+        {
+            Continent w = World();
+            // The greatest river that reaches the sea.
+            Reach great = null; int end = 0;
+            foreach (Reach r in w.Rivers.Reaches)
+            {
+                if (r.Parent >= 0 || r.Dry) continue;
+                int e = r.Count - 1;
+                if (r.Lake[e] != 0 || r.Surface[e] > 0.5f) continue;
+                if (great == null || r.AreaKm2[e] > great.AreaKm2[end]) { great = r; end = e; }
+            }
+            Assert.That(great, Is.Not.Null);
+            w.ToWorld(great.X[end - 3], great.Z[end - 3], out double cx, out double cz);
+
+            // The land's mesh as the game builds it: squares of 9.375 m, each cut in two triangles.
+            const double S = 9.375; const int N = 44;
+            int q0 = (int)Math.Floor(cx / S) - N / 2, r0 = (int)Math.Floor(cz / S) - N / 2;
+            var h = new double[(N + 1) * (N + 1)];
+            for (int r = 0; r <= N; r++) for (int q = 0; q <= N; q++) h[r * (N + 1) + q] = w.Sample((q0 + q) * S, (r0 + r) * S, S).Ground;
+            // Where the mesh and the ground itself disagree about what is under the sea: square metres, and
+            // the metres of shore they lie along (points of the ground that have the other kind 1.5 m away).
+            double wrong = 0, shore = 0, worst = 0; const double step = 0.75;
+            for (double z = r0 * S + step / 2; z < (r0 + N) * S; z += step)
+                for (double x = q0 * S + step / 2; x < (q0 + N) * S; x += step)
+                {
+                    double fq = (x - q0 * S) / S, fr = (z - r0 * S) / S; int q = (int)fq, r = (int)fr; double u = fq - q, v = fr - r;
+                    double a = h[r * (N + 1) + q], b = h[r * (N + 1) + q + 1], c = h[(r + 1) * (N + 1) + q], d = h[(r + 1) * (N + 1) + q + 1];
+                    double mesh = u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+                    double ground = w.Sample(x, z, S).Ground;
+                    if ((mesh < 0) != (ground < 0)) { wrong += step * step; worst = Math.Max(worst, Math.Abs(mesh)); }
+                    if ((ground < 0) != (w.Sample(x + 2 * step, z, S).Ground < 0) || (ground < 0) != (w.Sample(x, z + 2 * step, S).Ground < 0)) shore += step;
+                }
+            TestContext.WriteLine($"{great.Name} mouth at ({cx:F0}, {cz:F0}): {shore:F0} m of shore, the mesh has {wrong:F0} m2 on the wrong side of it ({wrong / shore:F2} m), worst {worst:F2} m high");
+            Assert.That(shore, Is.GreaterThan(300), "a shore in the picture");
+            // Saw teeth along the banks: 0.21 m on average over all this shore and 0.75 m out of the water here, 3 m at the Greywater.
+            Assert.That(wrong / shore, Is.LessThan(0.12), "the drawn edge lies within a hand of the true one");
+            Assert.That(worst, Is.LessThan(0.4), "nothing that the mesh draws on the wrong side stands high or lies deep");
+
+            // And the ground itself has no step along the water's edge beside the mouth (a levee stood at its
+            // full height on the last dry metre: 3.6 m at this river).
+            double jump = 0;
+            for (double z = r0 * S; z < (r0 + N) * S; z += 1.0)
+            {
+                double last = double.NaN;
+                for (double x = q0 * S; x < (q0 + N) * S; x += 1.0)
+                {
+                    GroundSample at = w.Sample(x, z);
+                    // Not across the river's own bank, which is as steep as banks are.
+                    double g = at.Reach >= 0 && at.RiverDistance < at.RiverHalfWidth + 3 ? double.NaN : at.Ground;
+                    if (!double.IsNaN(last) && !double.IsNaN(g) && Math.Abs(g) < 1.0 && Math.Abs(last) < 1.0) jump = Math.Max(jump, Math.Abs(g - last));
+                    last = g;
+                }
+            }
+            Assert.That(jump, Is.LessThan(0.3), "no step in the ground along the water's edge");
+        }
+
         private static Continent _world;
 
         private static string _folder;
