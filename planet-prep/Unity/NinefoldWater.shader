@@ -18,6 +18,7 @@ Shader "Ninefold/OneWater"
         // as white, which is all sea water: clear. WaterLook sets these numbers for every material at once.
         _WaveScale ("Ripple size, metres", Float) = 2.2
         _WaveStrength ("Ripple strength (0 glass)", Range(0, 1)) = 0.16
+        _Swell ("Share of the largest ripples (sea 1.2, brook 0.25)", Range(0, 2)) = 1.2
         _WaveSpeed ("Ripple speed", Float) = 0.35
         _Flow ("Drift of the ripples (x, z)", Vector) = (0.3, 0.1, 0, 0)
         _Refraction ("Bending of what lies behind", Range(0, 0.1)) = 0.022
@@ -47,8 +48,11 @@ Shader "Ninefold/OneWater"
             sampler2D _NinefoldWaterBehind;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float4 _NinefoldWaterClear, _NinefoldWaterClearBody, _NinefoldWaterSiltBody, _NinefoldWaterMilkBody, _NinefoldWaterPeatBody, _NinefoldWaterSiltDims, _NinefoldWaterMilkDims, _NinefoldWaterPeatDims;
-            float _WaveScale, _WaveStrength, _WaveSpeed; float4 _Flow;
+            float _WaveScale, _WaveStrength, _WaveSpeed, _Swell; float4 _Flow;
             float _Refraction, _FoamDepth, _Foam, _EdgeFade, _SunGloss;
+            // The sun's shadows as the screen sees them (WaterLook hands them over with a command buffer on
+            // the sun: water is drawn after the solid world and gets none by itself). 1 lit, 0 in shadow.
+            sampler2D _NfSunShadow; float _NfSunShadowOn;
 
             struct v2f
             {
@@ -100,7 +104,7 @@ Shader "Ninefold/OneWater"
                 float3 n3 = noised(p / (_WaveScale * 3.1) + flow * t * _WaveSpeed * 0.4);
                 // The small ripples fade with distance (they would only sparkle as noise there).
                 float small = saturate(1.0 - far / 140.0), middle = saturate(1.0 - far / 500.0);
-                return ((n1.yz - 0.0) * middle + (n2.yz) * 0.5 * small + n3.yz * 1.2) * _WaveStrength;
+                return ((n1.yz - 0.0) * middle + (n2.yz) * 0.5 * small + n3.yz * _Swell) * _WaveStrength;
             }
 
             fixed4 frag(v2f i, fixed facing : VFACE) : SV_Target
@@ -133,7 +137,12 @@ Shader "Ninefold/OneWater"
                 float deep = along * abs(V.y);                                        // metres straight down
 
                 float3 L = normalize(_WorldSpaceLightPos0.xyz);
-                float3 daylight = _LightColor0.rgb * saturate(L.y * 1.5 + 0.1) + ShadeSH9(float4(0, 1, 0, 1));
+                // Under trees or a cliff's shadow the sun does not reach the water: no glint, no sunlit foam, no
+                // sunlit glow in the water. (The shadow is read where the eye sees the bed, which for a brook is
+                // the same place; beyond the shadow distance everything counts as lit.)
+                float shade = lerp(1.0, tex2D(_NfSunShadow, uv).r, _NfSunShadowOn);
+                float3 skylight = ShadeSH9(float4(0, 1, 0, 1));
+                float3 daylight = _LightColor0.rgb * saturate(L.y * 1.5 + 0.1) * shade + skylight;
 
                 float3 col;
                 if (below)
@@ -154,10 +163,13 @@ Shader "Ninefold/OneWater"
                     float3 R = reflect(-V, N); R.y = abs(R.y);
                     half4 env = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, R, 0);
                     float3 sky = DecodeHDR(env, unity_SpecCube0_HDR);
+                    // The sky's picture has the sun's disc in it: in shadow that mirror image is hidden too.
+                    float atSun = saturate((dot(R, L) - 0.94) / 0.05) * (1.0 - shade);
+                    sky = lerp(sky, min(sky, skylight * 1.6), atSun);
                     col = lerp(body, sky, fresnel);
 
                     float3 H = normalize(V + L);
-                    float glint = pow(saturate(dot(N, H)), _SunGloss) * saturate(L.y * 4.0);
+                    float glint = pow(saturate(dot(N, H)), _SunGloss) * saturate(L.y * 4.0) * shade;
                     col += _LightColor0.rgb * glint * 3.0;
 
                     // A thin broken line of foam where the water is a few centimetres deep.

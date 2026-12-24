@@ -45,15 +45,17 @@ public static class WaterLook
                 break;
             case Kind.Lake:
                 m.SetFloat("_WaveScale", 2.6f); m.SetFloat("_WaveStrength", 0.10f); m.SetFloat("_WaveSpeed", 0.22f);
-                m.SetFloat("_FoamDepth", 0.05f); m.SetFloat("_Foam", 0.10f);
+                m.SetFloat("_FoamDepth", 0.05f); m.SetFloat("_Foam", 0.04f); m.SetFloat("_Swell", 0.8f);
                 break;
             case Kind.River:
                 m.SetFloat("_WaveScale", 1.6f); m.SetFloat("_WaveStrength", 0.18f); m.SetFloat("_WaveSpeed", 0.9f);
-                m.SetFloat("_FoamDepth", 0.08f); m.SetFloat("_Foam", 0.25f);
+                // Calm water has no white line along its bank: foam belongs to surf and rapids.
+                m.SetFloat("_FoamDepth", 0.08f); m.SetFloat("_Foam", 0.10f); m.SetFloat("_Swell", 0.6f);
                 break;
             case Kind.Brook:
                 m.SetFloat("_WaveScale", 0.7f); m.SetFloat("_WaveStrength", 0.20f); m.SetFloat("_WaveSpeed", 1.3f);
-                m.SetFloat("_FoamDepth", 0.05f); m.SetFloat("_Foam", 0.30f);
+                // A brook has fine ripples only: with the large swell its surface broke into metre-wide mirrors.
+                m.SetFloat("_FoamDepth", 0.05f); m.SetFloat("_Foam", 0.06f); m.SetFloat("_Swell", 0.25f);
                 break;
             case Kind.Puddle:
                 // Still, a little muddy, almost a mirror at a low angle.
@@ -102,5 +104,37 @@ public static class WaterLook
     public static void Prepare(Camera camera)
     {
         if (camera != null) camera.depthTextureMode |= DepthTextureMode.Depth;
+    }
+
+    private static UnityEngine.Rendering.CommandBuffer _shadows;
+    private static Light _shadowsOf;
+    private static bool _hooked;
+    private static readonly int ShadowId = Shader.PropertyToID("_NfSunShadow"), ShadowOnId = Shader.PropertyToID("_NfSunShadowOn");
+
+    /// <summary>
+    /// Call once with the sun's light (and again if another light becomes the sun). Water is drawn after the
+    /// solid world and gets no shadows by itself: under trees a brook glinted in full sun. This hands the
+    /// sun's screen shadows to the water shader, in the frames in which the sun casts any.
+    /// </summary>
+    public static void TakeShadowsOf(Light sun)
+    {
+        if (sun == _shadowsOf) return;
+        if (_shadowsOf != null && _shadows != null) _shadowsOf.RemoveCommandBuffer(UnityEngine.Rendering.LightEvent.AfterScreenspaceMask, _shadows);
+        _shadowsOf = sun;
+        if (!_hooked)
+        {
+            // Off at the start of every camera's frame; the buffer below switches it on when the shadows were
+            // really made this frame (the sun below the horizon or nothing in range to cast one: none are).
+            _hooked = true;
+            Camera.onPreCull += c => Shader.SetGlobalFloat(ShadowOnId, 0f);
+        }
+        if (sun == null) return;
+        if (_shadows == null)
+        {
+            _shadows = new UnityEngine.Rendering.CommandBuffer { name = "Sun shadows for water" };
+            _shadows.SetGlobalTexture(ShadowId, UnityEngine.Rendering.BuiltinRenderTextureType.CurrentActive);
+            _shadows.SetGlobalFloat(ShadowOnId, 1f);
+        }
+        sun.AddCommandBuffer(UnityEngine.Rendering.LightEvent.AfterScreenspaceMask, _shadows);
     }
 }
