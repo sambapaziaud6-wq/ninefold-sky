@@ -143,7 +143,9 @@ public sealed class SnowAndRain : MonoBehaviour
             GroundState state = _world.WeatherAt(p.x, p.z, here, Weather);
             _world.PuddleShares(state, out double open, out double trodden);
             bool snowed = state.SnowDepth > 0.02;
-            Shader.SetGlobalVector(GroundWetId, new Vector4(snowed ? 0f : (float)state.Damp * WetLook, snowed ? 0f : (float)open * WetLook, snowed ? 0f : (float)trodden * WetLook, state.Frozen ? 1f : 0f));
+            // Settled soil is moist (0.45 on a dry day) without looking wet: earth darkens from there upward.
+            double dark = (state.Damp - 0.5) / 0.4; dark = dark < 0 ? 0 : dark > 1 ? 1 : dark; dark = dark * dark * (3 - 2 * dark);
+            Shader.SetGlobalVector(GroundWetId, new Vector4(snowed ? 0f : (float)dark * WetLook, snowed ? 0f : (float)open * WetLook, snowed ? 0f : (float)trodden * WetLook, state.Frozen ? 1f : 0f));
             Shader.SetGlobalFloat(RainId, RainStrength * WetLook);
         }
         float flakes = under ? 0f : Mathf.Min(MostFlakes, FlakesPerMillimetre * (float)(FallHere * SnowShareHere));

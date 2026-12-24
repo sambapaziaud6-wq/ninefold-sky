@@ -29,6 +29,10 @@ Shader "Ninefold/CaveRock"
         sampler2D _MainTex;
         fixed4 _Tint;
         float _Scale, _Glossiness, _Deep;
+        // The game dims all light by how far inside the viewer is (for the player, things carried, the air).
+        // The rock has its own measure, place by place, so it takes that dimming off again: 1 outside,
+        // 1 - 0.97 x darkness inside, set by whoever dims the lights. 0 (never set) counts as 1.
+        float _NfCaveLit;
 
         struct Input
         {
@@ -57,7 +61,7 @@ Shader "Ninefold/CaveRock"
             #ifndef UNITY_PASS_FORWARDADD
             // The base pass holds the sun, the sky's light and the sky's reflection: daylight, all of it.
             float day = IN.color.a;
-            color.rgb *= max(_Deep, day * day);
+            color.rgb *= max(_Deep, day * day) / (_NfCaveLit > 0.0 ? max(_NfCaveLit, 0.03) : 1.0);
             #endif
         }
         ENDCG

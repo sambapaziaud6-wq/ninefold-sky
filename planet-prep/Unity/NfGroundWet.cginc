@@ -14,6 +14,7 @@
 // and the tangent-space normal are known, and before snow is laid over them:
 //   #include "NfGroundWet.cginc"
 //   float water = NfGroundWet(IN.worldPos, worldNormal, trodden, holds, porous, o.Albedo, o.Smoothness, o.Normal);
+//   o.Emission += NfGroundWetGlow(IN.worldPos);      // the sky in the puddles at full strength; see below
 // worldNormal: the ground's normal in the world (its y decides whether water can stand).
 // trodden:  0 open ground .. 1 a lane, road or yard: the weight of the road and bare-earth layers here.
 // holds:    0 where water never stands (sand, gravel, scree), 1 elsewhere: 1 less the weight of those layers.
@@ -25,6 +26,14 @@
 
 float4 _NfGroundWet;
 float _NfRain;
+// The game turns the sky's mirror image down for everything (RenderSettings.reflectionIntensity 0.3, so
+// that nothing dry looks shiny). Water is a true mirror: _NfSkyGain = 1 / that intensity (set by WaterLook
+// every frame) lets NfGroundWetGlow add the missing part on puddles only.
+float _NfSkyGain;
+// 1: NfGroundWetGlow returns a picture of the numbers instead (red trodden, green level, blue water), to
+// see in the game which of them is missing when no puddle shows.
+float _NfGroundWetDebug;
+static float3 nfGwProbe = float3(0, 0, 0);     // trodden, level, water of the pixel, kept for NfGroundWetGlow
 
 float NfGwHash(float2 p)
 {
@@ -69,6 +78,7 @@ float NfGroundWet(float3 worldPos, float3 worldNormal, float trodden, float hold
     float damp = _NfGroundWet.x;
     if (damp <= 0.001 && _NfGroundWet.y + _NfGroundWet.z <= 0.0005) return 0.0;
     trodden = saturate(trodden);
+    nfGwProbe = float3(trodden, smoothstep(0.9925, 0.9990, worldNormal.y), 0.0);
 
     // Damp ground: darker, deeper in colour, a little glossy. Trodden earth turns to mud and darkens most.
     float dark = saturate(damp) * saturate(porous + 0.3 * trodden);
@@ -102,7 +112,24 @@ float NfGroundWet(float3 worldPos, float3 worldNormal, float trodden, float hold
         if (far < 35.0) flat = normalize(float3(NfGwRings(worldPos.xz, _Time.y) * (0.22 * _NfRain * saturate((35.0 - far) / 10.0)), 1.0));
     }
     normalTS = normalize(lerp(normalTS, flat, water));
+    nfGwProbe.z = water;
     return water;
+}
+
+// Call right after NfGroundWet, in the same surf function, and ADD the result to o.Emission (times
+// (1 - snow) if snow is laid on afterwards): the part of the sky's mirror image on the puddles that the
+// game's turned-down reflections leave out. With _NfGroundWetDebug it returns the numbers as colours.
+float3 NfGroundWetGlow(float3 worldPos)
+{
+    if (_NfGroundWetDebug > 0.5) return nfGwProbe;
+    float water = nfGwProbe.z;
+    if (water <= 0.001 || _NfSkyGain <= 1.001) return float3(0, 0, 0);
+    float3 V = normalize(_WorldSpaceCameraPos - worldPos);
+    float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(V.y), 5.0);
+    float3 R = reflect(-V, float3(0, 1, 0));
+    half4 env = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, R, 0);
+    float3 sky = DecodeHDR(env, unity_SpecCube0_HDR);
+    return water * fresnel * sky * (min(_NfSkyGain, 20.0) - 1.0) * lerp(1.0, 0.3, _NfGroundWet.w);
 }
 
 // PLAN B, for a ground shader that must stay on plain Lambert lighting (if Standard lighting makes the dry

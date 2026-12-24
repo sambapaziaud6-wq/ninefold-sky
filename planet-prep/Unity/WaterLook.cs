@@ -104,6 +104,22 @@ public static class WaterLook
     public static void Prepare(Camera camera)
     {
         if (camera != null) camera.depthTextureMode |= DepthTextureMode.Depth;
+        Hook();
+    }
+
+    private static readonly int SkyGainId = Shader.PropertyToID("_NfSkyGain");
+
+    // Before every camera's frame: the sun's shadows count as not made until the sun's buffer says so, and
+    // water is told how far the game has turned the sky's mirror image down (it wants all of it).
+    private static void Hook()
+    {
+        if (_hooked) return;
+        _hooked = true;
+        Camera.onPreCull += c =>
+        {
+            Shader.SetGlobalFloat(ShadowOnId, 0f);
+            Shader.SetGlobalFloat(SkyGainId, 1f / Mathf.Max(0.05f, RenderSettings.reflectionIntensity));
+        };
     }
 
     private static UnityEngine.Rendering.CommandBuffer _shadows;
@@ -121,13 +137,9 @@ public static class WaterLook
         if (sun == _shadowsOf) return;
         if (_shadowsOf != null && _shadows != null) _shadowsOf.RemoveCommandBuffer(UnityEngine.Rendering.LightEvent.AfterScreenspaceMask, _shadows);
         _shadowsOf = sun;
-        if (!_hooked)
-        {
-            // Off at the start of every camera's frame; the buffer below switches it on when the shadows were
-            // really made this frame (the sun below the horizon or nothing in range to cast one: none are).
-            _hooked = true;
-            Camera.onPreCull += c => Shader.SetGlobalFloat(ShadowOnId, 0f);
-        }
+        // Off at the start of every camera's frame (Hook); the buffer below switches it on when the shadows
+        // were really made this frame (the sun below the horizon or nothing in range to cast one: none are).
+        Hook();
         if (sun == null) return;
         if (_shadows == null)
         {

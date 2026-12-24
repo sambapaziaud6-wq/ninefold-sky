@@ -53,6 +53,8 @@ Shader "Ninefold/OneWater"
             // The sun's shadows as the screen sees them (WaterLook hands them over with a command buffer on
             // the sun: water is drawn after the solid world and gets none by itself). 1 lit, 0 in shadow.
             sampler2D _NfSunShadow; float _NfSunShadowOn;
+            // 1 / the strength the game gives the sky's mirror image (0.3, against shine on dry things): water mirrors all of it.
+            float _NfSkyGain;
 
             struct v2f
             {
@@ -162,7 +164,7 @@ Shader "Ninefold/OneWater"
                     float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(N, V)), 5.0);
                     float3 R = reflect(-V, N); R.y = abs(R.y);
                     half4 env = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, R, 0);
-                    float3 sky = DecodeHDR(env, unity_SpecCube0_HDR);
+                    float3 sky = DecodeHDR(env, unity_SpecCube0_HDR) * (_NfSkyGain > 0.0 ? min(_NfSkyGain, 20.0) : 1.0);
                     // The sky's picture has the sun's disc in it: in shadow that mirror image is hidden too.
                     float atSun = saturate((dot(R, L) - 0.94) / 0.05) * (1.0 - shade);
                     sky = lerp(sky, min(sky, skylight * 1.6), atSun);
