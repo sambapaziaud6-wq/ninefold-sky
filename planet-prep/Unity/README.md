@@ -46,6 +46,10 @@ Shaders found only by `Shader.Find` are stripped from a build: add both to *Alwa
    where the game sets them (not in a second script fighting the first). The cave blocks cast shadows
    from both sides, so the sun stays out. Give the player a light inside (a warm point light, range about
    14 m, on while `Darkness > 0.3`) until torches and lanterns exist as things to carry.
+   **Open ends.** A passage runs on past the blocks that are drawn (80 m). `CaveMesh.Openings` says where it
+   crosses a block's faces, and `CaveStreamer` hangs an unlit black sheet with a collider on such a face
+   until the next block is settled, so the eye meets darkness and not the sky. "Unlit/Color" must be in
+   the build's Always Included Shaders.
 5. **Moves.** `CaveStretch.Crawl` passages are 1.15 m high (crouch and prone exist); `Pitch` and `Shaft`
    need the climbing moves on rock (the wall climb takes any collider). A fall down a shaft is a fall.
 6. **Test** (a Unity turn): go to the mouth at (-1733, -2516), altitude 74 (game Y 14); wait for

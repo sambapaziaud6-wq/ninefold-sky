@@ -233,7 +233,7 @@ namespace Ninefold.PlanetCore.Tests
             var net = new CaveNet(w) { LandX0 = ox, LandZ0 = oz };
             List<CaveSystem> caves = Around(net, -4, 4);
             double cube = Square / 10.0, side = 3 * Square;                          // blocks of three land squares, as the game streams them
-            int n = 30, shared = 0, built = 0, skipped = 0;
+            int n = 30, shared = 0, built = 0, skipped = 0, openings = 0;
             foreach (CaveSystem s in caves.GetRange(0, Math.Min(4, caves.Count)))
             {
                 int bx = (int)Math.Floor((s.Mouth.X - ox) / side), bz = (int)Math.Floor((s.Mouth.Z - oz) / side), by = (int)Math.Floor(s.Mouth.Y / side);
@@ -259,6 +259,30 @@ namespace Ninefold.PlanetCore.Tests
                         if (!meshes.TryGetValue(next, out CaveMesh other) || e.Value.Empty || other.Empty) continue;
                         double face = ((axis == 0 ? bx + i : axis == 1 ? by + j : bz + k) + 1) * side + (axis == 0 ? ox : axis == 2 ? oz : 0.0);
                         var mine = OnFace(e.Value, axis, face); var theirs = OnFace(other, axis, face);
+                        // Where a passage runs on through the face, both blocks say so, and say the same place:
+                        // that is where the game hangs darkness until the next block is drawn.
+                        bool through = e.Value.Openings != null && !float.IsNaN(e.Value.Openings[(axis * 2 + 1) * 4]);
+                        bool back = other.Openings != null && !float.IsNaN(other.Openings[(axis * 2) * 4]);
+                        Assert.That(back, Is.EqualTo(through), $"one block sees the passage cross the face and the other does not: cave {s.Id} block {i} {j} {k} axis {axis}");
+                        if (through)
+                        {
+                            openings++;
+                            for (int c = 0; c < 4; c++)
+                                Assert.That(other.Openings[(axis * 2) * 4 + c], Is.EqualTo(e.Value.Openings[(axis * 2 + 1) * 4 + c]).Within(1e-3));
+                            float[] o = e.Value.Openings; int at = (axis * 2 + 1) * 4;
+                            Assert.That(o[at + 2] - o[at], Is.InRange(cube - 1e-3, side + 1e-3)); Assert.That(o[at + 3] - o[at + 1], Is.InRange(cube - 1e-3, side + 1e-3));
+                            // Every corner of the wall on that face, away from the daylight of a mouth, lies inside it.
+                            int a = axis == 0 ? 1 : 0, b2 = axis == 2 ? 1 : 2;
+                            foreach (KeyValuePair<(int, int, int), List<int>> v in mine)
+                            {
+                                int m = v.Value[0];
+                                double x = e.Value.Positions[m * 3], y = e.Value.Positions[m * 3 + 1], z = e.Value.Positions[m * 3 + 2];
+                                if (LandMesh(w, x, z, ox, oz) - y < 3.0) continue;
+                                double pa = e.Value.Positions[m * 3 + a], pb = e.Value.Positions[m * 3 + b2];
+                                Assert.That(pa, Is.InRange(o[at] - 1e-3, o[at + 2] + 1e-3), "a wall corner outside the darkness that closes the face");
+                                Assert.That(pb, Is.InRange(o[at + 1] - 1e-3, o[at + 3] + 1e-3), "a wall corner outside the darkness that closes the face");
+                            }
+                        }
                         foreach (KeyValuePair<(int, int, int), List<int>> v in mine)
                         {
                             if (!theirs.TryGetValue(v.Key, out List<int> twins)) continue;
@@ -281,8 +305,9 @@ namespace Ninefold.PlanetCore.Tests
                 }
             }
             Assert.That(shared, Is.GreaterThan(100));
+            Assert.That(openings, Is.GreaterThan(3), "passages run on from block to block");
             Assert.That(skipped, Is.GreaterThan(built), "most blocks round a mouth hold nothing and are never built");
-            TestContext.Out.WriteLine($"{shared} corners shared between blocks, {built} blocks to build, {skipped} known empty");
+            TestContext.Out.WriteLine($"{shared} corners shared between blocks, {openings} faces a passage runs through, {built} blocks to build, {skipped} known empty");
         }
 
         // The corners of a mesh that lie on the plane axis = at, by their place in millimetres.

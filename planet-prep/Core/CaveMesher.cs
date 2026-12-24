@@ -11,6 +11,15 @@ namespace Ninefold.PlanetCore
         public int[] Triangles;
         /// <summary>True when the block holds no surface at all (solid rock, or open air).</summary>
         public bool Empty => Triangles == null || Triangles.Length == 0;
+        /// <summary>
+        /// Where the cave's air crosses the block's six faces (-x, +x, -y, +y, -z, +z): four numbers a face,
+        /// the least and greatest of the two other coordinates in x, y, z order (for an x face: y least,
+        /// z least, y greatest, z greatest), in the same frame as <see cref="Positions"/>; NaN where the cave
+        /// does not cross that face. Null when it crosses none. The passage goes on through such a face into
+        /// the next block: until that block is drawn, whoever draws this one closes the face with darkness,
+        /// or the eye looks out of the tunnel's open end into the sky.
+        /// </summary>
+        public float[] Openings;
     }
 
     /// <summary>
@@ -143,6 +152,7 @@ namespace Ninefold.PlanetCore
                     }
                 }
             if (!air && !anyOpen) return mesh;
+            mesh.Openings = OpeningsOf(rock, soil, px, py, nx, ny, nz, cube, relative ? 0.0 : x0, relative ? 0.0 : y0, relative ? 0.0 : z0);
 
             // Corners are given in world metres, or (relative) from the block's own corner, which keeps them exact
             // in single precision however far from the middle of the world the block lies.
@@ -212,6 +222,38 @@ namespace Ninefold.PlanetCore
             mesh.Normals = keptNormals.ToArray();
             mesh.Triangles = result;
             return mesh;
+        }
+
+        // Where air (well inside the cave, and not the open cutting of a mouth) lies on each face of the block.
+        private static float[] OpeningsOf(float[] rock, float[] soil, int px, int py, int nx, int ny, int nz, double cube, double bx, double by, double bz)
+        {
+            float[] found = null;
+            int[] n = { nx, ny, nz };
+            double[] from = { bx, by, bz };
+            for (int face = 0; face < 6; face++)
+            {
+                int axis = face / 2, a = axis == 0 ? 1 : 0, b = axis == 2 ? 1 : 2;      // the two other axes, in x, y, z order
+                int at = (face & 1) == 0 ? 0 : n[axis];
+                double a0 = double.MaxValue, b0 = double.MaxValue, a1 = double.MinValue, b1 = double.MinValue;
+                var c = new int[3];
+                for (int v = 0; v <= n[b]; v++)
+                    for (int u = 0; u <= n[a]; u++)
+                    {
+                        c[axis] = at; c[a] = u; c[b] = v;
+                        int o = ((c[2] + 1) * py + c[1] + 1) * px + c[0] + 1;             // block corner i is index i + 1
+                        if (rock[o] >= 0f) continue;
+                        if (soil != null && soil[o] < 1.0f) continue;                    // daylight: the mouth's own cutting
+                        if (u < a0) a0 = u; if (u > a1) a1 = u; if (v < b0) b0 = v; if (v > b1) b1 = v;
+                    }
+                if (a1 < a0) continue;
+                if (found == null) { found = new float[24]; for (int k = 0; k < 24; k++) found[k] = float.NaN; }
+                // One cube wider all round: the wall lies between an air corner and the rock corner beside it.
+                found[face * 4] = (float)(from[a] + Math.Max(0.0, a0 - 1) * cube);
+                found[face * 4 + 1] = (float)(from[b] + Math.Max(0.0, b0 - 1) * cube);
+                found[face * 4 + 2] = (float)(from[a] + Math.Min(n[a], a1 + 1) * cube);
+                found[face * 4 + 3] = (float)(from[b] + Math.Min(n[b], b1 + 1) * cube);
+            }
+            return found;
         }
 
         // The surface through one tetrahedron: a triangle when one corner is on the other side from the

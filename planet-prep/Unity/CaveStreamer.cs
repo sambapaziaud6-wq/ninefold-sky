@@ -55,6 +55,8 @@ public sealed class CaveStreamer : MonoBehaviour
         public GameObject Go; public Mesh Mesh; public MeshCollider Collider;
         public bool Building, Ready, Empty;
         public CaveMesh Made; public bool Baked;
+        public float[] Openings;                          // where passages run on through the block's faces (CaveMesh.Openings)
+        public GameObject[] Caps;                         // the darkness hung on such a face while the next block is not drawn
     }
 
     private readonly Dictionary<long, Block> _blocks = new Dictionary<long, Block>();
@@ -64,6 +66,8 @@ public sealed class CaveStreamer : MonoBehaviour
     private readonly HashSet<long> _mouthNear = new HashSet<long>();
     private readonly Dictionary<long, long[]> _mouthBlocks = new Dictionary<long, long[]>();   // by cave id: the blocks that hold its opened ground
     private int _inFlight;
+    private bool _capsStale;
+    private static Material _dark;
     private float _nextScan, _nextSense;
     private Vector3 _scannedAt = new Vector3(float.MaxValue, 0, 0);
 
@@ -115,6 +119,7 @@ public sealed class CaveStreamer : MonoBehaviour
         if (Time.unscaledTime >= _nextScan || (at - _scannedAt).sqrMagnitude > 36f) { _nextScan = Time.unscaledTime + 1.0f; _scannedAt = at; Scan(at); }
         Launch(at);
         Finish();
+        if (_capsStale) { _capsStale = false; Caps(); }
     }
 
     // Which blocks are wanted, nearest first; which are too far.
@@ -166,9 +171,10 @@ public sealed class CaveStreamer : MonoBehaviour
         for (int k = 0; k < _drop.Count; k++)
         {
             Block b = _blocks[_drop[k]];
-            if (b.Go != null) Destroy(b.Go);
+            if (b.Go != null) Destroy(b.Go);                                         // its caps are its children and go with it
             if (b.Mesh != null) Destroy(b.Mesh);
             _blocks.Remove(_drop[k]);
+            _capsStale = true;
         }
     }
 
@@ -254,12 +260,14 @@ public sealed class CaveStreamer : MonoBehaviour
             block.Collider.enabled = true;
             block.Building = false; block.Ready = true;
             _inFlight--;
+            _capsStale = true;
             return;
         }
-        if (block.Empty || block.Made == null) { block.Building = false; block.Ready = true; block.Made = null; _inFlight--; return; }
+        if (block.Empty || block.Made == null) { block.Building = false; block.Ready = true; block.Made = null; _inFlight--; _capsStale = true; return; }
 
         Unkey(key, out int bx, out int by, out int bz);
         CaveMesh made = block.Made; block.Made = null;
+        block.Openings = made.Openings;
         int count = made.Positions.Length / 3;
         var vertices = new Vector3[count]; var normals = new Vector3[count];
         for (int v = 0; v < count; v++)
@@ -287,6 +295,7 @@ public sealed class CaveStreamer : MonoBehaviour
         var collider = go.AddComponent<MeshCollider>();
         collider.enabled = false;
         block.Go = go; block.Mesh = mesh; block.Collider = collider; block.Baked = true;
+        _capsStale = true;                                                           // drawn from now on: close its open ends at once
 
         int id = mesh.GetInstanceID();
         Task.Run(() =>
@@ -294,6 +303,77 @@ public sealed class CaveStreamer : MonoBehaviour
             try { Physics.BakeMesh(id, false); } catch (Exception e) { Debug.LogException(e); }
             lock (_finished) _finished.Enqueue(key);
         });
+    }
+
+    // A passage that runs on into a block not drawn yet (too far, or still being made) would end in a hole
+    // with the sky in it. Until the next block is there, the face is closed with darkness, which is also a
+    // wall: nobody walks out of the end of the world. Hung when a block appears, taken down when its
+    // neighbour is settled (drawn, or known to be solid rock).
+    private void Caps()
+    {
+        foreach (KeyValuePair<long, Block> e in _blocks)
+        {
+            Block block = e.Value;
+            if (block.Go == null || block.Openings == null) continue;
+            Unkey(e.Key, out int bx, out int by, out int bz);
+            for (int face = 0; face < 6; face++)
+            {
+                bool want = !float.IsNaN(block.Openings[face * 4]);
+                if (want)
+                {
+                    int step = (face & 1) == 0 ? -1 : 1;
+                    long next = Key(bx + (face / 2 == 0 ? step : 0), by + (face / 2 == 1 ? step : 0), bz + (face / 2 == 2 ? step : 0));
+                    if (_blocks.TryGetValue(next, out Block there) && there.Ready) want = false;
+                }
+                GameObject have = block.Caps != null ? block.Caps[face] : null;
+                if (want && have == null)
+                {
+                    if (block.Caps == null) block.Caps = new GameObject[6];
+                    block.Caps[face] = MakeCap(block.Go.transform, face, block.Openings);
+                }
+                else if (!want && have != null) { Destroy(have); block.Caps[face] = null; }
+            }
+        }
+    }
+
+    // A black sheet over one opening, in the block's own frame, seen from both sides, and solid.
+    private GameObject MakeCap(Transform block, int face, float[] openings)
+    {
+        int axis = face / 2, a = axis == 0 ? 1 : 0, b = axis == 2 ? 1 : 2;
+        float at = (face & 1) == 0 ? 0f : (float)Side;
+        float a0 = openings[face * 4], b0 = openings[face * 4 + 1], a1 = openings[face * 4 + 2], b1 = openings[face * 4 + 3];
+        var corners = new Vector3[4];
+        for (int c = 0; c < 4; c++)
+        {
+            var p = new float[3];
+            p[axis] = at; p[a] = (c == 0 || c == 3) ? a0 : a1; p[b] = c < 2 ? b0 : b1;
+            corners[c] = new Vector3(p[0], p[1], p[2]);
+        }
+        var mesh = new Mesh { name = "Cave dark" };
+        mesh.vertices = corners;
+        mesh.triangles = new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
+        mesh.RecalculateBounds();
+        var go = new GameObject("Dark");
+        go.transform.SetParent(block, false);
+        go.layer = GroundLayer;
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var renderer = go.AddComponent<MeshRenderer>();
+        if (_dark == null)
+        {
+            // WIRE: "Unlit/Color" must be in the build (Always Included Shaders); without it the rock stands in.
+            Shader unlit = Shader.Find("Unlit/Color");
+            if (unlit != null) { _dark = new Material(unlit); _dark.color = new Color(0f, 0f, 0f, 1f); }
+        }
+        renderer.sharedMaterial = _dark != null ? _dark : (Rock != null ? Rock : Fallback());
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        var wall = go.AddComponent<BoxCollider>();
+        var mid = new float[3]; var size = new float[3];
+        mid[axis] = at; mid[a] = (a0 + a1) * 0.5f; mid[b] = (b0 + b1) * 0.5f;
+        size[axis] = 0.3f; size[a] = a1 - a0; size[b] = b1 - b0;
+        wall.center = new Vector3(mid[0], mid[1], mid[2]);
+        wall.size = new Vector3(size[0], size[1], size[2]);
+        return go;
     }
 
     // Whether the viewer is in a cave, and how dark it is there.
