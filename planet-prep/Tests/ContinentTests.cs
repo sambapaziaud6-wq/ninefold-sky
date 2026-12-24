@@ -909,6 +909,65 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void AStreamsSheetOfWaterNeverShowsAnEdgeAboveTheDrawnGround()
+        {
+            // Samba, 24 Dec, below Redfern at (5788, 4322): the water's straight outer edge stood in the air over the
+            // low bank. On ground drawn every 9.4 m the old strip's edge lay above the ground on half its length.
+            Continent w = World();
+            const int N = Continent.SheetRow;
+            double edge = 0, above = 0, worst = 0, oldEdge = 0, oldAbove = 0; int joints = 0, stretches = 0;
+            foreach (double[] place in new[] { new[] { 5788.0, 4322.0, 2500.0 }, new[] { 0.0, 600.0, 3000.0 } })
+                for (int ri = 0; ri < w.Rivers.Reaches.Count; ri++)
+                {
+                    Reach r = w.Rivers.Reaches[ri];
+                    if (r.Dry || r.Count < 2) continue;
+                    double far = place[2] + 20000; if ((r.X[0] - place[0]) * (r.X[0] - place[0]) + (r.Z[0] - place[1]) * (r.Z[0] - place[1]) > far * far) continue;
+                    var drawn = new Continent.DrawnGround(w, 9.375, -1200, -400);
+                    float[] before = null;
+                    for (int i = 0; i + 1 < r.Count; i++)
+                    {
+                        double dx = r.X[i] - place[0], dz = r.Z[i] - place[1];
+                        if ((r.Lake[i] != 0 && r.Lake[i + 1] != 0) || dx * dx + dz * dz > place[2] * place[2]) { before = null; continue; }
+                        float[] s = w.Sheet(ri, i, drawn);
+                        int n = s.Length / N; stretches++;
+                        // One river is one sheet: a stretch starts on the very corners the one before ended on.
+                        if (before != null) { joints++; for (int c = 0; c < 13; c++) Assert.That(s[c], Is.EqualTo(before[before.Length - N + c]), "two stretches of one river do not share their row"); }
+                        before = s;
+                        for (int k = 0; k + 1 < n; k++)
+                        {
+                            double level = s[k * N + 12]; if (level < 0.3) continue;
+                            // The water still covers its channel: left and right lie at or beyond the true banks, at the water's level.
+                            for (int side = 0; side < 2; side++)
+                            {
+                                int o = k * N + (side == 0 ? 0 : 9), q = o + N;
+                                double len = Math.Sqrt((s[q] - s[o]) * (s[q] - s[o]) + (s[q + 1] - s[o + 1]) * (s[q + 1] - s[o + 1]));
+                                int m = Math.Max(1, (int)Math.Ceiling(len));
+                                for (int j = 0; j < m; j++)
+                                {
+                                    double t = (j + 0.5) / m, y = s[o + 2] + (s[q + 2] - s[o + 2]) * t;
+                                    double over = y - drawn.Low(s[o] + (s[q] - s[o]) * t, s[o + 1] + (s[q + 1] - s[o + 1]) * t);
+                                    edge += len / m; if (over > 0.02) above += len / m; if (over > worst) worst = over;
+                                }
+                            }
+                        }
+                        float[] old = w.Ribbon(ri, i, 9.375, 1.5);
+                        for (int k = 0; k + 1 < old.Length / 5; k++)
+                            for (int side = 0; side < 2; side++)
+                            {
+                                int o = k * 5 + side * 2, q = o + 5; double level = 0.5 * (old[k * 5 + 4] + old[k * 5 + 9]); if (level < 0.3) continue;
+                                double len = Math.Sqrt((old[q] - old[o]) * (old[q] - old[o]) + (old[q + 1] - old[o + 1]) * (old[q + 1] - old[o + 1]));
+                                oldEdge += len; if (level - drawn.Low(0.5 * (old[o] + old[q]), 0.5 * (old[o + 1] + old[q + 1])) > 0.02) oldAbove += len;
+                            }
+                    }
+                }
+            TestContext.Out.WriteLine($"{stretches} stretches, {joints} joints, {edge / 1000:F1} km of edge: {above:F0} m above the drawn ground (worst {worst:F2} m); the old strip: {100 * oldAbove / oldEdge:F0}% of {oldEdge / 1000:F1} km");
+            Assert.That(stretches, Is.GreaterThan(100));
+            Assert.That(oldAbove / oldEdge, Is.GreaterThan(0.2), "the old strip no longer shows the fault this test is for");
+            Assert.That(above / edge, Is.LessThan(0.001), "the water's outer edge shows above the drawn ground");
+            Assert.That(worst, Is.LessThan(0.2));
+        }
+
+        [Test]
         public void ARiversRibbonCoversItsWaterAndStopsAtItsBanks()
         {
             Continent w = World();

@@ -481,6 +481,19 @@ So always take river and lake shapes through `world`, which answers in world pos
   leave `extra` at 1.5: each edge is pushed that far into the bank, which hides it. Neighbouring stretches of one
   reach share their end points exactly, so the strip has no gaps. Skip stretches whose two ends have `Lake != 0`
   (the lake sheet covers them) and reaches with `Dry`.
+  **Better, since 24 Dec: `world.Sheet(reach, i, drawn, step)`** with one `Continent.DrawnGround(world, grid, x0,
+  z0)` per tile job (the ground mesh's spacing and one of its corners: 9.375 and (-1200, -400) for the land
+  tiles). `Ribbon`'s rows are about 58 m apart and its edge stops 1.5 m past the true bank, where ground drawn
+  every 9.4 m is often lower than the water: the edge then hangs in the air as a hard straight line (28 to 55%
+  of the length near Redfern and Willowmere; Samba saw it below Redfern). `Sheet` gives rows about 4.7 m apart
+  with five corners each (`Continent.SheetRow` = 16 numbers: outer left x, z, altitude; left x, z; middle x, z;
+  right x, z; outer right x, z, altitude; the water's level; how far along the stretch, 0 to 1). The water
+  runs on from each bank until the drawn ground stands 8 cm above it (it floods ground drawn too low, as water
+  would), and the outermost corners lie 30 cm under the drawn ground, so no edge shows. Left, middle and right
+  lie at the level; join the five corners of neighbouring rows into four strips. A stretch's first row is the
+  row the one before ended on, number for number (except the last number), so share those vertices or at
+  least give them the same uv and colour: the old game shader moved each stretch's rows up and down by its
+  own uv and speed, and one river showed a step at every joint. About 1 ms a stretch in .NET.
   Do not build ribbons from `RiverNet.Width`: the bend makes the real channel up to 40% wider or narrower than
   that width (5% of stretches are more than a quarter wider), so such a ribbon misses its banks.
   `world.Channel(reach, i)` still gives the middle line alone (for bridges, sound, fishing spots).

@@ -342,6 +342,110 @@ namespace Ninefold.PlanetCore
             return ribbon;
         }
 
+        /// <summary>
+        /// The ground as the game draws it: heights read at the corners of a square grid (spacing
+        /// <see cref="Grid"/>, one corner at (X0, Z0)) and flat triangles between them. A square can be cut
+        /// into its two triangles along either diagonal, so <see cref="Low"/> gives the lower of the two.
+        /// Corners are remembered, so keep one of these per job and per thread.
+        /// </summary>
+        public sealed class DrawnGround
+        {
+            public readonly double Grid, X0, Z0;
+            private readonly Continent _world;
+            private readonly Dictionary<long, float> _corner = new Dictionary<long, float>();
+            public DrawnGround(Continent world, double grid, double x0, double z0) { _world = world; Grid = grid; X0 = x0; Z0 = z0; }
+
+            private float Corner(int i, int j)
+            {
+                long key = ((long)i << 32) ^ (uint)j;
+                if (!_corner.TryGetValue(key, out float h)) { h = (float)_world.Sample(X0 + i * Grid, Z0 + j * Grid, Grid).Ground; _corner[key] = h; }
+                return h;
+            }
+
+            /// <summary>The lowest the drawn ground can lie at a place, whichever way its square is cut (altitude, m).</summary>
+            public double Low(double x, double z)
+            {
+                double fx = (x - X0) / Grid, fz = (z - Z0) / Grid;
+                int i = (int)Math.Floor(fx), j = (int)Math.Floor(fz);
+                double u = fx - i, v = fz - j;
+                double a = Corner(i, j), b = Corner(i + 1, j), c = Corner(i, j + 1), d = Corner(i + 1, j + 1);
+                // Cut from (0,0) to (1,1), and cut from (1,0) to (0,1).
+                double one = u >= v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u;
+                double two = u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+                return one < two ? one : two;
+            }
+        }
+
+        /// <summary>Numbers per row of <see cref="Sheet"/>.</summary>
+        public const int SheetRow = 16;
+        private const double SheetReach = 12.0;     // how far past a bank the water looks for ground that stands above it
+        private const double SheetHidden = 0.08;    // ground this far above the water hides the sheet's edge
+        private const double SheetTuck = 0.30;      // the outermost edge lies this far under the drawn ground
+
+        /// <summary>
+        /// One stretch of a stream as the sheet of water to draw on ground that is drawn coarsely
+        /// (<paramref name="drawn"/>): rows across the stream about <paramref name="step"/> metres apart, each
+        /// of five corners from the left bank's outer edge to the right bank's. Per row, <see cref="SheetRow"/>
+        /// numbers: outer left (x, z, altitude), left (x, z), middle (x, z), right (x, z), outer right
+        /// (x, z, altitude), the water's level (left, middle and right lie at it), and how far along the
+        /// stretch the row is (0 to 1). <see cref="Ribbon"/> stops 1.5 m past the true bank, and the drawn
+        /// ground is often lower than the water there, so its edge showed as a hard line hanging over the
+        /// bank. Here the water runs on from each bank until the drawn ground stands above it (it floods
+        /// ground drawn too low, as water would), and its last edge always dips under the ground. The first
+        /// row of a stretch is the last row of the one before, number for number.
+        /// </summary>
+        public float[] Sheet(int reach, int i, DrawnGround drawn, double step = 4.7)
+        {
+            float[] rib = Ribbon(reach, i, drawn.Grid, 0);
+            int n = rib.Length / 5;
+            var rows = new List<float>(n * 12 * SheetRow);
+            for (int k = 0; k < n; k++)
+            {
+                int pieces = 1;
+                if (k + 1 < n)
+                {
+                    double dx = (rib[k * 5] + rib[k * 5 + 2] - rib[k * 5 + 5] - rib[k * 5 + 7]) * 0.5, dz = (rib[k * 5 + 1] + rib[k * 5 + 3] - rib[k * 5 + 6] - rib[k * 5 + 8]) * 0.5;
+                    pieces = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dz * dz) / step));
+                }
+                for (int s = 0; s < pieces; s++)
+                {
+                    double t = (double)s / pieces;
+                    int o = k * 5, q = k + 1 < n ? o + 5 : o;
+                    double lx = rib[o] + (rib[q] - rib[o]) * t, lz = rib[o + 1] + (rib[q + 1] - rib[o + 1]) * t;
+                    double rx = rib[o + 2] + (rib[q + 2] - rib[o + 2]) * t, rz = rib[o + 3] + (rib[q + 3] - rib[o + 3]) * t;
+                    double level = rib[o + 4] + (rib[q + 4] - rib[o + 4]) * t;
+                    double ax = lx - rx, az = lz - rz, al = Math.Sqrt(ax * ax + az * az);
+                    if (al < 1e-6) { ax = 1; az = 0; } else { ax /= al; az /= al; }
+                    bool sunk = level < 0.05;                      // under the sea's sheet: nothing to hide
+                    SheetEdge(drawn, lx, lz, ax, az, level, sunk, out double elx, out double elz, out double olx, out double olz, out double oly);
+                    SheetEdge(drawn, rx, rz, -ax, -az, level, sunk, out double erx, out double erz, out double orx, out double orz, out double ory);
+                    rows.Add((float)olx); rows.Add((float)olz); rows.Add((float)oly);
+                    rows.Add((float)elx); rows.Add((float)elz);
+                    rows.Add((float)((lx + rx) * 0.5)); rows.Add((float)((lz + rz) * 0.5));
+                    rows.Add((float)erx); rows.Add((float)erz);
+                    rows.Add((float)orx); rows.Add((float)orz); rows.Add((float)ory);
+                    rows.Add((float)level); rows.Add((float)((k + t) / Math.Max(1, n - 1)));
+                    rows.Add(0f); rows.Add(0f);
+                }
+            }
+            return rows.ToArray();
+        }
+
+        // From a bank outward: the corner that still lies at the water's level, and the outermost one under the ground.
+        private static void SheetEdge(DrawnGround drawn, double x, double z, double dx, double dz, double level, bool sunk,
+                                      out double ex, out double ez, out double ox, out double oz, out double oy)
+        {
+            if (sunk) { ex = x + dx * 0.75; ez = z + dz * 0.75; ox = x + dx * 1.5; oz = z + dz * 1.5; oy = level; return; }
+            double found = -1;
+            for (double d = 0.75; d <= SheetReach; d += 1.5)
+                if (drawn.Low(x + dx * d, z + dz * d) >= level + SheetHidden) { found = d; break; }
+            double far = found >= 0 ? found : 1.5;
+            ex = x + dx * far; ez = z + dz * far;
+            ox = x + dx * (far + 1.5); oz = z + dz * (far + 1.5);
+            double ground = drawn.Low(ox, oz);
+            oy = Math.Min(level, ground) - SheetTuck;
+        }
+
         // ---- a quick "no water near here" ----
         private const double DryCell = 16.0;
         // No step in the world is longer than this many times itself on the baked map (the bend's steepest
