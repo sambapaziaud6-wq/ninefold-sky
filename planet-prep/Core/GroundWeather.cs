@@ -305,6 +305,13 @@ namespace Ninefold.PlanetCore
         private double _homeRain;
 
         /// <summary>
+        /// The warmth of a place as <see cref="GroundWeather"/> counts it (height, latitude, sunny or shady
+        /// slope). Whoever paints a piece of land keeps the least and greatest of this over it and asks
+        /// <see cref="GroundWeather.LookOf"/> with the two whether its snow looks different since.
+        /// </summary>
+        public double WarmthAt(double z, GroundSample g) => GroundWeather.Warmth(z, g.Ground, Sunward(g.SlopeEast, g.SlopeNorth));
+
+        /// <summary>
         /// The ground's weather state at a place (snow, standing water, damp): <see cref="GroundWeather.At"/>
         /// with the place's own warmth and rain filled in.
         /// </summary>
