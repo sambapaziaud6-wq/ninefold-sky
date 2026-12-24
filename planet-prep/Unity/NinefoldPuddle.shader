@@ -1,12 +1,14 @@
 // Draft written in the cloud; not yet compiled in Unity. Built-in pipeline, forward.
-// Standing rain water on the ground: a thin sheet that darkens what is under it and mirrors the sky, more
-// the flatter you look along it. The mesh's vertex colour alpha says how deep the water is at each corner
-// (0 at the dry edge, 1 from about a centimetre), which gives the puddle its soft outline.
+// Standing rain water on the ground: clear water. Looking down into it you see the ground itself, only wetter
+// and darker; looking along it, it mirrors the sky (Fresnel: 2% straight down, 40% ten metres away). It has
+// no colour of its own: a puddle painted mud-brown or sky-blue reads as a sheet laid on the land. The mesh's
+// vertex colour alpha says how deep the water is at each corner (0 at the dry edge, 1 from about a
+// centimetre), which gives the puddle its soft outline. Ice is the exception: pale and nearly opaque.
 Shader "Ninefold/Puddle"
 {
     Properties
     {
-        _Mud ("Colour of the wet ground seen through it", Color) = (0.085, 0.075, 0.058, 1)
+        _Wet ("How much darker the ground under the water looks", Range(0, 0.8)) = 0.42
         _Frost ("Frozen (0 water, 1 ice)", Range(0, 1)) = 0
         _Ripple ("Ripple (rain falling into it)", Range(0, 1)) = 0
     }
@@ -16,7 +18,7 @@ Shader "Ninefold/Puddle"
         Pass
         {
             Tags { "LightMode" = "ForwardBase" }
-            Blend SrcAlpha OneMinusSrcAlpha
+            Blend One OneMinusSrcAlpha            // premultiplied: mirror added, ground darkened, no paint
             ZWrite Off
             Offset -1, -1
             CGPROGRAM
@@ -27,7 +29,7 @@ Shader "Ninefold/Puddle"
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
 
-            fixed4 _Mud; float _Frost, _Ripple;
+            float _Wet, _Frost, _Ripple;
 
             struct appdata { float4 vertex : POSITION; fixed4 color : COLOR; };
             struct v2f
@@ -89,15 +91,20 @@ Shader "Ninefold/Puddle"
                 // Ice mirrors a blurred sky and is pale; water a sharp one and is dark.
                 half4 env = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, R, _Frost * 4.0);
                 float3 sky = DecodeHDR(env, unity_SpecCube0_HDR);
-                float3 under = lerp(_Mud.rgb, float3(0.62, 0.68, 0.72), _Frost * 0.8) * daylight;
-                float3 col = lerp(under, sky, fresnel);
                 float3 H = normalize(V + L);
-                col += _LightColor0.rgb * pow(saturate(dot(N, H)), lerp(900.0, 60.0, _Frost)) * saturate(L.y * 4.0) * lerp(3.0, 0.4, _Frost);
+                float3 glint = _LightColor0.rgb * pow(saturate(dot(N, H)), lerp(900.0, 60.0, _Frost)) * saturate(L.y * 4.0) * lerp(3.0, 0.4, _Frost);
 
-                // Shallow water lets the ground show; deeper water and grazing views hide it.
-                float alpha = edge * lerp(lerp(0.35, 0.78, i.depth), 0.97, fresnel);
-                alpha = lerp(alpha, edge * 0.92, _Frost);
-                UNITY_APPLY_FOG(i.fogCoord, col);
+                // What the water does to the picture: it mirrors (the sky comes in), and what is not mirrored
+                // is the ground under it, darker for being wet; a little more so under deeper water.
+                float mirror = edge * fresnel;
+                float cover = edge * lerp(_Wet * 0.6, _Wet, i.depth);
+                float3 coverColour = float3(0, 0, 0);
+                // Ice: a pale sheet over the ground.
+                cover = lerp(cover, edge * 0.9, _Frost);
+                coverColour = lerp(coverColour, float3(0.62, 0.68, 0.72) * daylight, _Frost);
+                float alpha = mirror + cover * (1.0 - mirror);
+                float3 col = (sky + glint) * mirror + coverColour * cover * (1.0 - mirror);
+                UNITY_APPLY_FOG_COLOR(i.fogCoord, col, unity_FogColor * alpha);
                 return fixed4(col, alpha);
             }
             ENDCG
