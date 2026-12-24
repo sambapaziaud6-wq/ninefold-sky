@@ -133,6 +133,45 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(w.At(GroundWeather.Warmth(0, 2500), 1).SnowDepth, Is.EqualTo(0), "summer: no snow at 2,500 m");
         }
         [Test]
+        public void TheGroundIsRepaintedOnlyWhenItsSnowLooksDifferent()
+        {
+            var w = new GroundWeather();
+            w.SettleTo(12.0);
+            int start = w.Look;
+            // A week of rain at 12 degrees: nothing to repaint at Willowmere, and nowhere else either
+            // (the cold lands' deep packs grow deeper, which does not show).
+            for (int h = 0; h < 7 * 24; h++) w.Step(1, 12.0, h % 24 < 8 ? 3.0 : 0.0, 0.3);
+            Assert.That(w.LookOf(-2, 2), Is.EqualTo(start), "rain repaints nothing");
+            int afterRain = w.Look;
+            // Frost comes and it snows: the valley whitens over the first hours, then stops changing.
+            int repaints = 0, last = w.LookOf(-2, 2), lastChangeHour = -1;
+            for (int h = 0; h < 48; h++)
+            {
+                w.Step(1, -3.0, 2.0, 0.0);
+                int now = w.LookOf(-2, 2);
+                if (now != last) { repaints++; last = now; lastChangeHour = h; }
+            }
+            Assert.That(w.Look, Is.GreaterThan(afterRain));
+            Assert.That(repaints, Is.InRange(3, 20), "the ground whitens in steps the eye can follow, not all at once");
+            Assert.That(lastChangeHour, Is.LessThan(20), "once the ground is hidden (soonest where most falls), deeper snow changes nothing to paint");
+            // Land far too warm for snow was never touched by it.
+            Assert.That(w.LookOf(14, 16), Is.LessThanOrEqualTo(afterRain));
+            // A thaw: it shows again while the snow thins and goes, then nothing more.
+            int before = w.LookOf(-2, 2);
+            for (int h = 0; h < 24 * 20; h++) w.Step(1, 8.0, 0.0, 0.6);
+            Assert.That(w.LookOf(-2, 2), Is.GreaterThan(before));
+            Assert.That(w.At(0, 1).SnowDepth, Is.EqualTo(0));
+            int gone = w.Look;
+            for (int h = 0; h < 24; h++) w.Step(1, 8.0, 0.0, 0.6);
+            Assert.That(w.LookOf(-2, 2), Is.LessThanOrEqualTo(gone));
+            // A saved world loads without asking for a repaint.
+            GroundWeather back = GroundWeather.Load(w.Save());
+            Assert.That(back.Look, Is.EqualTo(0));
+            back.Step(1, 8.0, 0.0, 0.6);
+            Assert.That(back.LookOf(-2, 2), Is.EqualTo(0));
+        }
+
+        [Test]
         public void PuddlesStandInTheHollowsOfLevelGroundThatHoldsWater()
         {
             Continent w = null;
@@ -163,10 +202,13 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(dry, Is.EqualTo(0), "no puddles on dry ground");
             Assert.That(shower, Is.LessThan(0.03), "a meadow drinks a shower: next to no puddles");
             Assert.That(path, Is.InRange(0.003, 0.15), "the same shower leaves small puddles on a path");
-            Assert.That(storm, Is.GreaterThan(0.03), "hours of rain leave puddles on the meadow too");
-            Assert.That(storm, Is.LessThan(0.45), "but the ground is never a lake");
-            Assert.That(d5, Is.InRange(0.01, 0.07), "a few centimetres deep");
-            TestContext.WriteLine($"under water: meadow after a shower {shower:P1}, after five hours of rain {storm:P1} (deepest {d5 * 100:F1} cm), path after a shower {path:P1}");
+            Assert.That(storm, Is.GreaterThan(0.004), "hours of rain leave puddles on the meadow too");
+            Assert.That(storm, Is.LessThan(0.06), "but small ones: a meadow is never a sheet of water");
+            Assert.That(d5, Is.InRange(0.001, 0.02), "a centimetre deep at most on grass");
+            double lane = shareAfter(5, out double dl, 1);
+            Assert.That(lane, Is.InRange(0.10, 0.30), "a lane after hours of rain is a row of puddles");
+            Assert.That(dl, Is.InRange(0.02, 0.06), "a few centimetres deep in its ruts");
+            TestContext.WriteLine($"under water: meadow after a shower {shower:P1}, after five hours of rain {storm:P1} (deepest {d5 * 100:F1} cm), path after a shower {path:P1}, after five hours {lane:P1} (deepest {dl * 100:F1} cm)");
 
             // No puddles on sand or scree, on steep ground, or under snow.
             var soaked = new GroundWeather(); soaked.SettleTo(12.0);

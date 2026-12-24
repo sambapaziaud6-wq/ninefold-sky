@@ -151,10 +151,15 @@ byte[] keep = weather.Save();
   is caught up in a loop of hourly steps.
 - Standing water: open soil and grass drink about 2 mm an hour (less when soaked), tight ground (mud, trodden
   paths, rock) a tenth of that, and the sun dries both. `PuddleAt` fills the small hollows of level ground,
-  deepest first (`PuddleHollow`, spread evenly 0..1, so "0.1" means the lowest tenth of the ground): a meadow
-  shows nothing after a shower and about a tenth of its ground under water after five hours of rain; a path
-  (`trodden` 1) keeps puddles from a shower for days. None on sand, gravel, scree, ground over 7 degrees, or
+  deepest first (`PuddleHollow`, spread evenly 0..1, so "0.1" means the lowest tenth of the ground), and
+  keeps them small: a meadow shows nothing after a shower and a hundredth of its ground under a film of
+  water after five hours of rain (a twentieth at the very most); a path (`trodden` 1) has puddles on a
+  fortieth of it after a shower, on a quarter after hours of rain, 5 cm deep in its ruts, and keeps them for
+  days. `PuddleFill` is that share of ground. None on sand, gravel, scree, ground over 7 degrees, or
   under snow. `Damp` (0..1) is for dark wet earth and mud. `Frozen` means the puddle is ice.
+- `Look` counts the times the ground's look changed (snow came, went, or changed while under 7 cm) and
+  `LookOf(coldest, warmest)` says when it last did for land between two warmths: paint the ground again only
+  then. Rain never moves it.
 - Not safe to step from two threads at once; reading between steps is safe from any thread.
 
 ## Caves (`CaveNet`, `CaveMesher`)

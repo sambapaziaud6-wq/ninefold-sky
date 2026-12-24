@@ -86,13 +86,22 @@ still to wire by hand:
    water. The same storm then rains in the valley and snows on the hill. `PuddleField.Raining` = rain
    strength times `1 - share`.
 4. **What lies**: everywhere the game asks `world.CoverOn(...)` for the ground's look (tiles, far land,
-   the terrain's paint), ask `world.CoverUnder(x, z, sample, weather)` instead, and repaint when the snow
-   at the viewer has changed its cover by more than 0.08 since the last paint (tiles one a frame, the
-   terrain's paint in strips). Snow then whitens the ground over an hour or two of snowfall, a dusting
-   first, and goes in patches as it melts.
+   the terrain's paint), ask `world.CoverUnder(x, z, sample, weather)` instead. **Repaint only what
+   changed**: `Repaint` fires only when `weather.Look` has moved (snow came, went, or changed while thin
+   enough to show; never for rain, never for deep snow growing deeper). With every tile keep the coldest
+   and warmest `GroundWeather.Warmth(z, altitude, sunward)` of its corners and the `weather.LookOf(coldest,
+   warmest)` it was painted at; on `Repaint`, queue only the tiles whose `LookOf` is now greater (tiles
+   one a frame, nearest first; the terrain's paint in strips, the same way). The first version repainted
+   every loaded tile every 15 seconds, snow or not: 5 to 15 ms spikes for nothing. Snow whitens the
+   ground over an hour or two of snowfall, a dusting first, and goes in patches as it melts.
 5. **Puddles**: `PuddleField.Begin(world, () => driver.Weather, groundAltitude, -60, viewer)`.
    `groundAltitude` is the ground the player walks on (the terrain's own height round Willowmere, the land
-   tile's mesh elsewhere), safe to call from a worker thread.
+   tile's mesh elsewhere), safe to call from a worker thread. Set `PuddleField.Trodden` to the game's road
+   and lane data (0 open ground .. 1 a lane or yard; called from workers): that is where puddles belong.
+   Core keeps them small (a twentieth of a meadow at most, a quarter of a lane), the field moves them
+   into the dips of the drawn ground (`DipWeight`), a patch whose water has not changed keeps its mesh,
+   and the shader thins them out over the last 10 m before `Radius`. A test that wants dry ground between
+   its parts must set the ground's water back (a new `SettleTo`), or the last part's rain still stands.
 
 ## Wet bodies
 

@@ -51,6 +51,49 @@ namespace Ninefold.PlanetCore
         private readonly float[] _tight = new float[Bins * Classes];       // standing water on tight ground, mm
         private readonly float[] _damp = new float[Bins * Classes];        // top soil, 0..1
         private double _home = PlanetRules.HomeSeaLevelMean;
+        private readonly float[] _shown = new float[Bins * Classes];       // the snow depth the eye last saw, m (only its first centimetres show)
+        private readonly int[] _lookAt = new int[Bins * Classes];          // the value of Look when that last changed
+        private bool _shownSet;
+
+        /// <summary>
+        /// Counts the times the ground's LOOK has changed somewhere: snow that came, went, or grew or shrank by
+        /// more than half a centimetre while it is still thin enough for the ground to show (the first 7 cm).
+        /// Rain never changes it, nor does deep snow growing deeper. Whoever paints the ground repaints only
+        /// when this has moved, and only the land whose climate changed (<see cref="LookOf"/>): in steady rain
+        /// or settled weather nothing is repainted at all.
+        /// </summary>
+        public int Look { get; private set; }
+
+        /// <summary>
+        /// The value <see cref="Look"/> had when the ground's look last changed anywhere between two warmths
+        /// (<see cref="Warmth"/> of the coldest and warmest point of a piece of land). Keep it with what you
+        /// painted; repaint when it is greater.
+        /// </summary>
+        public int LookOf(double coldest, double warmest)
+        {
+            if (coldest > warmest) { double t = coldest; coldest = warmest; warmest = t; }
+            int from = (int)Math.Floor(Warmest - warmest) - 1, to = (int)Math.Ceiling(Warmest - coldest) + 1;
+            if (from < 0) from = 0; if (to > Bins - 1) to = Bins - 1;
+            int latest = 0;
+            for (int c = 0; c < Classes; c++)
+                for (int b = from; b <= to; b++) if (_lookAt[c * Bins + b] > latest) latest = _lookAt[c * Bins + b];
+            return latest;
+        }
+
+        // After a step: has the snow's look changed anywhere?
+        private void Notice(bool all)
+        {
+            bool changed = false;
+            for (int i = 0; i < _shown.Length; i++)
+            {
+                float depth = (float)Math.Min(0.07, _snow[i] / SnowDensity(_age[i]));
+                if (!_shownSet) { _shown[i] = depth; continue; }
+                if (!all && Math.Abs(depth - _shown[i]) < 0.005f && (depth > 0) == (_shown[i] > 0)) continue;
+                if (!changed) { changed = true; Look++; }
+                _shown[i] = depth; _lookAt[i] = Look;
+            }
+            _shownSet = true;
+        }
 
         /// <summary>Game hours stepped so far.</summary>
         public double Hours { get; private set; }
@@ -103,6 +146,7 @@ namespace Ninefold.PlanetCore
                         StepOne(c * Bins + b, homeSeaLevelTemperature + Warmest - b, precipitation * Wetness[c] * dt, dt, sun);
             _home = homeSeaLevelTemperature;
             Hours += hours;
+            Notice(false);
         }
 
         private void StepOne(int i, double t, double fell, double dt, double sun)
@@ -210,6 +254,7 @@ namespace Ninefold.PlanetCore
                     _loose[i] = 0; _tight[i] = 0; _damp[i] = (float)(0.25 + 0.2 * Math.Min(1.0, Wetness[c]));
                 }
             _home = homeSeaLevelMean;
+            Notice(_shownSet);                                                // settled anew in a running world: everything may look different
         }
 
         public byte[] Save()
@@ -237,6 +282,7 @@ namespace Ninefold.PlanetCore
                 if (bytes.Length < 28 + 5 * Bins * Classes * 4) return null;
                 foreach (float[] a in new[] { g._snow, g._age, g._loose, g._tight, g._damp })
                     for (int i = 0; i < a.Length; i++) a[i] = r.ReadSingle();
+                g.Notice(false);
                 return g;
             }
         }
@@ -301,14 +347,15 @@ namespace Ninefold.PlanetCore
         /// </summary>
         public static double HoldsWater(Cover c)
         {
-            return 1.0 * c.Mud + 0.85 * c.Rock + 0.55 * c.Grass + 0.5 * c.Steppe + 0.5 * c.Tundra + 0.45 * c.Ash
+            return 1.0 * c.Mud + 0.70 * c.Rock + 0.55 * c.Grass + 0.5 * c.Steppe + 0.5 * c.Tundra + 0.45 * c.Ash
                  + 0.35 * c.Desert + 0.30 * c.Forest + 0.08 * c.Gravel + 0.05 * c.Scree + 0.03 * c.Sand;
         }
 
         /// <summary>
         /// Depth in metres of the puddle at this very spot, 0 where there is none. Puddles stand in the small
-        /// hollows of gentle ground, the deepest hollows first, and grow outward as more water stands; at the
-        /// most about a third of level ground is under water. None on ground steeper than about seven
+        /// hollows of gentle ground, the deepest hollows first, and grow outward as more water stands. They
+        /// stay small: at the most a twentieth of a meadow or a forest floor is under water (soil drinks),
+        /// an eighth of bare rock, a quarter of mud and of a rutted lane. None on ground steeper than about seven
         /// degrees, on sand, gravel or scree, under snow, or where the place is already a stream or a lake.
         /// <paramref name="trodden"/>: 0 for open land, 1 on a path, road or yard (tight earth that holds water
         /// for days and gets ruts). When <see cref="GroundState.Frozen"/> the puddle is ice.
@@ -320,9 +367,11 @@ namespace Ninefold.PlanetCore
         }
 
         /// <summary>
-        /// How full the hollows of a piece of ground stand, 0 (dry) to 1 (every hollow brimming): the part of
-        /// <see cref="PuddleAt"/> that changes slowly from place to place. A game finds it at the corners of a
-        /// patch of ground and asks only <see cref="PuddleHollow"/> for every point between.
+        /// The share of a piece of ground that is under water, 0 (dry) to about 0.28 (a mud lane with every rut
+        /// brimming): the part of <see cref="PuddleAt"/> that changes slowly from place to place. A game finds
+        /// it at the corners of a patch of ground and asks only <see cref="PuddleHollow"/> for every point
+        /// between; where a lane crosses open ground it finds it twice (trodden 0 and 1) and goes between
+        /// the two by how trodden each point is.
         /// </summary>
         public double PuddleFill(GroundSample g, Cover cover, GroundState state, double trodden = 0.0)
         {
@@ -337,13 +386,15 @@ namespace Ninefold.PlanetCore
             double tight = Math.Max(Smooth(0.55, 0.95, holds), trodden);
             double standing = state.Standing + (state.StandingTight - state.Standing) * tight;
             if (standing <= 0.05) return 0.0;
-            return Smooth(0.0, 1.0, standing * holds / 16.0) * level;                  // 16 mm standing fills every hollow
+            // 16 mm standing fills every hollow there is; how much ground that is depends on how tight it is.
+            double most = 0.05 + 0.23 * tight;
+            return Smooth(0.0, 1.0, standing * holds / 16.0) * level * most;
         }
 
-        /// <summary>Metres of water over a point whose hollow measure is <paramref name="hollow"/> on ground filled to <paramref name="fill"/>: up to about 6 cm.</summary>
+        /// <summary>Metres of water over a point whose hollow measure is <paramref name="hollow"/> on ground of which the share <paramref name="fill"/> is under water (<see cref="PuddleFill"/>): up to about 5 cm.</summary>
         public static double PuddleDepth(double fill, double hollow)
         {
-            double under = 0.32 * fill - hollow;                                       // so much of the ground is under water
+            double under = fill - hollow;
             return under <= 0 ? 0.0 : under * 0.19;
         }
 

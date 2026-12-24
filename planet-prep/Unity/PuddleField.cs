@@ -15,7 +15,13 @@ using UnityEngine.Rendering;
 /// hollows are). This class only turns that into thin sheets of water: the ground round the viewer is cut
 /// into patches of 12 m, each a grid of 0.4 m, and every grid square with water on a corner is drawn, its
 /// corners carrying the depth so that the shader fades the edge. Patches are made on worker threads and
-/// made again when the standing water has changed (it grows in rain and shrinks as it sinks in and dries).
+/// made again when the standing water has changed (it grows in rain and shrinks as it sinks in and dries):
+/// a patch whose share of ground under water has not moved keeps the mesh it has.
+///
+/// Puddles are small and lie where a walker expects them: on lanes and trodden ground (Trodden), and in
+/// the dips of the ground as it is drawn (a point lower than the ground 2.4 m round it counts as a hollow,
+/// a point higher never holds water). A meadow in a storm shows a few films of water, a lane a row of
+/// puddles; nothing is ever a sheet.
 /// </summary>
 public sealed class PuddleField : MonoBehaviour
 {
@@ -27,6 +33,15 @@ public sealed class PuddleField : MonoBehaviour
     [Tooltip("Metres the sheet lies above the ground it is drawn on.")]
     public float Lift = 0.012f;
     public int Workers = 1;
+    [Tooltip("How strongly a dip of the drawn ground draws the water: hollow measure per metre of dip. 0: the drawn ground's shape is ignored.")]
+    public float DipWeight = 5f;
+
+    /// <summary>
+    /// How trodden the ground is at a place, 0 (open ground) to 1 (a lane, a yard, a road of earth). Called
+    /// from worker threads. WIRE: the game's road and lane data; paved roads answer 1 too (water stands on
+    /// stone), a road with a camber or a ditch can answer less. Null: open ground everywhere.
+    /// </summary>
+    public static Func<double, double, float> Trodden;
 
     private Continent _world;
     private Func<GroundWeather> _weather;
@@ -39,6 +54,8 @@ public sealed class PuddleField : MonoBehaviour
     {
         public GameObject Go; public Mesh Mesh;
         public bool Building; public int Stamp = -1;
+        public float[] Fill;                                                            // what the mesh it has was made from
+        public bool Same;                                                               // the worker found nothing changed
         public Vector3[] Vertices; public Color32[] Colors; public int[] Triangles;       // from the worker
     }
 
@@ -80,6 +97,8 @@ public sealed class PuddleField : MonoBehaviour
             _material = new Material(shader) { name = "Puddle" };
         }
 
+        _material.SetVector("_Centre", _viewer.position);
+        _material.SetFloat("_Far", Radius - 2f);
         if (Time.unscaledTime >= _nextScan)
         {
             _nextScan = Time.unscaledTime + 0.5f;
@@ -139,22 +158,62 @@ public sealed class PuddleField : MonoBehaviour
         }
     }
 
+    // A grid of 1.2 m carries what changes slowly over a patch (how trodden, how much of a dip); the 0.4 m
+    // grid of the sheet goes straight between its points.
+    private const int Coarse = 3;                                   // sheet cells per coarse cell
+    private const int Rim = 2;                                      // coarse cells beyond the patch, for the dip
+
     // On a worker: the sheet of one patch, as corners relative to the patch's own corner.
     private void Make(Piece piece, int ix, int iz, GroundWeather weather)
     {
-        piece.Vertices = null; piece.Colors = null; piece.Triangles = null;
+        piece.Vertices = null; piece.Colors = null; piece.Triangles = null; piece.Same = false;
         double x0 = ix * (double)Patch, z0 = iz * (double)Patch;
-        // How full the hollows stand changes slowly: found at the four corners, straight between.
-        var fill = new double[4];
+        // The share of ground under water changes slowly: found at the four corners, for open ground and
+        // for trodden ground, straight between.
+        var fill = new float[8];
         bool any = false;
+        Func<double, double, float> trodden = Trodden;
         for (int c = 0; c < 4; c++)
         {
             double x = x0 + (c & 1) * Patch, z = z0 + (c >> 1) * Patch;
             GroundSample g = _world.Sample(x, z);
-            fill[c] = _world.PuddleFill(g, _world.CoverAt(x, z, g), _world.WeatherAt(x, z, g, weather));
-            if (fill[c] > 0) any = true;
+            Cover cover = _world.CoverAt(x, z, g);
+            GroundState state = _world.WeatherAt(x, z, g, weather);
+            fill[c] = (float)_world.PuddleFill(g, cover, state);
+            fill[4 + c] = trodden == null ? fill[c] : (float)_world.PuddleFill(g, cover, state, 1.0);
+            if (fill[c] > 0 || fill[4 + c] > 0) any = true;
         }
+        // Nothing to do where the water has not moved since this patch's mesh was made.
+        if (piece.Fill != null)
+        {
+            bool same = true;
+            for (int c = 0; c < 8 && same; c++)
+                same = Math.Abs(fill[c] - piece.Fill[c]) < 0.004f && (fill[c] > 0) == (piece.Fill[c] > 0);
+            if (same) { piece.Same = true; return; }
+        }
+        piece.Fill = fill;
         if (!any) return;
+
+        // How trodden, and how much lower than the ground round it, on the coarse grid with a rim.
+        int coarseSide = Cells / Coarse + 1 + 2 * Rim;
+        double coarseStep = Patch / (double)Cells * Coarse;
+        var height = new double[coarseSide * coarseSide];
+        var worn = new float[coarseSide * coarseSide];
+        for (int k = 0; k < coarseSide; k++)
+            for (int i = 0; i < coarseSide; i++)
+            {
+                double x = x0 + (i - Rim) * coarseStep, z = z0 + (k - Rim) * coarseStep;
+                height[k * coarseSide + i] = _groundAltitude(x, z);
+                worn[k * coarseSide + i] = trodden == null ? 0f : Mathf.Clamp01(trodden(x, z));
+            }
+        var dip = new float[coarseSide * coarseSide];               // metres the ground 2.4 m round a point stands above it
+        for (int k = Rim; k < coarseSide - Rim; k++)
+            for (int i = Rim; i < coarseSide - Rim; i++)
+            {
+                int n = k * coarseSide + i;
+                double round = (height[n - Rim] + height[n + Rim] + height[n - Rim * coarseSide] + height[n + Rim * coarseSide]) * 0.25;
+                dip[n] = (float)(round - height[n]);
+            }
 
         int side = Cells + 1;
         double step = Patch / (double)Cells;
@@ -164,8 +223,18 @@ public sealed class PuddleField : MonoBehaviour
             for (int i = 0; i < side; i++)
             {
                 double u = i / (double)Cells, v = k / (double)Cells;
-                double f = (fill[0] * (1 - u) + fill[1] * u) * (1 - v) + (fill[2] * (1 - u) + fill[3] * u) * v;
-                double d = f <= 0 ? 0.0 : Continent.PuddleDepth(f, _world.PuddleHollow(x0 + i * step, z0 + k * step));
+                double open = (fill[0] * (1 - u) + fill[1] * u) * (1 - v) + (fill[2] * (1 - u) + fill[3] * u) * v;
+                double lane = (fill[4] * (1 - u) + fill[5] * u) * (1 - v) + (fill[6] * (1 - u) + fill[7] * u) * v;
+                Between(i, k, out int at, out float tu, out float tv);
+                float w = Grid(worn, at, tu, tv, coarseSide), low = Grid(dip, at, tu, tv, coarseSide);
+                double f = open + (lane - open) * w;
+                double d = 0;
+                if (f > 0)
+                {
+                    // A real dip of 4 cm counts as the lowest fifth of the ground; a rise of as much never floods.
+                    double hollow = _world.PuddleHollow(x0 + i * step, z0 + k * step) - Mathf.Clamp(low * DipWeight, -0.3f, 0.3f);
+                    d = Continent.PuddleDepth(f, Math.Max(0.0, hollow));
+                }
                 depth[k * side + i] = (float)d;
                 if (d > 0) water = true;
             }
@@ -196,6 +265,19 @@ public sealed class PuddleField : MonoBehaviour
             colors.Add(new Color32(255, 255, 255, (byte)Mathf.Clamp(Mathf.RoundToInt(depth[index] / 0.012f * 255f), 0, 255)));
             return slot[index];
         }
+
+        // Where sheet corner (i, k) lies on the coarse grid.
+        void Between(int i, int k, out int at, out float tu, out float tv)
+        {
+            int ci = Math.Min(i / Coarse, Cells / Coarse - 1), ck = Math.Min(k / Coarse, Cells / Coarse - 1);
+            tu = (i - ci * Coarse) / (float)Coarse; tv = (k - ck * Coarse) / (float)Coarse;
+            at = (ck + Rim) * coarseSide + ci + Rim;
+        }
+    }
+
+    private static float Grid(float[] a, int at, float tu, float tv, int side)
+    {
+        return (a[at] * (1 - tu) + a[at + 1] * tu) * (1 - tv) + (a[at + side] * (1 - tu) + a[at + side + 1] * tu) * tv;
     }
 
     private void Finish()
@@ -206,6 +288,7 @@ public sealed class PuddleField : MonoBehaviour
         _inFlight--;
         if (!_pieces.TryGetValue(key, out Piece piece)) return;
         piece.Building = false;
+        if (piece.Same) return;                                                         // the mesh it has still stands
         if (piece.Triangles == null || piece.Triangles.Length == 0) { Clear(piece); return; }
 
         int ix = (int)(key >> 32), iz = unchecked((int)key);
@@ -232,6 +315,7 @@ public sealed class PuddleField : MonoBehaviour
         if (piece.Go != null) Destroy(piece.Go);
         if (piece.Mesh != null) Destroy(piece.Mesh);
         piece.Go = null; piece.Mesh = null;
+        piece.Vertices = null; piece.Colors = null; piece.Triangles = null;
     }
 
     private void OnDestroy()

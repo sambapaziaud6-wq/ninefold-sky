@@ -11,6 +11,8 @@ Shader "Ninefold/Puddle"
         _Wet ("How much darker the ground under the water looks", Range(0, 0.8)) = 0.42
         _Frost ("Frozen (0 water, 1 ice)", Range(0, 1)) = 0
         _Ripple ("Ripple (rain falling into it)", Range(0, 1)) = 0
+        _Centre ("Where the viewer stands (set by PuddleField)", Vector) = (0, 0, 0, 0)
+        _Far ("Metres from the viewer at which the puddles end", Float) = 36
     }
     SubShader
     {
@@ -29,7 +31,8 @@ Shader "Ninefold/Puddle"
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
 
-            float _Wet, _Frost, _Ripple;
+            float _Wet, _Frost, _Ripple, _Far;
+            float4 _Centre;
 
             struct appdata { float4 vertex : POSITION; fixed4 color : COLOR; };
             struct v2f
@@ -76,7 +79,8 @@ Shader "Ninefold/Puddle"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                float edge = smoothstep(0.10, 0.45, i.depth);
+                // Puddles are only drawn round the viewer: they thin out over the last 10 m instead of ending on a line.
+                float edge = smoothstep(0.10, 0.45, i.depth) * saturate((_Far - distance(i.world.xz, _Centre.xz)) / 10.0);
                 clip(edge - 0.01);
                 float3 toEye = _WorldSpaceCameraPos - i.world;
                 float far = length(toEye);

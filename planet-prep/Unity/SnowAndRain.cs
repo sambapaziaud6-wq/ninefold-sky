@@ -28,9 +28,11 @@ public sealed class SnowAndRain : MonoBehaviour
     public static float RainStrength, SnowStrength;
 
     /// <summary>
-    /// The snow or the standing water has changed enough to show (about every quarter of a game hour while
-    /// anything falls or melts). WIRE: repaint the ground's cover near the viewer with Continent.CoverUnder,
-    /// a few tiles a frame, and the far land more rarely.
+    /// The snow on the ground looks different somewhere (GroundWeather.Look moved): it came, went, or grew or
+    /// shrank while still thin enough for the ground to show. Never fired for rain or for deep snow growing
+    /// deeper. WIRE: repaint with Continent.CoverUnder only the land whose own climate changed: keep
+    /// Weather.LookOf(coldest warmth, warmest warmth) with every tile painted and repaint a tile when that
+    /// number has grown; a few tiles a frame, nearest first.
     /// </summary>
     public event Action Repaint;
 
@@ -48,6 +50,7 @@ public sealed class SnowAndRain : MonoBehaviour
     private Func<double> _gameHours, _homeTemperature, _fall, _sun;
     private Func<Vector3> _wind;
     private double _steppedTo = double.NaN;
+    private int _lookPainted;
     private ParticleSystem _flakes;
     private float _nextLook;
 
@@ -99,8 +102,15 @@ public sealed class SnowAndRain : MonoBehaviour
             double hours = Math.Min(due, 720.0);
             Weather.Step(hours, _homeTemperature() + HomeGreenToSeaLevel, _fall(), _sun());
             _steppedTo = now;
-            Action repaint = Repaint;
-            if (repaint != null) repaint();
+            // Only when the ground LOOKS different somewhere (snow came, went, or changed while still thin):
+            // never for rain, never for deep snow growing deeper. Listeners repaint only the land whose
+            // climate changed: keep Weather.LookOf(coldest, warmest) with each piece painted.
+            if (Weather.Look != _lookPainted)
+            {
+                _lookPainted = Weather.Look;
+                Action repaint = Repaint;
+                if (repaint != null) repaint();
+            }
         }
         if (Time.unscaledTime >= _nextLook) { _nextLook = Time.unscaledTime + 0.5f; Look(); }
         Follow();
