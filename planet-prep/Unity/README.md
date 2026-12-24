@@ -8,7 +8,9 @@ game's own names. Core itself (`../Core/*.cs`) goes to `Assets/Scripts/PlanetCor
 | File | Goes to | What it does |
 | --- | --- | --- |
 | `CaveStreamer.cs` | `Assets/Scripts/World/` | Loads caves round the viewer as rock blocks with colliders. |
-| `PuddleField.cs` | `Assets/Scripts/World/` | Draws rain water standing on the ground round the viewer. |
+| `PuddleField.cs` | `Assets/Scripts/World/` | RETIRED (do not `Begin` it): a sheet of water over the ground. The ground draws its own puddles now, see `NfGroundWet.cginc`. |
+| `NfGroundWet.cginc` | `Assets/Shaders/` | Include for every ground shader: damp dark earth, puddles in the hollows of level ground and on lanes, rain rings, ice. |
+| `NinefoldCaveRock.shader` | `Assets/Shaders/` | Cave rock: daylight only as far as the mesh says, no scene fog, rock texture from three sides. |
 | `SnowAndRain.cs` | `Assets/Scripts/World/` | Steps the snow pack and standing water from the game's weather; falling snow flakes. |
 | `WaterLook.cs` | `Assets/Scripts/World/` | Materials of the new water shader for sea, lake, river, brook. |
 | `NinefoldWater.shader` | `Assets/Shaders/` | See-through water: refraction, colour by depth, sky mirror, foam line. |
@@ -18,6 +20,13 @@ Shaders found only by `Shader.Find` are stripped from a build: add both to *Alwa
 (Project Settings, Graphics) or reference them from a material in `Resources`.
 
 ## Caves
+
+**Light.** Give `CaveStreamer.Begin` a material of `Ninefold/CaveRock` with one of the game's tiling rock
+textures (shared with the land, 2048 px or less). `CaveStreamer` writes `CaveMesh.Daylight` into the
+meshes' vertex colour (alpha): 1 at a mouth and in its cutting, 0 from 30 m beyond the last roofless
+stretch. The shader gives the sun, the sky's light and the sky's reflection only that share, takes no
+scene fog, and leaves lamps and fires (added lights) alone. With plain Standard the far end of a tunnel
+was a pale disc: far rock in the haze's colour. The black caps on open ends stay.
 
 1. **Start.** After the world is loaded (where `PlanetWorld` creates `LandTiles`):
    `CaveStreamer.Begin(world, landMeshAltitude, -60, viewer, rockMaterial, groundLayer, landX0, landZ0)`.
@@ -94,7 +103,18 @@ still to wire by hand:
    one a frame, nearest first; the terrain's paint in strips, the same way). The first version repainted
    every loaded tile every 15 seconds, snow or not: 5 to 15 ms spikes for nothing. Snow whitens the
    ground over an hour or two of snowfall, a dusting first, and goes in patches as it melts.
-5. **Puddles**: `PuddleField.Begin(world, () => driver.Weather, groundAltitude, -60, viewer)`.
+5. **Puddles are drawn by the ground** (`NfGroundWet.cginc`), not by a sheet over it. In the first test
+   build the sheet's patches were built (8 on the lane, 14 on the meadow) and not one puddle showed:
+   Unity draws a terrain only within some centimetres of its true heights, so a film 1.2 cm over the
+   true ground is mostly under the drawn one. `SnowAndRain` sets `_NfGroundWet` (damp, share of open
+   ground under water, share of trodden ground under water, frozen) and `_NfRain` for the viewer's
+   place every look; each ground shader (the valley terrain's and the land tiles') includes the file
+   and calls `NfGroundWet(...)` after its albedo, smoothness and normal are known and before snow, with
+   `trodden` = the weight of its road, lane and bare-earth layers at the pixel, `holds` = 1 less the
+   weight of sand, gravel and scree, `porous` by layer (earth, sand, road 1; rock 0.6; grass 0.45). The
+   function's comment has the details. `SnowAndRain.WetLook = 0` switches it off for a speed test.
+   Do not call `PuddleField.Begin` any more; what follows describes the retired sheet.
+   `PuddleField.Begin(world, () => driver.Weather, groundAltitude, -60, viewer)`.
    `groundAltitude` is the ground the player walks on (the terrain's own height round Willowmere, the land
    tile's mesh elsewhere), safe to call from a worker thread. Set `PuddleField.Trodden` to the game's road
    and lane data (0 open ground .. 1 a lane or yard; called from workers): that is where puddles belong.

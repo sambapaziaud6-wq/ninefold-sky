@@ -172,6 +172,31 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void TheGroundIsToldHowMuchOfItIsUnderWater()
+        {
+            // The ground's own shader draws the puddles; it asks only how much of open and of trodden level
+            // ground is under water. The answers are the same shares the puddle rules give.
+            Continent w = null;
+            foreach (string candidate in new[] { "../../../../data", "../../../data", "data", "../data" })
+                if (System.IO.File.Exists(System.IO.Path.Combine(candidate, "hearthland.dem"))) { w = Continent.Load(candidate); break; }
+            Assert.That(w, Is.Not.Null, "the baked world");
+            GroundSample green = w.Sample(190, 290);
+            var wx = new GroundWeather(); wx.SettleTo(12.0);
+            w.PuddleShares(w.WeatherAt(190, 290, green, wx), out double open, out double trodden);
+            Assert.That(open, Is.EqualTo(0)); Assert.That(trodden, Is.EqualTo(0));
+            for (int h = 0; h < 5; h++) wx.Step(1, 12.0, 4.0, 0.0);
+            w.PuddleShares(w.WeatherAt(190, 290, green, wx), out open, out trodden);
+            Assert.That(open, Is.InRange(0.004, 0.06), "a meadow after five hours of rain");
+            Assert.That(trodden, Is.InRange(0.10, 0.30), "a lane after five hours of rain");
+            for (int h = 0; h < 6; h++) wx.Step(1, 14.0, 0.0, 0.6);
+            w.PuddleShares(w.WeatherAt(190, 290, green, wx), out double later, out double laneLater);
+            Assert.That(later, Is.LessThan(open), "the meadow's puddles sink in first");
+            Assert.That(laneLater, Is.GreaterThan(0.03), "the lane's stay for the afternoon");
+            Assert.That(laneLater, Is.LessThan(trodden));
+            TestContext.WriteLine($"under water after 5 h of rain: meadow {open:P1}, lane {trodden:P1}; six dry hours later: meadow {later:P1}, lane {laneLater:P1}");
+        }
+
+        [Test]
         public void PuddlesStandInTheHollowsOfLevelGroundThatHoldsWater()
         {
             Continent w = null;

@@ -311,6 +311,72 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         // The corners of a mesh that lie on the plane axis = at, by their place in millimetres.
+        [Test]
+        public void DaylightStopsSomeWayIntoACave()
+        {
+            // The sun and the sky light the mouth and the cutting that leads to it, and nothing far inside:
+            // a tunnel's far end is dark until a lamp comes (in the game it was a disc of the haze's colour).
+            Continent w = World();
+            var net = new CaveNet(w) { LandX0 = 0.0, LandZ0 = 3.125 };
+            List<CaveSystem> caves = Around(net, -4, 4);
+            double cube = Square / 10.0, side = 3 * Square;
+            int n = 30, lit = 0, dark = 0, between = 0, shared = 0, deepCaves = 0;
+            foreach (CaveSystem s in caves.GetRange(0, Math.Min(4, caves.Count)))
+            {
+                // The deepest place of the cave by straight distance from any roofless node, and the block it is in.
+                var windows = new List<Vec3d>();
+                foreach (CaveNode node in s.Nodes)
+                    if (node.Mouth || LandMesh(w, node.Floor.X, node.Floor.Z, 0.0, 3.125) - (node.Floor.Y + node.Height) < 1.0) windows.Add(node.Floor);
+                Assert.That(windows.Count, Is.GreaterThan(0), $"cave {s.Id} has no opening");
+                Vec3d deepest = s.Mouth; double deepestBy = 0;
+                foreach (CaveNode node in s.Nodes)
+                {
+                    double nearest = double.MaxValue;
+                    foreach (Vec3d win in windows) nearest = Math.Min(nearest, Math.Sqrt((win.X - node.Floor.X) * (win.X - node.Floor.X) + (win.Y - node.Floor.Y) * (win.Y - node.Floor.Y) + (win.Z - node.Floor.Z) * (win.Z - node.Floor.Z)));
+                    if (nearest > deepestBy) { deepestBy = nearest; deepest = node.Floor; }
+                }
+                foreach (Vec3d at in new[] { s.Mouth, deepest })
+                {
+                    bool mouth = at.Equals(s.Mouth);
+                    if (!mouth && deepestBy < CaveMesher.DaylightReach + 12) continue;     // a short cave has daylight throughout
+                    if (!mouth) deepCaves++;
+                    int bx = (int)Math.Floor(at.X / side), bz = (int)Math.Floor((at.Z - 3.125) / side), by = (int)Math.Floor(at.Y / side);
+                    CaveMesh[] pair = new CaveMesh[2];
+                    for (int i = 0; i < 2; i++)
+                    {
+                        double x0 = (bx + i) * side, y0 = by * side, z0 = 3.125 + bz * side;
+                        CaveMesh m = pair[i] = CaveMesher.Build(net, x0, y0, z0, n, n, n, cube, (x, z) => LandMesh(w, x, z, 0.0, 3.125));
+                        if (m.Empty) continue;
+                        Assert.That(m.Daylight, Is.Not.Null);
+                        Assert.That(m.Daylight.Length, Is.EqualTo(m.Positions.Length / 3));
+                        for (int v = 0; v < m.Daylight.Length; v++)
+                        {
+                            double dx = m.Positions[v * 3] - at.X, dy = m.Positions[v * 3 + 1] - at.Y, dz = m.Positions[v * 3 + 2] - at.Z;
+                            double d = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                            Assert.That(m.Daylight[v], Is.InRange(0f, 1f));
+                            if (mouth && d < 4.0) { Assert.That(m.Daylight[v], Is.GreaterThan(0.95f), $"the mouth of cave {s.Id} is not in daylight"); lit++; }
+                            else if (!mouth && d < 8.0) { Assert.That(m.Daylight[v], Is.LessThan(0.02f), $"daylight {deepestBy:0} m inside cave {s.Id}"); dark++; }
+                            else if (m.Daylight[v] > 0.05f && m.Daylight[v] < 0.95f) between++;
+                        }
+                    }
+                    // Two blocks give the corners they share the same light, or a line would show on the wall.
+                    if (pair[0].Empty || pair[1].Empty) continue;
+                    double face = (bx + 1) * side;
+                    var mine = OnFace(pair[0], 0, face); var theirs = OnFace(pair[1], 0, face);
+                    foreach (KeyValuePair<(int, int, int), List<int>> e in mine)
+                        if (theirs.TryGetValue(e.Key, out List<int> other))
+                        {
+                            Assert.That(pair[1].Daylight[other[0]], Is.EqualTo(pair[0].Daylight[e.Value[0]]).Within(0.01));
+                            shared++;
+                        }
+                }
+            }
+            TestContext.WriteLine($"corners in daylight at mouths {lit}, dark in the depths {dark}, in the half light {between}, shared {shared}, deep caves {deepCaves}");
+            Assert.That(lit, Is.GreaterThan(20));
+            Assert.That(dark, Is.GreaterThan(20), "no cave here is deep enough to be dark: choose others");
+            Assert.That(between, Is.GreaterThan(20));
+        }
+
         private static Dictionary<(int, int, int), List<int>> OnFace(CaveMesh mesh, int axis, double at)
         {
             var found = new Dictionary<(int, int, int), List<int>>();

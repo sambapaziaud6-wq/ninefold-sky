@@ -269,15 +269,17 @@ public sealed class CaveStreamer : MonoBehaviour
         CaveMesh made = block.Made; block.Made = null;
         block.Openings = made.Openings;
         int count = made.Positions.Length / 3;
-        var vertices = new Vector3[count]; var normals = new Vector3[count];
+        var vertices = new Vector3[count]; var normals = new Vector3[count]; var daylight = new Color32[count];
         for (int v = 0; v < count; v++)
         {
             vertices[v] = new Vector3(made.Positions[v * 3], made.Positions[v * 3 + 1], made.Positions[v * 3 + 2]);
             normals[v] = new Vector3(made.Normals[v * 3], made.Normals[v * 3 + 1], made.Normals[v * 3 + 2]);
+            // Alpha: the share of daylight that reaches this corner (Ninefold/CaveRock gives sun and sky only that).
+            daylight[v] = new Color32(255, 255, 255, (byte)Mathf.Clamp(Mathf.RoundToInt((made.Daylight != null ? made.Daylight[v] : 1f) * 255f), 0, 255));
         }
         var mesh = new Mesh { name = "Cave " + bx + " " + by + " " + bz };
         if (count > 65000) mesh.indexFormat = IndexFormat.UInt32;
-        mesh.vertices = vertices; mesh.normals = normals; mesh.triangles = made.Triangles;
+        mesh.vertices = vertices; mesh.normals = normals; mesh.colors32 = daylight; mesh.triangles = made.Triangles;
         mesh.RecalculateBounds();
 
         var go = new GameObject(mesh.name);
@@ -438,9 +440,11 @@ public sealed class CaveStreamer : MonoBehaviour
     {
         if (_fallback == null)
         {
-            _fallback = new Material(Shader.Find("Standard")) { name = "Cave rock (plain)" };
-            _fallback.color = new Color(0.36f, 0.34f, 0.31f);
-            _fallback.SetFloat("_Glossiness", 0.08f);
+            // WIRE: give Begin a material of Ninefold/CaveRock with one of the game's rock textures. This
+            // stand-in has the right light (daylight by the mesh, no fog) but a plain grey face.
+            Shader rock = Shader.Find("Ninefold/CaveRock");
+            _fallback = new Material(rock != null ? rock : Shader.Find("Standard")) { name = "Cave rock (plain)" };
+            if (rock == null) { _fallback.color = new Color(0.36f, 0.34f, 0.31f); _fallback.SetFloat("_Glossiness", 0.08f); }
         }
         return _fallback;
     }

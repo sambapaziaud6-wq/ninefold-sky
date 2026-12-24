@@ -20,6 +20,14 @@ namespace Ninefold.PlanetCore
         /// or the eye looks out of the tunnel's open end into the sky.
         /// </summary>
         public float[] Openings;
+        /// <summary>
+        /// For every corner of <see cref="Positions"/>, how much daylight reaches it: 1 under the open sky
+        /// (the ground of a mouth, the cutting that leads down to it), falling to 0 some 30 m beyond the
+        /// last place where the passage has no roof. Whoever draws the rock gives the sun and the sky's
+        /// light only this share (and lamps all of theirs): deep walls are then black until a lamp comes,
+        /// and a tunnel's far end is dark instead of the colour of the weather's haze.
+        /// </summary>
+        public float[] Daylight;
     }
 
     /// <summary>
@@ -221,7 +229,54 @@ namespace Ninefold.PlanetCore
             mesh.Positions = keptPositions.ToArray();
             mesh.Normals = keptNormals.ToArray();
             mesh.Triangles = result;
+            mesh.Daylight = DaylightOf(mesh.Positions, near, landHeight, relative ? x0 : 0.0, relative ? y0 : 0.0, relative ? z0 : 0.0,
+                x0, y0, z0, x0 + nx * cube, y0 + ny * cube, z0 + nz * cube, anyOpen);
             return mesh;
+        }
+
+        /// <summary>Daylight is gone this many metres beyond the last roofless stretch of a passage.</summary>
+        public const double DaylightReach = 30.0;
+
+        // Daylight comes in where a passage has no roof (the cutting of a mouth): every node there is a
+        // window, and a corner's light falls off with its distance from the nearest one. A function of the
+        // place alone, so two blocks agree where they meet.
+        private static float[] DaylightOf(float[] positions, List<CaveSystem> near, Func<double, double, double> landHeight,
+            double ox, double oy, double oz, double x0, double y0, double z0, double x1, double y1, double z1, bool anyOpen)
+        {
+            var windows = new List<Vec3d>();
+            double far = DaylightReach;
+            for (int s = 0; s < near.Count; s++)
+            {
+                CaveNode[] nodes = near[s].Nodes;
+                for (int k = 0; k < nodes.Length; k++)
+                {
+                    Vec3d f = nodes[k].Floor;
+                    if (f.X < x0 - far || f.X > x1 + far || f.Z < z0 - far || f.Z > z1 + far || f.Y < y0 - far || f.Y > y1 + far) continue;
+                    double top = f.Y + nodes[k].Height;
+                    if (nodes[k].Mouth || landHeight(f.X, f.Z) - top < Lintel) windows.Add(new Vec3d(f.X, f.Y + 0.5 * nodes[k].Height, f.Z));
+                }
+            }
+            int count = positions.Length / 3;
+            var light = new float[count];
+            if (windows.Count == 0) return light;
+            for (int v = 0; v < count; v++)
+            {
+                double x = positions[v * 3] + ox, y = positions[v * 3 + 1] + oy, z = positions[v * 3 + 2] + oz;
+                double best = double.MaxValue;
+                for (int k = 0; k < windows.Count; k++)
+                {
+                    Vec3d w = windows[k];
+                    double d = (w.X - x) * (w.X - x) + (w.Y - y) * (w.Y - y) + (w.Z - z) * (w.Z - z);
+                    if (d < best) best = d;
+                }
+                double t = (Math.Sqrt(best) - 5.0) / (DaylightReach - 5.0);
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                double day = 1 - t * t * (3 - 2 * t);
+                // The ground's own skin is in full daylight, whatever the passage under it: it joins the land beside it.
+                if (anyOpen && day < 1 && landHeight(x, z) - y < 0.4) day = 1;
+                light[v] = (float)day;
+            }
+            return light;
         }
 
         // Where air (well inside the cave, and not the open cutting of a mouth) lies on each face of the block.

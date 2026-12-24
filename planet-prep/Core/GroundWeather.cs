@@ -400,6 +400,19 @@ namespace Ninefold.PlanetCore
             return Smooth(0.0, 1.0, standing * holds / 16.0) * level * most;
         }
 
+        /// <summary>
+        /// The shares of level ground under water where the ground's state is <paramref name="state"/>: of
+        /// open grassland, and of a trodden lane. For a ground shader that draws the puddles itself (it
+        /// knows each pixel's slope and whether it is a lane; this gives it how much water there is).
+        /// </summary>
+        public void PuddleShares(GroundState state, out double open, out double trodden)
+        {
+            var level = new GroundSample { Water = double.NaN, Reach = -1 };
+            var grass = new Cover { Grass = 1 };
+            open = PuddleFill(level, grass, state, 0.0);
+            trodden = PuddleFill(level, grass, state, 1.0);
+        }
+
         /// <summary>Metres of water over a point whose hollow measure is <paramref name="hollow"/> on ground of which the share <paramref name="fill"/> is under water (<see cref="PuddleFill"/>): up to about 5 cm.</summary>
         public static double PuddleDepth(double fill, double hollow)
         {

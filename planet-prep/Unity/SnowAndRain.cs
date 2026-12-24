@@ -49,6 +49,9 @@ public sealed class SnowAndRain : MonoBehaviour
     private double _gameYOfSeaLevel;
     private Func<double> _gameHours, _homeTemperature, _fall, _sun;
     private Func<Vector3> _wind;
+    private static readonly int GroundWetId = Shader.PropertyToID("_NfGroundWet"), RainId = Shader.PropertyToID("_NfRain");
+    /// <summary>1: the ground shows its wetness. 0: switched off (a speed test's "planet weather off").</summary>
+    public static float WetLook = 1f;
     private double _steppedTo = double.NaN;
     private int _lookPainted;
     private ParticleSystem _flakes;
@@ -132,6 +135,17 @@ public sealed class SnowAndRain : MonoBehaviour
         RainStrength = (float)(strength * (1 - SnowShareHere));
         SnowStrength = (float)(strength * SnowShareHere);
         PuddleField.Raining = RainStrength;
+        // The ground draws its own wetness (NfGroundWet.cginc): how damp, how much of open and of trodden
+        // ground is under water, whether that water is ice; and the rain that rings it.
+        if (_world != null && Weather != null)
+        {
+            GroundSample here = _world.Sample(p.x, p.z);
+            GroundState state = _world.WeatherAt(p.x, p.z, here, Weather);
+            _world.PuddleShares(state, out double open, out double trodden);
+            bool snowed = state.SnowDepth > 0.02;
+            Shader.SetGlobalVector(GroundWetId, new Vector4(snowed ? 0f : (float)state.Damp * WetLook, snowed ? 0f : (float)open * WetLook, snowed ? 0f : (float)trodden * WetLook, state.Frozen ? 1f : 0f));
+            Shader.SetGlobalFloat(RainId, RainStrength * WetLook);
+        }
         float flakes = under ? 0f : Mathf.Min(MostFlakes, FlakesPerMillimetre * (float)(FallHere * SnowShareHere));
         if (flakes > 0 && _flakes == null) _flakes = MakeFlakes();
         if (_flakes != null)
