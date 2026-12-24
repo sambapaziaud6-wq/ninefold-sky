@@ -105,4 +105,25 @@ float NfGroundWet(float3 worldPos, float3 worldNormal, float trodden, float hold
     return water;
 }
 
+// PLAN B, for a ground shader that must stay on plain Lambert lighting (if Standard lighting makes the dry
+// ground look different or costs too much): keep NfGroundWet for the dark damp ground and the water's
+// place, carry its returned water to the shader's finalcolor function (SurfaceOutput.Gloss is free under
+// Lambert), and there, in the base pass only (#ifdef UNITY_PASS_FORWARDBASE), call this. It lays the sky's
+// mirror and the sun's glint on the water by hand. `weight` is the pass's share of the pixel (the terrain
+// add pass's o.Alpha, 1 in a single pass), so two passes add up to one mirror.
+void NfGroundWetMirror(float3 worldPos, float water, float weight, inout float3 color)
+{
+    if (water <= 0.001) return;
+    float3 V = normalize(_WorldSpaceCameraPos - worldPos);
+    float3 N = float3(0, 1, 0);
+    float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(V.y), 5.0);
+    float3 R = reflect(-V, N);
+    half4 env = UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, R, 0);
+    float3 sky = DecodeHDR(env, unity_SpecCube0_HDR);
+    float3 L = normalize(_WorldSpaceLightPos0.xyz);
+    float glint = pow(saturate(dot(N, normalize(V + L))), 400.0) * saturate(L.y * 4.0) * (1.0 - _NfGroundWet.w);
+    float mirror = fresnel * lerp(1.0, 0.35, _NfGroundWet.w);
+    color = lerp(color, color * (1.0 - mirror), water) + weight * water * (mirror * sky + _LightColor0.rgb * glint * 2.0);
+}
+
 #endif
