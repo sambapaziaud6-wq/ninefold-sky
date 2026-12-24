@@ -344,7 +344,9 @@ namespace Ninefold.PlanetCore
             if (g.Wet) return c;
             double depth = SnowDepthAt(x, z, g, WeatherAt(x, z, g, weather));
             if (depth <= 0) return c;
-            double patch = Noise.Fbm(new Vec3d(x, 0, z), 9.0, 2, 0.5, Seed + 92);
+            // Patches some tens of metres across, with ragged edges: the land's paint has a point every two
+            // metres or so, and a finer pattern than it can hold came out as grain.
+            double patch = Noise.Fbm(new Vec3d(x, 0, z), 34.0, 2, 0.5, Seed + 92);
             return c.UnderSnow(GroundWeather.SnowCover(depth, patch), inWoods);
         }
 

@@ -39,8 +39,11 @@ void NfWet(float3 worldPos, float porosity, inout float3 albedo, inout float smo
     float dark = sqrt(saturate(soak)) * porosity;
     float grey = dot(albedo, float3(0.30, 0.59, 0.11));
     albedo = lerp(grey.xxx, albedo, 1.0 + 0.25 * dark) * lerp(1.0, 0.52, dark);
-    // A film of running water shines; damp cloth only a little.
-    smoothness = max(smoothness, lerp(smoothness + 0.10 * dark, 0.86, saturate(sheen)));
+    // A film of running water shines on what does not drink it: wet skin gleams. Cloth, fur and hair take
+    // the water in: they go dark and only a little glossy, never like a mirror. (With one shine for all,
+    // streaming cream trousers under a bright sky gave back as much light as dry ones and did not look wet.)
+    float film = lerp(0.86, 0.42, saturate(porosity));
+    smoothness = max(smoothness, lerp(smoothness + 0.10 * dark, film, saturate(sheen)));
 }
 
 #endif
