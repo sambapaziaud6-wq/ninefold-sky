@@ -151,8 +151,82 @@ namespace Ninefold.PlanetCore
                     LakeInfo lake = Lakes.Lakes[id - 1];
                     lake.Silt = lakeTone[id * 4]; lake.Milk = lakeTone[id * 4 + 1]; lake.Peat = lakeTone[id * 4 + 2];
                 }
+                Joins(kids);
                 _toned = true;
             }
+        }
+
+        // (Samba 23 Dec: "when it joins into the bigger one, it takes the color of the bigger river") Where a stream
+        // joins, the river's stored tone at the joining point is already the mix. Read straight, the river turned to
+        // that mix over the stretch ABOVE the joint, where nothing had joined yet. ToneOf keeps the river's own water
+        // down to the joint and lets the mix complete over a few river widths below it. Per reach: its distance along
+        // its points (m), and per joint: the point, the tone above less the stored mix, and how far below it completes.
+        private double[][] _along;
+        private Join[][] _joins;
+        private struct Join { public int At; public double S, M, P, Over; }
+        /// <summary>The mix below a joint completes over this many widths of the river there (at least <see cref="MixLeast"/> m).</summary>
+        public const double MixWidths = 3.0, MixLeast = 60.0;
+        /// <summary>
+        /// A joining stream keeps its own water until this many of its own widths (at least <see cref="EndLeast"/> m)
+        /// above the joint, then turns to the river's water: no stream changes colour hundreds of metres before it arrives.
+        /// </summary>
+        public const double EndWidths = 3.0, EndLeast = 30.0;
+
+        private void Joins(List<int>[] kids)
+        {
+            List<Reach> reaches = Rivers.Reaches;
+            int n = reaches.Count;
+            _along = new double[n][];
+            _joins = new Join[n][];
+            for (int ri = 0; ri < n; ri++)
+            {
+                Reach r = reaches[ri];
+                var a = new double[r.Count];
+                for (int i = 1; i < r.Count; i++) a[i] = a[i - 1] + Math.Sqrt((r.X[i] - r.X[i - 1]) * (double)(r.X[i] - r.X[i - 1]) + (r.Z[i] - r.Z[i - 1]) * (double)(r.Z[i] - r.Z[i - 1]));
+                _along[ri] = a;
+                if (kids[ri] == null) continue;
+                var at = new List<int>();
+                foreach (int kid in kids[ri])
+                {
+                    int j = reaches[kid].ParentIndex;
+                    if (j >= 1 && j < r.Count && r.Lake[j] == 0 && r.Lake[j - 1] == 0 && !at.Contains(j)) at.Add(j);
+                }
+                if (at.Count == 0) continue;
+                at.Sort();
+                var js = new Join[at.Count];
+                for (int q = 0; q < at.Count; q++)
+                {
+                    int j = at[q];
+                    float[] t = r.Tone;
+                    js[q] = new Join
+                    {
+                        At = j,
+                        S = t[j * 3 - 3] - t[j * 3], M = t[j * 3 - 2] - t[j * 3 + 1], P = t[j * 3 - 1] - t[j * 3 + 2],
+                        Over = Math.Max(MixLeast, MixWidths * RiverNet.Width(r.AreaKm2[j])),
+                    };
+                }
+                _joins[ri] = js;
+            }
+        }
+
+        // The tone along a reach between stored points i and i+1 (u along that stretch): the straight reading plus,
+        // for each joint, the part of the mix that has not happened yet there.
+        private void JoinShift(int reach, int i, double u, ref double silt, ref double milk, ref double peat)
+        {
+            Join[] js = _joins != null ? _joins[reach] : null;
+            if (js == null) return;
+            double[] a = _along[reach];
+            int last = a.Length - 1;
+            double d = a[i] + (a[Math.Min(last, i + 1)] - a[i]) * u;
+            foreach (Join j in js)
+            {
+                double w;
+                if (j.At == i + 1) w = u;                           // the stretch above: none of the mix yet
+                else if (j.At <= i) { double below = d - a[j.At]; if (below >= j.Over) continue; double x = below / j.Over; w = 1.0 - x * x * (3.0 - 2.0 * x); }
+                else continue;
+                silt += j.S * w; milk += j.M * w; peat += j.P * w;
+            }
+            if (silt < 0) silt = 0; if (milk < 0) milk = 0; if (peat < 0) peat = 0;
         }
 
         private const double LakeKeepsSilt = 0.15, LakeKeepsMilk = 0.35, LakeKeepsPeat = 0.85;
@@ -214,9 +288,10 @@ namespace Ninefold.PlanetCore
 
         /// <summary>
         /// What the water of a river carries along a stretch (point <paramref name="i"/> to the next,
-        /// <paramref name="u"/> from 0 to 1). It changes evenly along the river; a stream that joins a river
-        /// comes to the river's own water over its last stretch, and a river that ends in the sea turns to sea
-        /// water along its estuary, so there is no edge of colour at a junction or at a mouth.
+        /// <paramref name="u"/> from 0 to 1). It changes evenly along the river. A river keeps its own water down
+        /// to where a stream joins and takes the mix over a few of its widths below; the stream comes to the
+        /// river's water over its last few widths; a river that ends in the sea turns to sea water along its
+        /// estuary. So there is no edge of colour at a junction or at a mouth, and nothing changes before it meets.
         /// </summary>
         public WaterTone ToneOf(int reach, int i, double u)
         {
@@ -235,10 +310,25 @@ namespace Ninefold.PlanetCore
                 Reach parent = Rivers.Reaches[r.Parent];
                 int j = Math.Min(parent.Count - 1, r.ParentIndex) * 3;
                 s1 = parent.Tone[j]; m1 = parent.Tone[j + 1]; p1 = parent.Tone[j + 2];
+                // the river shows its own water down to the joint (JoinShift): the stream ends as exactly what the
+                // river reads there, whatever other joints are still mixing in it
+                if (j >= 3) { WaterTone river = ToneOf(r.Parent, j / 3 - 1, 1.0); s1 = river.Silt; m1 = river.Milk; p1 = river.Peat; }
                 sea1 = SeaShare(parent, Math.Min(parent.Count - 1, r.ParentIndex));
+                // The stream stays its own water (its stored tones) until a few of its widths above the joint.
+                double run = _along != null ? _along[reach][last] - _along[reach][i] : 0.0;
+                double turn = Math.Max(EndLeast, EndWidths * RiverNet.Width(r.AreaKm2[last]));
+                double w = 1.0;
+                if (run > turn) { double x = (u * run - (run - turn)) / turn; w = x <= 0 ? 0.0 : x * x * (3.0 - 2.0 * x); }
+                else w = u * u * (3.0 - 2.0 * u);
+                double os = t[a] + (t[b] - t[a]) * u, om = t[a + 1] + (t[b + 1] - t[a + 1]) * u, op = t[a + 2] + (t[b + 2] - t[a + 2]) * u;
+                JoinShift(reach, i, u, ref os, ref om, ref op);     // its own joints first, then the turn to the river's water
+                at.Silt = os + (s1 - os) * w; at.Milk = om + (m1 - om) * w; at.Peat = op + (p1 - op) * w;
+                at.Sea = sea0 + (sea1 - sea0) * u;
+                return at;
             }
             at.Silt = t[a] + (s1 - t[a]) * u; at.Milk = t[a + 1] + (m1 - t[a + 1]) * u; at.Peat = t[a + 2] + (p1 - t[a + 2]) * u;
             at.Sea = sea0 + (sea1 - sea0) * u;
+            JoinShift(reach, i, u, ref at.Silt, ref at.Milk, ref at.Peat);
             return at;
         }
 

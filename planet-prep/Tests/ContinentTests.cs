@@ -1373,11 +1373,11 @@ namespace Ninefold.PlanetCore.Tests
                 Reach p = w.Rivers.Reaches[r.Parent];
                 int j = r.ParentIndex;
                 if (j >= p.Count) continue;
-                // A stream ends as the water of the river it joins: no edge of colour at the junction.
+                // A stream ends as the water the river shows at the junction: no edge of colour there. Outside a lake
+                // that is the river's own water from above (the mix comes below, see TheMixComesBelowAJunction).
                 WaterTone end = w.ToneOf(ri, e - 1, 1.0);
-                Assert.That(end.Silt, Is.EqualTo(p.Tone[j * 3]).Within(1e-6));
-                Assert.That(end.Milk, Is.EqualTo(p.Tone[j * 3 + 1]).Within(1e-6));
-                Assert.That(end.Peat, Is.EqualTo(p.Tone[j * 3 + 2]).Within(1e-6));
+                WaterTone river = w.ToneOf(r.Parent, j - 1, 1.0);
+                Assert.That(Math.Abs(end.Silt - river.Silt) + Math.Abs(end.Milk - river.Milk) + Math.Abs(end.Peat - river.Peat), Is.LessThan(1e-5), "stream and river differ where they meet");
                 if (p.Lake[j] != 0 || p.Lake[j - 1] != 0) continue;
                 joins++;
                 // Below the junction the river is between the two, and when it is much the bigger, nearly its own.
@@ -1396,6 +1396,89 @@ namespace Ninefold.PlanetCore.Tests
             Assert.That(muddyRivers, Is.GreaterThan(20), "no river of the dry lands runs muddy");
             Assert.That(mouths, Is.GreaterThan(500));
             TestContext.WriteLine($"{joins} junctions ({big} of a small stream into a big river), {milky} milky streams, {muddyRivers} muddy at their end, {mouths} mouths");
+        }
+
+        [Test]
+        public void TheMixComesBelowAJunction()
+        {
+            // Samba, 23 Dec: where two rivers link, the colour is between the two, and a river that takes a small one
+            // keeps its own. The river must not change above the junction (nothing has joined yet), must reach the
+            // stored flow-weighted mix a few widths below, and move steadily in between; the stream keeps its own
+            // water until a few of its own widths above the junction.
+            Continent w = World();
+            w.EnsureTones();
+            var rs = w.Rivers.Reaches;
+            var at = new Dictionary<int, List<int>>();
+            for (int i = 0; i < rs.Count; i++)
+            {
+                if (rs[i].Parent < 0) continue;
+                if (!at.TryGetValue(rs[i].Parent, out List<int> l)) at[rs[i].Parent] = l = new List<int>();
+                l.Add(rs[i].ParentIndex);
+            }
+            int joints = 0, brooks = 0, equals = 0, steady = 0, crowded = 0, kept = 0;
+            for (int ki = 0; ki < rs.Count; ki++)
+            {
+                Reach k = rs[ki];
+                if (k.Parent < 0 || k.ParentIndex < 1 || k.Dry) continue;
+                Reach p = rs[k.Parent];
+                int j = k.ParentIndex;
+                if (j >= p.Count - 2 || p.Lake[j] != 0 || p.Lake[j - 1] != 0 || p.Lake[j + 1] != 0) continue;
+                // joints within 3 points of another on the same river overlap their blends: counted, not checked
+                int near = 0;
+                foreach (int o in at[k.Parent]) if (Math.Abs(o - j) <= 3) near++;
+                if (near > 1) { crowded++; continue; }
+                joints++;
+                string where = $"reach {k.Parent} point {j}";
+                double Off(WaterTone t, int q, double u) =>
+                    Math.Abs(t.Silt - (p.Tone[q * 3] + (p.Tone[q * 3 + 3] - p.Tone[q * 3]) * u)) + Math.Abs(t.Milk - (p.Tone[q * 3 + 1] + (p.Tone[q * 3 + 4] - p.Tone[q * 3 + 1]) * u))
+                    + Math.Abs(t.Peat - (p.Tone[q * 3 + 2] + (p.Tone[q * 3 + 5] - p.Tone[q * 3 + 2]) * u));
+                // 1. all along the stretch above, the river is its own water: the tone stored at j - 1
+                foreach (double u in new[] { 0.0, 0.5, 1.0 })
+                    Assert.That(Off(w.ToneOf(k.Parent, j - 1, u), j - 1, 0.0), Is.LessThan(1e-5), "the river changed above the junction: " + where);
+                // 2. where the blend has ended (if within the next stretch) the reading is the stored mix
+                double over = Math.Max(Continent.MixLeast, Continent.MixWidths * RiverNet.Width(p.AreaKm2[j]));
+                double seg = Math.Sqrt(Math.Pow(p.X[j + 1] - p.X[j], 2) + Math.Pow(p.Z[j + 1] - p.Z[j], 2));
+                if (over < seg) Assert.That(Off(w.ToneOf(k.Parent, j, over / seg), j, over / seg), Is.LessThan(1e-5), $"not the mix {over:F0} m below: " + where);
+                // 3. in between it moves steadily away from its own water (checked where the stored tone is nearly
+                //    level over the next stretch, so nothing else pulls it)
+                double step = 0, next = 0;
+                for (int c = 0; c < 3; c++) { step += Math.Abs(p.Tone[j * 3 + c] - p.Tone[j * 3 - 3 + c]); next += Math.Abs(p.Tone[j * 3 + 3 + c] - p.Tone[j * 3 + c]); }
+                if (step > 1e-3 && next < 0.1 * step)
+                {
+                    double before = -1;
+                    for (int q = 0; q <= 20; q++)
+                    {
+                        double d = over * q / 20.0;
+                        if (d > seg) break;
+                        double v = Off(w.ToneOf(k.Parent, j, d / seg), j - 1, 0.0);
+                        Assert.That(v, Is.GreaterThanOrEqualTo(before - 1e-6), "the mix runs backwards below the junction: " + where);
+                        before = v;
+                    }
+                    steady++;
+                }
+                double share = Math.Max(1e-6, k.AreaKm2[k.Count - 1]) / Math.Max(1e-6, p.AreaKm2[j]);
+                if (share < 0.01) brooks++; else if (share > 0.35) equals++;
+                // 4. the stream is still its own water a few of its widths above the junction
+                int e = k.Count - 1;
+                double run = Math.Sqrt(Math.Pow(k.X[e] - k.X[e - 1], 2) + Math.Pow(k.Z[e] - k.Z[e - 1], 2));
+                double turn = Math.Max(Continent.EndLeast, Continent.EndWidths * RiverNet.Width(k.AreaKm2[e]));
+                bool ownJoint = at.TryGetValue(ki, out List<int> mine) && (mine.Contains(e) || mine.Contains(e - 1));
+                if (run > 1.5 * turn && !ownJoint)
+                {
+                    double u = (run - turn) / run * 0.98;
+                    WaterTone t = w.ToneOf(ki, e - 1, u);
+                    double off = Math.Abs(t.Silt - (k.Tone[e * 3 - 3] + (k.Tone[e * 3] - k.Tone[e * 3 - 3]) * u)) + Math.Abs(t.Milk - (k.Tone[e * 3 - 2] + (k.Tone[e * 3 + 1] - k.Tone[e * 3 - 2]) * u))
+                        + Math.Abs(t.Peat - (k.Tone[e * 3 - 1] + (k.Tone[e * 3 + 2] - k.Tone[e * 3 - 1]) * u));
+                    Assert.That(off, Is.LessThan(1e-5), $"a stream changed colour long before it arrived: reach {ki}");
+                    kept++;
+                }
+            }
+            Assert.That(joints, Is.GreaterThan(5000));
+            Assert.That(brooks, Is.GreaterThan(100));
+            Assert.That(equals, Is.GreaterThan(1000));
+            Assert.That(steady, Is.GreaterThan(500));
+            Assert.That(kept, Is.GreaterThan(800));
+            TestContext.WriteLine($"{joints} junctions ({brooks} brooks under 1 %, {equals} near-equals over 35 %), {steady} checked for steadiness, {kept} streams still their own water before the end, {crowded} skipped beside another junction");
         }
 
         [Test]

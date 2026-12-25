@@ -351,9 +351,12 @@ with room to go far round, so `Found` is false only when there is truly no way.
   (`Continent.EnsureTones`, done once on first use): below a junction the water is between the two and nearer
   the bigger; mud and milk settle slowly on the way and quickly in a lake (`LakeInfo.Silt`, `.Milk`, `.Peat`).
 * `world.ToneOf(reach, i, u)` along a stretch; `world.ToneAt(sample)` at any wet place (`GroundSample.Stretch`
-  and `.Along` say where on the river a place is). A stream comes to the river's own tone over its last
-  stretch and a river turns to sea water along its estuary, so there is no edge of colour at a junction or a
-  mouth. In the game: one water material; give each ribbon vertex its tone as vertex colour.
+  and `.Along` say where on the river a place is). A river keeps its own water down to a junction and takes the
+  mix over three of its widths below it (at least 60 m; `Continent.MixWidths`, `MixLeast`), never above, where
+  nothing has joined yet. A stream stays its own water until three of its own widths above the junction (at
+  least 30 m; `EndWidths`, `EndLeast`) and ends as exactly what the river reads there; a river turns to sea
+  water along its estuary. So there is no edge of colour at a junction or a mouth. In the game: one water
+  material; give each ribbon vertex its tone as vertex colour, and end a stream's sheet at the river's bank.
 
 ### Sea shores, dunes and salt
 
