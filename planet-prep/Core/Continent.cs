@@ -399,6 +399,7 @@ namespace Ninefold.PlanetCore
             float[] rib = Ribbon(reach, i, drawn.Grid, 0);
             int n = rib.Length / 5;
             var rows = new List<float>(n * 12 * SheetRow);
+            JoinLine join = JoinOf(reach, i, drawn.Grid);
             for (int k = 0; k < n; k++)
             {
                 int pieces = 1;
@@ -417,6 +418,7 @@ namespace Ninefold.PlanetCore
                     double ax = lx - rx, az = lz - rz, al = Math.Sqrt(ax * ax + az * az);
                     if (al < 1e-6) { ax = 1; az = 0; } else { ax /= al; az /= al; }
                     bool sunk = level < 0.05;                      // under the sea's sheet: nothing to hide
+                    if (join != null && !sunk) level = join.Level((lx + rx) * 0.5, (lz + rz) * 0.5, level, (float)((k + t) / Math.Max(1, n - 1)), drawn);
                     SheetEdge(drawn, lx, lz, ax, az, level, sunk, out double elx, out double elz, out double olx, out double olz, out double oly);
                     SheetEdge(drawn, rx, rz, -ax, -az, level, sunk, out double erx, out double erz, out double orx, out double orz, out double ory);
                     rows.Add((float)olx); rows.Add((float)olz); rows.Add((float)oly);
@@ -429,6 +431,133 @@ namespace Ninefold.PlanetCore
                 }
             }
             return rows.ToArray();
+        }
+
+        // ---- where a stream meets its river ----
+        /// <summary>A joining stream's water comes down to the river's level over this slope at most (a riffle), across at least <see cref="JoinRunLeast"/> metres before the river's edge.</summary>
+        public const double JoinSlope = 0.10, JoinRunLeast = 8.0, JoinRunMost = 30.0;
+        /// <summary>Inside the river's edge the stream's sheet lies this far under the river's own and is faded out (<see cref="JoinFades"/>).</summary>
+        public const double JoinUnder = 0.03;
+
+        // The middle line of the river a stream joins, around the joint: x, z, half width and level per point.
+        private sealed class JoinLine
+        {
+            public double[] X, Z, Half, Surface;
+            // Metres of stream from the stretch's first and last point down to the joint, and how far up the
+            // stream the joint's rule reaches (it lets go over the last 20 m of that).
+            public double PathFirst, PathLast, Reach;
+
+            // How much of the joint's rule holds at a row `along` the stretch (0 to 1): 1 near the joint, 0 far above it.
+            public double Holds(double along)
+            {
+                double path = along <= 0 ? PathFirst : along >= 1 ? PathLast : PathLast + (PathFirst - PathLast) * (1 - along);
+                return 1 - Smooth(Reach - 20.0, Reach, path);
+            }
+
+            // The nearest place on the river's middle line: how far, and the river's half width and level there.
+            public double Nearest(double x, double z, out double half, out double surface)
+            {
+                double best = double.MaxValue; half = 0; surface = 0;
+                for (int k = 0; k + 1 < X.Length; k++)
+                {
+                    double ax = X[k], az = Z[k], bx = X[k + 1] - ax, bz = Z[k + 1] - az, l2 = bx * bx + bz * bz;
+                    double t = l2 > 1e-9 ? ((x - ax) * bx + (z - az) * bz) / l2 : 0.0;
+                    if (t < 0) t = 0; else if (t > 1) t = 1;
+                    double dx = ax + bx * t - x, dz = az + bz * t - z, d2 = dx * dx + dz * dz;
+                    if (d2 < best) { best = d2; half = Half[k] + (Half[k + 1] - Half[k]) * t; surface = Surface[k] + (Surface[k + 1] - Surface[k]) * t; }
+                }
+                return Math.Sqrt(best);
+            }
+
+            // The level of the stream's water at a place where it would lie at `level` by its own fall.
+            public double Level(double x, double z, double level, double along, DrawnGround drawn)
+            {
+                double holds = Holds(along);
+                if (holds <= 0) return level;
+                double d = Nearest(x, z, out double half, out double river);
+                double hang = level - river;
+                if (hang < -0.05) return level;                                   // the river falls here: leave the stream be
+                if (hang < 0) hang = 0;
+                double run = Math.Min(JoinRunMost, Math.Max(JoinRunLeast, hang / JoinSlope));
+                if (d >= half + run) return level;
+                double w = Smooth(half - 2.0, half + run, d);
+                double at = river + hang * w - JoinUnder * (1 - w);
+                // Outside the river's edge the water never sinks into the stream's own bed.
+                if (d > half) at = Math.Max(at, Math.Min(level, drawn.Low(x, z) + 0.06));
+                return level + (at - level) * holds;
+            }
+        }
+
+        // The river's line for a stretch of a stream near enough to its joint to matter, or null.
+        private JoinLine JoinOf(int reach, int i, double grid)
+        {
+            Reach r = Rivers.Reaches[reach];
+            int last = r.Count - 1;
+            if (r.Dry || r.Parent < 0 || r.ParentIndex < 0 || r.Parent >= Rivers.Reaches.Count || r.Parent == reach || last < 1) return null;
+            if (r.Lake[last] != 0) return null;                                    // it ends in a lake: the lake's sheet takes it
+            Reach p = Rivers.Reaches[r.Parent];
+            if (p.Dry || p.Count < 2) return null;
+            int j = Math.Min(p.Count - 1, r.ParentIndex);
+            if (p.Lake[j] != 0) return null;
+            double half = Math.Max(RiverNet.HalfAt(p, Math.Min(p.Count - 2, j), j >= p.Count - 1 ? 1.0 : 0.0), 0.75 * grid);
+            // Metres of stream from this stretch's two ends to the joint, summed from the joint up so that two
+            // stretches read the same number for the point they share.
+            double left = 0, first = 0;
+            for (int k = last - 1; k >= i; k--)
+            {
+                first += Math.Sqrt((r.X[k + 1] - r.X[k]) * (double)(r.X[k + 1] - r.X[k]) + (r.Z[k + 1] - r.Z[k]) * (double)(r.Z[k + 1] - r.Z[k]));
+                if (k == i + 1) left = first;
+            }
+            double reachUp = 3.0 * half + 120.0;
+            if (left >= reachUp) return null;
+            var xs = new List<double>(); var zs = new List<double>(); var hs = new List<double>(); var ss = new List<double>();
+            for (int q = Math.Max(0, j - 4); q <= Math.Min(p.Count - 2, j + 3); q++)
+            {
+                float[] rib = Ribbon(r.Parent, q, grid, 0);
+                for (int k = xs.Count > 0 ? 1 : 0; k < rib.Length / 5; k++)
+                {
+                    int o = k * 5;
+                    double dx = rib[o] - rib[o + 2], dz = rib[o + 1] - rib[o + 3];
+                    xs.Add((rib[o] + rib[o + 2]) * 0.5); zs.Add((rib[o + 1] + rib[o + 3]) * 0.5); hs.Add(0.5 * Math.Sqrt(dx * dx + dz * dz)); ss.Add(rib[o + 4]);
+                }
+            }
+            if (xs.Count < 2) return null;
+            return new JoinLine { X = xs.ToArray(), Z = zs.ToArray(), Half = hs.ToArray(), Surface = ss.ToArray(), PathFirst = first, PathLast = left, Reach = reachUp };
+        }
+
+        /// <summary>
+        /// For the rows of <see cref="Sheet"/> of a stream near the river it joins: how much of the sheet to
+        /// show at each of a row's five corners (1 all, 0 none), or null when the stretch is not near its
+        /// joint. The stream's water ends at the river's edge: inside it the river's own sheet is the water,
+        /// so the stream's is faded out over three metres there and nothing of it (or of a skirt hung from
+        /// it) shows in the river.
+        /// </summary>
+        public float[] JoinFades(int reach, int i, float[] rows, double grid)
+        {
+            JoinLine join = JoinOf(reach, i, grid);
+            if (join == null || rows == null) return null;
+            int n = rows.Length / SheetRow;
+            var fades = new float[n * 5];
+            bool any = false;
+            for (int k = 0; k < n; k++)
+            {
+                int o = k * SheetRow;
+                double holds = join.Holds(rows[o + 13]);
+                for (int c = 0; c < 5; c++)
+                {
+                    int at = c == 0 ? o : c == 1 ? o + 3 : c == 2 ? o + 5 : c == 3 ? o + 7 : o + 9;
+                    double f = 1.0;
+                    if (holds > 0)
+                    {
+                        double d = join.Nearest(rows[at], rows[at + 1], out double half, out double river);
+                        // only where the stream's water has come down to the river's (a river that falls away below is not its edge)
+                        if (rows[o + 12] - river <= 0.5) f = 1 - (1 - Smooth(half - 1.0, half + 2.0, d)) * holds;
+                    }
+                    fades[k * 5 + c] = (float)f;
+                    if (f < 1) any = true;
+                }
+            }
+            return any ? fades : null;
         }
 
         // From a bank outward: the corner that still lies at the water's level, and the outermost one under the ground.

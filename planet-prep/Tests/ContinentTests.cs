@@ -1422,6 +1422,122 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void AStreamMeetsItsRiverAtTheRiversLevelAndEndsAtItsEdge()
+        {
+            // Bug thread and my own pictures, 25 Dec: where a stream joins a river its water stood in the river as a
+            // straight-edged patch, up to a metre above the river's (a pale block midstream), in its own colour.
+            // The stream's level fell to the river's only on the river's MIDDLE line. It must come down to the
+            // river's level by the river's EDGE, be the river's water by then, and show nothing inside the river.
+            Continent w = World();
+            w.EnsureTones();
+            const double grid = 9.375;
+            var drawn = new Continent.DrawnGround(w, grid, -1200, -400);
+            var rs = w.Rivers.Reaches;
+            var rnd = new Random(11);
+            var order = new List<int>();
+            for (int i = 0; i < rs.Count; i++) order.Add(i);
+            for (int i = order.Count - 1; i > 0; i--) { int k = rnd.Next(i + 1); (order[i], order[k]) = (order[k], order[i]); }
+            int joints = 0, inside = 0, hidden = 0, shared = 0, toned = 0, far = 0;
+            double steepest = 0;
+            foreach (int ri in order)
+            {
+                Reach r = rs[ri];
+                int last = r.Count - 1;
+                if (r.Dry || r.Parent < 0 || r.ParentIndex < 1 || r.Count < 3 || r.Lake[last] != 0 || r.Surface[last] < 1.0) continue;
+                Reach p = rs[r.Parent];
+                int pj = Math.Min(p.Count - 1, r.ParentIndex);
+                if (p.Dry || p.Lake[pj] != 0) continue;
+                // The river's middle line around the joint, worked out here again on its own.
+                var px = new List<double>(); var pz = new List<double>(); var ph = new List<double>(); var ps = new List<double>();
+                for (int q = Math.Max(0, pj - 4); q <= Math.Min(p.Count - 2, pj + 3); q++)
+                {
+                    float[] rib = w.Ribbon(r.Parent, q, grid, 0);
+                    for (int k = px.Count > 0 ? 1 : 0; k < rib.Length / 5; k++)
+                    {
+                        px.Add((rib[k * 5] + rib[k * 5 + 2]) * 0.5); pz.Add((rib[k * 5 + 1] + rib[k * 5 + 3]) * 0.5);
+                        ph.Add(0.5 * Math.Sqrt(Math.Pow(rib[k * 5] - rib[k * 5 + 2], 2) + Math.Pow(rib[k * 5 + 1] - rib[k * 5 + 3], 2))); ps.Add(rib[k * 5 + 4]);
+                    }
+                }
+                double Near(double x, double z, out double half, out double level)
+                {
+                    double best = double.MaxValue; half = 0; level = 0;
+                    for (int k = 0; k + 1 < px.Count; k++)
+                    {
+                        double bx = px[k + 1] - px[k], bz = pz[k + 1] - pz[k], l2 = bx * bx + bz * bz;
+                        double t = l2 > 1e-9 ? Math.Max(0.0, Math.Min(1.0, ((x - px[k]) * bx + (z - pz[k]) * bz) / l2)) : 0.0;
+                        double dx = px[k] + bx * t - x, dz = pz[k] + bz * t - z;
+                        if (dx * dx + dz * dz < best) { best = dx * dx + dz * dz; half = ph[k] + (ph[k + 1] - ph[k]) * t; level = ps[k] + (ps[k + 1] - ps[k]) * t; }
+                    }
+                    return Math.Sqrt(best);
+                }
+                joints++;
+                float[] rows = w.Sheet(ri, last - 1, drawn);
+                int n = rows.Length / Continent.SheetRow;
+                float[] fades = w.JoinFades(ri, last - 1, rows, grid);
+                Assert.That(fades, Is.Not.Null, $"reach {ri}: the last stretch of a joining stream has nothing to fade");
+                Assert.That(fades.Length, Is.EqualTo(n * 5));
+                for (int k = 0; k < n; k++)
+                {
+                    int o = k * Continent.SheetRow;
+                    double level = rows[o + 12];
+                    double d = Near(rows[o + 5], rows[o + 6], out double half, out double river);
+                    if (d < half - 2.0)
+                    {
+                        inside++;
+                        Assert.That(level, Is.LessThanOrEqualTo(river + 0.012), $"reach {ri} row {k}: the stream stands {level - river:F2} m above the river, inside the river");
+                    }
+                    for (int c = 0; c < 5; c++)
+                    {
+                        int at = c == 0 ? o : c == 1 ? o + 3 : c == 2 ? o + 5 : c == 3 ? o + 7 : o + 9;
+                        double dc = Near(rows[at], rows[at + 1], out double hc, out double lc);
+                        Assert.That(fades[k * 5 + c], Is.InRange(0f, 1f));
+                        if (dc < hc - 1.01 && level - lc <= 0.5) { hidden++; Assert.That(fades[k * 5 + c], Is.EqualTo(0f), $"reach {ri} row {k} corner {c}: the stream's sheet shows inside the river"); }
+                        if (dc > hc + 2.01) Assert.That(fades[k * 5 + c], Is.EqualTo(1f), $"reach {ri} row {k} corner {c}: the stream is faded outside the river");
+                    }
+                    if (k > 0)
+                    {
+                        int b = o - Continent.SheetRow;
+                        double run = Math.Sqrt(Math.Pow(rows[o + 5] - rows[b + 5], 2) + Math.Pow(rows[o + 6] - rows[b + 6], 2));
+                        if (run > 1.0 && d > half - 2.0) steepest = Math.Max(steepest, (rows[b + 12] - level) / run);
+                    }
+                }
+                // The stream ends on the river's middle line, just under the river's sheet.
+                Assert.That(rows[(n - 1) * Continent.SheetRow + 12], Is.EqualTo(r.Surface[last] - Continent.JoinUnder).Within(0.10), $"reach {ri}: the stream does not end at the river's level");
+                // The row two stretches share is the same with the joint's rule or without (levels to a hundredth of a millimetre:
+                // a fall's last step and the next point's level can differ in the last digit).
+                if (last >= 2)
+                {
+                    float[] before = w.Sheet(ri, last - 2, drawn);
+                    int m = before.Length / Continent.SheetRow;
+                    for (int c = 0; c < 13; c++) Assert.That(before[(m - 1) * Continent.SheetRow + c], Is.EqualTo(rows[c]).Within(c == 2 || c >= 11 ? 2e-5f : 0f), $"reach {ri}: the stretches before the joint do not meet (number {c})");
+                    shared++;
+                }
+                // By the river's edge the stream is the river's water.
+                double length = 0;
+                for (int k = last - 1; k < last; k++) length += Math.Sqrt(Math.Pow(r.X[k + 1] - r.X[k], 2) + Math.Pow(r.Z[k + 1] - r.Z[k], 2));
+                double edge = RiverNet.HalfAt(p, Math.Min(p.Count - 2, pj), pj >= p.Count - 1 ? 1.0 : 0.0) + Continent.EndEdge;
+                WaterTone riverTone = w.ToneOf(r.Parent, pj - 1, 1.0);
+                if (length > 1)
+                {
+                    double u = Math.Max(0.0, 1.0 - 0.98 * edge / length);
+                    WaterTone here = w.ToneOf(ri, last - 1, u);
+                    Assert.That(Math.Abs(here.Silt - riverTone.Silt) + Math.Abs(here.Milk - riverTone.Milk) + Math.Abs(here.Peat - riverTone.Peat), Is.LessThan(1e-5), $"reach {ri}: the stream is not yet the river's water at the river's edge");
+                    toned++;
+                }
+                // Far above the joint nothing is touched.
+                if (last >= 12 && w.JoinFades(ri, 0, w.Sheet(ri, 0, drawn), grid) == null) far++;
+                if (joints >= 1200) break;
+            }
+            TestContext.WriteLine($"joints {joints}, rows inside a river {inside}, corners hidden {hidden}, shared rows {shared}, toned {toned}, far stretches untouched {far}, steepest riffle {steepest:F2}");
+            Assert.That(joints, Is.GreaterThanOrEqualTo(1000));
+            Assert.That(inside, Is.GreaterThan(1500));
+            Assert.That(hidden, Is.GreaterThan(5000));
+            Assert.That(shared, Is.GreaterThan(900));
+            Assert.That(toned, Is.GreaterThan(900));
+            Assert.That(far, Is.GreaterThan(100));
+        }
+
+        [Test]
         public void TheMixComesBelowAJunction()
         {
             // Samba, 23 Dec: where two rivers link, the colour is between the two, and a river that takes a small one
@@ -1483,15 +1599,26 @@ namespace Ninefold.PlanetCore.Tests
                 if (share < 0.01) brooks++; else if (share > 0.35) equals++;
                 // 4. the stream is still its own water a few of its widths above the junction
                 int e = k.Count - 1;
-                double run = Math.Sqrt(Math.Pow(k.X[e] - k.X[e - 1], 2) + Math.Pow(k.Z[e] - k.Z[e - 1], 2));
-                double turn = Math.Max(Continent.EndLeast, Continent.EndWidths * RiverNet.Width(k.AreaKm2[e]));
-                bool ownJoint = at.TryGetValue(ki, out List<int> mine) && (mine.Contains(e) || mine.Contains(e - 1));
-                if (run > 1.5 * turn && !ownJoint)
+                // (above the river's EDGE: the stream is the river's water by the time it reaches the river's side)
+                double turn = Math.Max(Continent.EndLeast, Continent.EndWidths * RiverNet.Width(k.AreaKm2[e]))
+                            + RiverNet.HalfAt(p, Math.Min(p.Count - 2, j), j >= p.Count - 1 ? 1.0 : 0.0) + Continent.EndEdge;
+                double need = turn * 1.05, gone = 0, len = 0;
+                int sg = e - 1;
+                for (; sg >= 0; sg--)
                 {
-                    double u = (run - turn) / run * 0.98;
-                    WaterTone t = w.ToneOf(ki, e - 1, u);
-                    double off = Math.Abs(t.Silt - (k.Tone[e * 3 - 3] + (k.Tone[e * 3] - k.Tone[e * 3 - 3]) * u)) + Math.Abs(t.Milk - (k.Tone[e * 3 - 2] + (k.Tone[e * 3 + 1] - k.Tone[e * 3 - 2]) * u))
-                        + Math.Abs(t.Peat - (k.Tone[e * 3 - 1] + (k.Tone[e * 3 + 2] - k.Tone[e * 3 - 1]) * u));
+                    len = Math.Sqrt(Math.Pow(k.X[sg + 1] - k.X[sg], 2) + Math.Pow(k.Z[sg + 1] - k.Z[sg], 2));
+                    if (gone + len >= need) break;
+                    gone += len;
+                }
+                bool ownJoint = false;
+                if (sg >= 0 && at.TryGetValue(ki, out List<int> mine)) foreach (int q in mine) if (q >= sg - 1) ownJoint = true;
+                if (sg >= 0 && len > 1 && !ownJoint)
+                {
+                    double u = 1.0 - (need - gone) / len;
+                    WaterTone t = w.ToneOf(ki, sg, u);
+                    int o = sg * 3;
+                    double off = Math.Abs(t.Silt - (k.Tone[o] + (k.Tone[o + 3] - k.Tone[o]) * u)) + Math.Abs(t.Milk - (k.Tone[o + 1] + (k.Tone[o + 4] - k.Tone[o + 1]) * u))
+                        + Math.Abs(t.Peat - (k.Tone[o + 2] + (k.Tone[o + 5] - k.Tone[o + 2]) * u));
                     Assert.That(off, Is.LessThan(1e-5), $"a stream changed colour long before it arrived: reach {ki}");
                     kept++;
                 }

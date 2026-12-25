@@ -357,10 +357,15 @@ with room to go far round, so `Found` is false only when there is truly no way.
 * `world.ToneOf(reach, i, u)` along a stretch; `world.ToneAt(sample)` at any wet place (`GroundSample.Stretch`
   and `.Along` say where on the river a place is). A river keeps its own water down to a junction and takes the
   mix over three of its widths below it (at least 60 m; `Continent.MixWidths`, `MixLeast`), never above, where
-  nothing has joined yet. A stream stays its own water until three of its own widths above the junction (at
-  least 30 m; `EndWidths`, `EndLeast`) and ends as exactly what the river reads there; a river turns to sea
-  water along its estuary. So there is no edge of colour at a junction or a mouth. In the game: one water
-  material; give each ribbon vertex its tone as vertex colour, and end a stream's sheet at the river's bank.
+  nothing has joined yet. A stream is exactly what the river reads at the joint by the time it reaches the
+  river's EDGE (the river's half width plus `EndEdge` 8 m above the joint, which lies on the river's middle
+  line), and is its own water until three of its own widths above that (at least 30 m; `EndWidths`,
+  `EndLeast`), in whichever stretch that falls; a river turns to sea water along its estuary. So there is no
+  edge of colour at a junction or a mouth. In the game: one water material; give each sheet vertex its tone
+  as vertex colour, and fade a stream's sheet out at the river's edge with `JoinFades` (see `Sheet`).
+* Body colours are what comes back out of such water in daylight, as measured on real rivers (linear):
+  silt 0.15, 0.115, 0.05 (a muddy river is tan-brown and about as bright as dry earth, never pale yellow),
+  glacier milk 0.11, 0.18, 0.17 (grey-turquoise, not pool blue).
 
 ### Sea shores, dunes and salt
 
@@ -501,6 +506,15 @@ So always take river and lake shapes through `world`, which answers in world pos
   row the one before ended on, number for number (except the last number), so share those vertices or at
   least give them the same uv and colour: the old game shader moved each stretch's rows up and down by its
   own uv and speed, and one river showed a step at every joint. About 1 ms a stretch in .NET.
+  **Where a stream meets its river (25 Dec):** a stream's stored level reaches the river's only on the
+  river's middle line, so at the river's edge its sheet stood above the river's (median 7 cm, 1 in 100 over
+  1 m, measured on 1,500 joints) and lay out in the river as a straight-edged patch or a pale block. `Sheet`
+  now brings the stream down to the river's level by the river's edge, as a riffle of at most 10% over 8 to
+  30 m (`JoinSlope`, `JoinRunLeast`, `JoinRunMost`), never into its own bed, and lays its rows inside the
+  river 3 cm under the river's sheet (`JoinUnder`). `world.JoinFades(reach, i, rows, grid)` gives, for those
+  rows, how much of the sheet to show at each of a row's five corners (0 inside the river, 1 from 2 m
+  outside its edge; null when the stretch is not near its joint): put it in the vertices' alpha, and give
+  any skirt the fade of the corner it hangs from. The river's own sheet is untouched.
   Do not build ribbons from `RiverNet.Width`: the bend makes the real channel up to 40% wider or narrower than
   that width (5% of stretches are more than a quarter wider), so such a ribbon misses its banks.
   `world.Channel(reach, i)` still gives the middle line alone (for bridges, sound, fishing spots).
