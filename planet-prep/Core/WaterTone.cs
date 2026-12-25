@@ -57,7 +57,9 @@ namespace Ninefold.PlanetCore
         private static double One(int c, double path, double silt, double milk, double peat, double load, double share, double bed)
         {
             double dims = Clear[c] + silt * SiltDims[c] + milk * MilkDims[c] + peat * PeatDims[c];
-            double body = ClearBody[c] * (1 - load) + (silt * SiltBody[c] + milk * MilkBody[c] + peat * PeatBody[c]) * share;
+            // What comes back out of deep water is each part's colour counted by how much of the light that part
+            // stops: clear water stops little, so a little silt already turns a river green-brown, never pale blue.
+            double body = (Clear[c] * ClearBody[c] + silt * SiltDims[c] * SiltBody[c] + milk * MilkDims[c] * MilkBody[c] + peat * PeatDims[c] * PeatBody[c]) / dims;
             double through = Math.Exp(-dims * path);
             return bed * through + body * (1 - through);
         }
@@ -84,7 +86,9 @@ namespace Ninefold.PlanetCore
             // Melt water from under lasting snow and ice carries ground rock.
             milk = Smooth(snowLine - 500.0, snowLine + 200.0, altitude);
             // Bare dry country and ash wash away as mud whenever it rains; soft lowland banks give a little.
-            double dry = 1 - Smooth(0.25, 0.70, rain);
+            // Bare means what the cover rule calls desert and dry grass (rain under about 0.56): where meadow
+            // and woods hold the soil, brooks run clear.
+            double dry = 1 - Smooth(0.22, 0.56, rain);
             silt = Math.Max(Math.Max(0.80 * dry, 0.90 * ash), 0.30 * (1 - Smooth(150.0, 500.0, altitude)) * (1 - Smooth(0.001, 0.006, slope)));
             // Wet, cool, level ground under trees or bog steeps the water like tea.
             peat = 0.75 * Smooth(0.95, 1.6, rain) * (1 - Smooth(0.004, 0.03, slope)) * (1 - Smooth(PlanetRules.TreeLine - 300, PlanetRules.TreeLine + 300, altitude)) * (1 - milk);

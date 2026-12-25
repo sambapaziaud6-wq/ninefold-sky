@@ -347,6 +347,10 @@ with room to go far round, so `Found` is false only when there is truly no way.
 * `WaterTone` is what a water carries (0..1 each): `Silt` (mud, brown; dry lands, ash, soft lowland banks), `Milk`
   (glacier flour, pale grey-green; from under lasting snow), `Peat` (tea brown; wet level forest and bog), and
   `Sea` (the share of sea water; it thins the rest). It hides the bed sooner (`WaterColour.Sight`) and tints.
+  The colour that comes back out of the water is each part's colour counted by how much light that part stops
+  (clear water stops little), so a third of the full silt load already reads green-brown and a trace turns a
+  deep river green. Mud comes from desert and dry-grass country only (rain under about 0.56), from ash and a
+  little from soft lowland banks: where meadow and woods hold the soil, brooks start clear.
 * A river's tone is the mix of all that has run into it, counted by the land each part drains
   (`Continent.EnsureTones`, done once on first use): below a junction the water is between the two and nearer
   the bigger; mud and milk settle slowly on the way and quickly in a lake (`LakeInfo.Silt`, `.Milk`, `.Peat`).

@@ -1345,6 +1345,15 @@ namespace Ninefold.PlanetCore.Tests
                 before = light;
             }
             WaterTone muddy = default; muddy.Silt = 1;
+            // What comes back out of water is counted by what stops the light: a third of the full silt load already
+            // makes a knee-deep brook green-brown over any bed, not pale blue, and a trace of silt turns deep water green.
+            WaterTone third = default; third.Silt = 0.33;
+            WaterColour.Of(0.4, third, 0.5, 0.45, 0.35, out double tr, out double tg, out double tb);
+            Assert.That(tb, Is.LessThan(tr), "silty shallow water is blue");
+            Assert.That(tb, Is.LessThan(tg), "silty shallow water is blue");
+            WaterTone trace = default; trace.Silt = 0.05;
+            WaterColour.Of(30, trace, 0.5, 0.45, 0.35, out tr, out tg, out tb);
+            Assert.That(tg, Is.GreaterThan(tb).And.GreaterThan(tr), "a slightly silty deep river is not green");
             Assert.That(WaterColour.Sight(muddy), Is.LessThan(0.6));
             Assert.That(WaterColour.Sight(clear), Is.GreaterThan(15));
 
@@ -1390,6 +1399,20 @@ namespace Ninefold.PlanetCore.Tests
                     Assert.That(Math.Abs(down - up), Is.LessThanOrEqualTo(0.3 * Math.Abs(kid - up) + 0.06), $"a small stream changed a big river's water: reach {ri} into {r.Parent} at {j}, channel {c}: up {up:F3} kid {kid:F3} down {down:F3}; areas up {p.AreaKm2[j - 1]:F2} kid {r.AreaKm2[e]:F2} down {p.AreaKm2[j]:F2}; surface {p.Surface[j]:F1}");
                 }
             }
+            // Where meadow and woods hold the soil (rain of 0.62 and more, no ash, above the soft lowland), a brook
+            // starts clear: mud comes only from desert and dry grass country.
+            int green = 0, greenMuddy = 0;
+            for (int ri = 0; ri < w.Rivers.Reaches.Count; ri++)
+            {
+                Reach r = w.Rivers.Reaches[ri];
+                if (r.Count < 2 || r.Lake[0] != 0 || r.Surface[0] < 520f || r.AreaKm2[0] > 3f) continue;
+                if (w.Climate == null || w.Climate.RainAt(r.X[0], r.Z[0]) < 0.62 || w.Climate.AshAt(r.X[0], r.Z[0]) > 0.02) continue;
+                if (w.Climate.RainAt(r.X[1], r.Z[1]) < 0.62 || w.Climate.AshAt(r.X[1], r.Z[1]) > 0.02) continue;
+                green++;
+                if (r.Tone[0] > 0.06f) greenMuddy++;
+            }
+            Assert.That(green, Is.GreaterThan(2000));
+            Assert.That(greenMuddy, Is.LessThanOrEqualTo(green / 100), "brooks of green country start muddy");
             Assert.That(joins, Is.GreaterThan(5000));
             Assert.That(big, Is.GreaterThan(1000));
             Assert.That(milky, Is.GreaterThan(20), "no river runs milky from the glaciers");
