@@ -149,24 +149,37 @@ namespace Ninefold.PlanetCore
             Notice(false);
         }
 
+        private const double ContactPack = 5.0;      // mm of water lying (about 5 cm of fresh snow) that shield new snow from warm ground
+
         private void StepOne(int i, double t, double fell, double dt, double sun)
         {
             double snowfall = fell * SnowShare(t), rain = fell - snowfall;
             double snow = _snow[i], age = _age[i];
 
+            // Above freezing, flakes that land on bare ground melt on it: the ground is as warm as the air, and
+            // only once a few centimetres lie does the pack keep the ground's warmth from the new snow. (Without
+            // this two hours of sleet at +1 laid 7 cm on Willowmere's green; it is 3 to 4 of wet snow.)
+            double onContact = 0;
+            if (snowfall > 0 && t > 0)
+            {
+                double bare = 1.0 - Math.Min(1.0, snow / ContactPack);
+                onContact = snowfall * Math.Min(1.0, t / 2.5) * bare;
+                snowfall -= onContact;
+            }
+
             // New snow lies loose on the old: the pack's age is the mass-weighted age of its layers.
             if (snowfall > 0) { age = snow + snowfall > 0 ? age * snow / (snow + snowfall) : 0.0; snow += snowfall; }
             age += dt / 24.0;
 
-            double melt = 0;
+            double melt = onContact;
             if (snow > 0)
             {
                 if (t > 0)
                 {
                     // Degree-day melt, and the warmth the rain brings with it.
-                    melt = (3.5 + 2.5 * sun) * t * dt / 24.0 + 0.0125 * rain * t;
-                    if (melt > snow) melt = snow;
-                    snow -= melt;
+                    double pack = (3.5 + 2.5 * sun) * t * dt / 24.0 + 0.0125 * rain * t;
+                    if (pack > snow) pack = snow;
+                    snow -= pack; melt += pack;
                 }
                 else snow = Math.Max(0.0, snow - 0.008 * dt);                 // a little goes straight to the air in dry frost
                 if (snow > DeepestPack) snow = DeepestPack;

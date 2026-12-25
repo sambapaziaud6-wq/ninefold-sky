@@ -29,6 +29,27 @@ namespace Ninefold.PlanetCore.Tests
         }
 
         [Test]
+        public void SleetOnWarmGroundLaysLittleAndFrostLosesNothing()
+        {
+            // Two hours of heavy sleet (9 mm an hour) with the air at +1.15, as the puddle test met it in midwinter:
+            // it laid 6.5 cm and hid the puddles. Warm bare ground melts much of it as it lands.
+            var sleet = new GroundWeather();
+            sleet.Step(2, 1.15, 9.0, 0.0);
+            double lying = sleet.At(0, 1).SnowDepth;
+            TestContext.Out.WriteLine($"two hours of heavy sleet at +1.15: {lying * 100:F1} cm lying");
+            Assert.That(lying, Is.InRange(0.02, 0.05), "wet snow on warm ground lies a few centimetres, not seven");
+            // In frost every flake lies, as before.
+            var frost = new GroundWeather();
+            frost.Step(2, -3.0, 9.0, 0.0);
+            Assert.That(frost.At(0, 1).SnowDepth, Is.InRange(0.17, 0.19));
+            // And what melted on landing is water on the ground, not lost.
+            var dryCold = new GroundWeather(); dryCold.Step(2, 1.9, 0.0, 0.0);
+            var warmSleet = new GroundWeather(); warmSleet.Step(2, 1.9, 9.0, 0.0);
+            Assert.That(warmSleet.At(0, 1).SnowDepth, Is.LessThan(0.002), "at nearly two degrees nothing lies");
+            Assert.That(warmSleet.At(0, 1).Damp, Is.GreaterThan(dryCold.At(0, 1).Damp + 0.3), "the melted sleet wets the ground");
+        }
+
+        [Test]
         public void TheSameStormIsRainInTheValleyAndSnowOnTheHill()
         {
             var w = new GroundWeather();
