@@ -17,7 +17,7 @@ Shader "Hidden/Ninefold/ValleyMist"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             sampler2D _Floor;            // r: height of the valley floor, g: depth of the valley
             float4 _FloorArea;           // xy: corner of the map in the world, z: 1 / its size
-            float4x4 _Corners;           // rows: rays to the reach corners of the view
+            float4x4 _Corners;           // rows: rays to the far corners of the view
             float4 _MistColour, _MistSun; // rgb; _MistSun.a: strength of the glow toward the sun
             float3 _SunDir; float _Mist, _Reach;
 
